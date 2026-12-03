@@ -1,3 +1,8 @@
+@php
+    $currentShop = \App\Support\CurrentShop::get();
+    $canManage = \App\Support\CurrentShop::canManage();
+    $otherShops = $currentShop ? auth()->user()->accessibleShops()->whereKeyNot($currentShop->id)->get() : collect();
+@endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="dark">
     <head>
@@ -7,27 +12,64 @@
         <flux:sidebar sticky stashable class="border-r border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900">
             <flux:sidebar.toggle class="lg:hidden" icon="x-mark" />
 
-            <a href="{{ route('dashboard') }}" class="mr-5 flex items-center space-x-2" wire:navigate>
-                <x-app-logo class="size-8" href="#"></x-app-logo>
+            <a href="{{ $currentShop ? route('dashboard') : route('home') }}" class="mr-5 flex items-center space-x-2" wire:navigate>
+                <x-app-logo />
             </a>
 
-            <flux:navlist variant="outline">
-                <flux:navlist.group heading="Platform" class="grid">
-                    <flux:navlist.item icon="home" :href="route('dashboard')" :current="request()->routeIs('dashboard')" wire:navigate>Dashboard</flux:navlist.item>
-                </flux:navlist.group>
-            </flux:navlist>
+            @if ($currentShop)
+                <flux:dropdown position="bottom" align="start">
+                    <button type="button" class="flex w-full items-center gap-2 rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-left text-sm dark:border-zinc-700 dark:bg-zinc-800">
+                        <span class="flex size-7 shrink-0 items-center justify-center rounded-md bg-zinc-800 text-xs font-semibold text-white dark:bg-zinc-200 dark:text-zinc-900">{{ $currentShop->initials() }}</span>
+                        <span class="flex-1 truncate font-medium">{{ $currentShop->name }}</span>
+                        <flux:icon.chevrons-up-down class="size-4 text-zinc-400" />
+                    </button>
+                    <flux:menu class="w-[240px]">
+                        <flux:menu.item icon="arrow-top-right-on-square" :href="$currentShop->bookingUrl()" target="_blank">View booking page</flux:menu.item>
+                        @foreach ($otherShops as $shop)
+                            <form method="POST" action="{{ route('shop.switch', $shop->id) }}">
+                                @csrf
+                                <flux:menu.item as="button" type="submit" icon="building-storefront" class="w-full">{{ $shop->name }}</flux:menu.item>
+                            </form>
+                        @endforeach
+                        <flux:menu.separator />
+                        <flux:menu.item icon="plus" :href="route('shop.create')" wire:navigate>Add another business</flux:menu.item>
+                    </flux:menu>
+                </flux:dropdown>
+
+                <flux:navlist variant="outline">
+                    <flux:navlist.group heading="Diary" class="grid">
+                        <flux:navlist.item icon="home" :href="route('dashboard')" :current="request()->routeIs('dashboard')" wire:navigate>Overview</flux:navlist.item>
+                        <flux:navlist.item icon="calendar-days" :href="route('dashboard.calendar')" :current="request()->routeIs('dashboard.calendar')" wire:navigate>Calendar</flux:navlist.item>
+                        <flux:navlist.item icon="queue-list" :href="route('dashboard.bookings')" :current="request()->routeIs('dashboard.bookings')" wire:navigate>Bookings</flux:navlist.item>
+                        <flux:navlist.item icon="users" :href="route('dashboard.customers')" :current="request()->routeIs('dashboard.customers*')" wire:navigate>Clients</flux:navlist.item>
+                    </flux:navlist.group>
+
+                    @if ($canManage)
+                        <flux:navlist.group heading="Business" class="grid">
+                            <flux:navlist.item icon="scissors" :href="route('dashboard.services')" :current="request()->routeIs('dashboard.services')" wire:navigate>Services</flux:navlist.item>
+                            <flux:navlist.item icon="user-group" :href="route('dashboard.staff')" :current="request()->routeIs('dashboard.staff*')" wire:navigate>Team</flux:navlist.item>
+                            <flux:navlist.item icon="clock" :href="route('dashboard.hours')" :current="request()->routeIs('dashboard.hours')" wire:navigate>Opening hours</flux:navlist.item>
+                            <flux:navlist.item icon="cog-6-tooth" :href="route('dashboard.settings')" :current="request()->routeIs('dashboard.settings')" wire:navigate>Settings</flux:navlist.item>
+                        </flux:navlist.group>
+                    @endif
+                </flux:navlist>
+            @else
+                <flux:navlist variant="outline">
+                    <flux:navlist.group heading="Account" class="grid">
+                        <flux:navlist.item icon="calendar" :href="route('my-bookings')" :current="request()->routeIs('my-bookings')" wire:navigate>My bookings</flux:navlist.item>
+                        <flux:navlist.item icon="magnifying-glass" :href="route('explore')" wire:navigate>Find a barber</flux:navlist.item>
+                        <flux:navlist.item icon="building-storefront" :href="route('shop.create')" :current="request()->routeIs('shop.create')" wire:navigate>List your business</flux:navlist.item>
+                    </flux:navlist.group>
+                </flux:navlist>
+            @endif
 
             <flux:spacer />
 
-            <flux:navlist variant="outline">
-                <flux:navlist.item icon="folder-git-2" href="https://github.com/laravel/livewire-starter-kit" target="_blank">
-                    Repository
-                </flux:navlist.item>
-
-                <flux:navlist.item icon="book-open-text" href="https://laravel.com/docs/starter-kits" target="_blank">
-                    Documentation
-                </flux:navlist.item>
-            </flux:navlist>
+            @if ($currentShop)
+                <flux:navlist variant="outline">
+                    <flux:navlist.item icon="calendar" :href="route('my-bookings')" wire:navigate>My own bookings</flux:navlist.item>
+                </flux:navlist>
+            @endif
 
             <!-- Desktop User Menu -->
             <flux:dropdown position="bottom" align="start">
@@ -37,41 +79,7 @@
                     icon-trailing="chevrons-up-down"
                 />
 
-                <flux:menu class="w-[220px]">
-                    <flux:menu.radio.group>
-                        <div class="p-0 text-sm font-normal">
-                            <div class="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
-                                <span class="relative flex h-8 w-8 shrink-0 overflow-hidden rounded-lg">
-                                    <span
-                                        class="flex h-full w-full items-center justify-center rounded-lg bg-neutral-200 text-black dark:bg-neutral-700 dark:text-white"
-                                    >
-                                        {{ auth()->user()->initials() }}
-                                    </span>
-                                </span>
-
-                                <div class="grid flex-1 text-left text-sm leading-tight">
-                                    <span class="truncate font-semibold">{{ auth()->user()->name }}</span>
-                                    <span class="truncate text-xs">{{ auth()->user()->email }}</span>
-                                </div>
-                            </div>
-                        </div>
-                    </flux:menu.radio.group>
-
-                    <flux:menu.separator />
-
-                    <flux:menu.radio.group>
-                        <flux:menu.item href="/settings/profile" icon="cog" wire:navigate>Settings</flux:menu.item>
-                    </flux:menu.radio.group>
-
-                    <flux:menu.separator />
-
-                    <form method="POST" action="{{ route('logout') }}" class="w-full">
-                        @csrf
-                        <flux:menu.item as="button" type="submit" icon="arrow-right-start-on-rectangle" class="w-full">
-                            {{ __('Log Out') }}
-                        </flux:menu.item>
-                    </form>
-                </flux:menu>
+                @include('partials.user-menu')
             </flux:dropdown>
         </flux:sidebar>
 
@@ -87,45 +95,13 @@
                     icon-trailing="chevron-down"
                 />
 
-                <flux:menu>
-                    <flux:menu.radio.group>
-                        <div class="p-0 text-sm font-normal">
-                            <div class="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
-                                <span class="relative flex h-8 w-8 shrink-0 overflow-hidden rounded-lg">
-                                    <span
-                                        class="flex h-full w-full items-center justify-center rounded-lg bg-neutral-200 text-black dark:bg-neutral-700 dark:text-white"
-                                    >
-                                        {{ auth()->user()->initials() }}
-                                    </span>
-                                </span>
-
-                                <div class="grid flex-1 text-left text-sm leading-tight">
-                                    <span class="truncate font-semibold">{{ auth()->user()->name }}</span>
-                                    <span class="truncate text-xs">{{ auth()->user()->email }}</span>
-                                </div>
-                            </div>
-                        </div>
-                    </flux:menu.radio.group>
-
-                    <flux:menu.separator />
-
-                    <flux:menu.radio.group>
-                        <flux:menu.item href="/settings/profile" icon="cog" wire:navigate>Settings</flux:menu.item>
-                    </flux:menu.radio.group>
-
-                    <flux:menu.separator />
-
-                    <form method="POST" action="{{ route('logout') }}" class="w-full">
-                        @csrf
-                        <flux:menu.item as="button" type="submit" icon="arrow-right-start-on-rectangle" class="w-full">
-                            {{ __('Log Out') }}
-                        </flux:menu.item>
-                    </form>
-                </flux:menu>
+                @include('partials.user-menu')
             </flux:dropdown>
         </flux:header>
 
         {{ $slot }}
+
+        <flux:toast />
 
         @fluxScripts
     </body>

@@ -1,0 +1,152 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\DepositType;
+use App\Support\Money;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+
+class Shop extends Model
+{
+    use HasFactory;
+
+    protected $guarded = ['id', 'owner_id', 'stripe_account_id', 'stripe_charges_enabled'];
+
+    protected function casts(): array
+    {
+        return [
+            'is_published' => 'boolean',
+            'allow_staff_selection' => 'boolean',
+            'stripe_charges_enabled' => 'boolean',
+            'deposit_type' => DepositType::class,
+        ];
+    }
+
+    public const BUSINESS_TYPES = [
+        'barber' => 'Barbershop',
+        'hair_salon' => 'Hair salon',
+        'unisex' => 'Unisex salon',
+        'beauty' => 'Beauty & grooming',
+    ];
+
+    public function getRouteKeyName(): string
+    {
+        return 'slug';
+    }
+
+    public static function uniqueSlug(string $name, ?int $ignoreId = null): string
+    {
+        $base = Str::slug($name) ?: 'shop';
+        $slug = $base;
+        $i = 2;
+
+        while (static::where('slug', $slug)->when($ignoreId, fn ($q) => $q->whereKeyNot($ignoreId))->exists()
+            || in_array($slug, config('booking.reserved_slugs'), true)) {
+            $slug = $base.'-'.$i++;
+        }
+
+        return $slug;
+    }
+
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'owner_id');
+    }
+
+    public function staff(): HasMany
+    {
+        return $this->hasMany(Staff::class)->orderBy('sort_order')->orderBy('name');
+    }
+
+    public function services(): HasMany
+    {
+        return $this->hasMany(Service::class)->orderBy('sort_order')->orderBy('name');
+    }
+
+    public function serviceCategories(): HasMany
+    {
+        return $this->hasMany(ServiceCategory::class)->orderBy('sort_order')->orderBy('name');
+    }
+
+    /** Shop-level opening hours (rows with no staff member). */
+    public function openingHours(): HasMany
+    {
+        return $this->hasMany(WorkingHour::class)->whereNull('staff_id')->orderBy('day_of_week')->orderBy('starts_at');
+    }
+
+    public function timeOff(): HasMany
+    {
+        return $this->hasMany(TimeOff::class);
+    }
+
+    public function customers(): HasMany
+    {
+        return $this->hasMany(Customer::class);
+    }
+
+    public function bookings(): HasMany
+    {
+        return $this->hasMany(Booking::class);
+    }
+
+    public function scopePublished($query)
+    {
+        return $query->where('is_published', true);
+    }
+
+    /** Deposit (minor units) a customer must pay online for the given service. */
+    public function depositFor(Service $service): int
+    {
+        if (! $this->canTakePayments()) {
+            return 0;
+        }
+
+        $amount = match ($this->deposit_type) {
+            DepositType::None => 0,
+            DepositType::Fixed => $this->deposit_value,
+            DepositType::Percent => (int) round($service->price * min($this->deposit_value, 100) / 100),
+            DepositType::Full => $service->price,
+        };
+
+        $amount = min($amount, $service->price);
+
+        // Stripe's minimum charge is roughly 30p / 50c; below that, skip the deposit.
+        return $amount >= config('booking.minimum_charge') ? $amount : 0;
+    }
+
+    /** Online payments are possible when the platform has Stripe keys configured. */
+    public function canTakePayments(): bool
+    {
+        return filled(config('services.stripe.secret'));
+    }
+
+    public function formatMoney(int $minor): string
+    {
+        return Money::format($minor, $this->currency);
+    }
+
+    public function fullAddress(): string
+    {
+        return collect([$this->address_line1, $this->address_line2, $this->city, $this->postcode])->filter()->implode(', ');
+    }
+
+    public function logoUrl(): ?string
+    {
+        return $this->logo_path ? Storage::disk('public')->url($this->logo_path) : null;
+    }
+
+    public function initials(): string
+    {
+        return Str::of($this->name)->explode(' ')->take(2)->map(fn ($w) => Str::upper(Str::substr($w, 0, 1)))->implode('');
+    }
+
+    public function bookingUrl(): string
+    {
+        return route('shop.show', $this);
+    }
+}

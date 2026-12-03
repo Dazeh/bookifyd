@@ -1,0 +1,298 @@
+<?php
+
+use App\Models\Service;
+use App\Models\ServiceCategory;
+use App\Support\CurrentShop;
+use App\Support\Money;
+use Flux\Flux;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Title;
+use Livewire\Volt\Component;
+
+new #[Title('Services')] class extends Component {
+    public bool $showForm = false;
+    public ?int $editingId = null;
+    public string $name = '';
+    public string $description = '';
+    public ?int $categoryId = null;
+    public int $duration = 30;
+    public int $buffer = 0;
+    public string $price = '';
+    public bool $priceFrom = false;
+    public bool $active = true;
+    public array $staffIds = [];
+
+    public bool $showCategory = false;
+    public ?int $editingCategoryId = null;
+    public string $categoryName = '';
+
+    #[Computed]
+    public function shop()
+    {
+        return CurrentShop::getOrFail();
+    }
+
+    #[Computed]
+    public function categories()
+    {
+        return $this->shop->serviceCategories()->with(['services' => fn ($q) => $q->withCount('staff')])->get();
+    }
+
+    #[Computed]
+    public function uncategorised()
+    {
+        return $this->shop->services()->whereNull('service_category_id')->withCount('staff')->get();
+    }
+
+    #[Computed]
+    public function staff()
+    {
+        return $this->shop->staff()->where('is_active', true)->get();
+    }
+
+    public function create(?int $categoryId = null): void
+    {
+        $this->resetErrorBag();
+        $this->reset('editingId', 'name', 'description', 'buffer', 'price', 'priceFrom');
+        $this->duration = 30;
+        $this->active = true;
+        $this->categoryId = $categoryId;
+        $this->staffIds = $this->staff->pluck('id')->map(fn ($id) => (string) $id)->all();
+        $this->showForm = true;
+    }
+
+    public function edit(int $id): void
+    {
+        $service = $this->findService($id);
+        $this->resetErrorBag();
+        $this->editingId = $service->id;
+        $this->name = $service->name;
+        $this->description = (string) $service->description;
+        $this->categoryId = $service->service_category_id;
+        $this->duration = $service->duration_minutes;
+        $this->buffer = $service->buffer_minutes;
+        $this->price = Money::toMajor($service->price);
+        $this->priceFrom = $service->price_from;
+        $this->active = $service->is_active;
+        $this->staffIds = $service->staff()->pluck('staff.id')->map(fn ($id) => (string) $id)->all();
+        $this->showForm = true;
+    }
+
+    public function save(): void
+    {
+        $this->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'description' => ['nullable', 'string', 'max:1000'],
+            'categoryId' => ['nullable', 'integer'],
+            'duration' => ['required', 'integer', 'min:5', 'max:720'],
+            'buffer' => ['required', 'integer', 'min:0', 'max:240'],
+            'price' => ['required', 'regex:/^\d+(\.\d{1,2})?$/'],
+            'staffIds' => ['array'],
+        ], ['price.regex' => 'Enter a price like 15 or 15.50.']);
+
+        $categoryId = $this->categoryId && $this->categories->contains('id', $this->categoryId) ? $this->categoryId : null;
+
+        $data = [
+            'name' => $this->name,
+            'description' => $this->description ?: null,
+            'service_category_id' => $categoryId,
+            'duration_minutes' => $this->duration,
+            'buffer_minutes' => $this->buffer,
+            'price' => Money::toMinor($this->price),
+            'price_from' => $this->priceFrom,
+            'is_active' => $this->active,
+        ];
+
+        $service = $this->editingId
+            ? tap($this->findService($this->editingId))->update($data)
+            : $this->shop->services()->create($data + ['sort_order' => $this->shop->services()->count()]);
+
+        // Only allow staff from this shop.
+        $service->staff()->sync($this->staff->pluck('id')->intersect(array_map('intval', $this->staffIds))->all());
+
+        $this->showForm = false;
+        unset($this->categories, $this->uncategorised);
+        Flux::toast(variant: 'success', text: 'Service saved.');
+    }
+
+    public function delete(int $id): void
+    {
+        $service = $this->findService($id);
+
+        if ($service->shop->bookings()->where('service_id', $id)->exists()) {
+            $service->update(['is_active' => false]);
+            Flux::toast(text: 'This service has bookings, so it was hidden instead of deleted.');
+        } else {
+            $service->delete();
+            Flux::toast(text: 'Service deleted.');
+        }
+
+        $this->showForm = false;
+        unset($this->categories, $this->uncategorised);
+    }
+
+    public function editCategory(?int $id = null): void
+    {
+        $this->editingCategoryId = $id;
+        $this->categoryName = $id ? $this->categories->firstWhere('id', $id)?->name ?? '' : '';
+        $this->showCategory = true;
+    }
+
+    public function saveCategory(): void
+    {
+        $this->validate(['categoryName' => ['required', 'string', 'max:80']]);
+
+        if ($this->editingCategoryId) {
+            $this->shop->serviceCategories()->whereKey($this->editingCategoryId)->update(['name' => $this->categoryName]);
+        } else {
+            $this->shop->serviceCategories()->create(['name' => $this->categoryName, 'sort_order' => $this->categories->count()]);
+        }
+
+        $this->showCategory = false;
+        unset($this->categories);
+    }
+
+    public function deleteCategory(int $id): void
+    {
+        ServiceCategory::where('shop_id', $this->shop->id)->whereKey($id)->delete();
+        $this->showCategory = false;
+        unset($this->categories, $this->uncategorised);
+    }
+
+    private function findService(int $id): Service
+    {
+        return Service::where('shop_id', $this->shop->id)->findOrFail($id);
+    }
+}; ?>
+
+<div class="space-y-8">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <flux:heading size="xl">Services</flux:heading>
+            <flux:subheading>What clients can book, how long it takes and what it costs.</flux:subheading>
+        </div>
+        <div class="flex gap-2">
+            <flux:button icon="folder-plus" wire:click="editCategory">Add category</flux:button>
+            <flux:button variant="primary" icon="plus" wire:click="create">Add service</flux:button>
+        </div>
+    </div>
+
+    @php
+        $groups = $this->categories->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'services' => $c->services]);
+        if ($this->uncategorised->isNotEmpty()) {
+            $groups->push(['id' => null, 'name' => 'Uncategorised', 'services' => $this->uncategorised]);
+        }
+    @endphp
+
+    @forelse ($groups as $group)
+        <section wire:key="cat-{{ $group['id'] ?? 'none' }}">
+            <div class="mb-2 flex items-center gap-2">
+                <h2 class="font-semibold">{{ $group['name'] }}</h2>
+                @if ($group['id'])
+                    <flux:button size="xs" variant="ghost" icon="pencil-square" wire:click="editCategory({{ $group['id'] }})" aria-label="Rename category" />
+                    <flux:button size="xs" variant="ghost" icon="plus" wire:click="create({{ $group['id'] }})">Add</flux:button>
+                @endif
+            </div>
+            <div class="divide-y divide-zinc-200 rounded-xl border border-zinc-200 dark:divide-zinc-700 dark:border-zinc-700">
+                @forelse ($group['services'] as $service)
+                    <button type="button" wire:key="svc-{{ $service->id }}" wire:click="edit({{ $service->id }})" class="flex w-full items-center gap-4 p-4 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                        <div class="min-w-0 flex-1">
+                            <div class="font-medium {{ $service->is_active ? '' : 'text-zinc-400 line-through' }}">{{ $service->name }}</div>
+                            <div class="text-sm text-zinc-500">
+                                {{ $service->formattedDuration() }}{{ $service->buffer_minutes ? ' + '.$service->buffer_minutes.'min buffer' : '' }}
+                                · {{ $service->staff_count }} {{ Str::plural('team member', $service->staff_count) }}
+                            </div>
+                        </div>
+                        @if ($service->staff_count === 0)
+                            <flux:badge size="sm" color="amber">Not bookable – no team</flux:badge>
+                        @elseif (! $service->is_active)
+                            <flux:badge size="sm">Hidden</flux:badge>
+                        @endif
+                        <div class="font-semibold tabular-nums">{{ $service->formattedPrice() }}</div>
+                    </button>
+                @empty
+                    <div class="p-4 text-sm text-zinc-500">No services in this category.</div>
+                @endforelse
+            </div>
+        </section>
+    @empty
+        <div class="rounded-xl border border-dashed border-zinc-300 p-10 text-center dark:border-zinc-700">
+            <p class="text-zinc-500">No services yet.</p>
+            <flux:button class="mt-4" variant="primary" wire:click="create">Add your first service</flux:button>
+        </div>
+    @endforelse
+
+    {{-- Service form --}}
+    <flux:modal wire:model.self="showForm" class="w-full max-w-lg">
+        <form wire:submit="save" class="space-y-5">
+            <flux:heading size="lg">{{ $editingId ? 'Edit service' : 'New service' }}</flux:heading>
+
+            <flux:input wire:model="name" label="Name" placeholder="e.g. Skin fade" required />
+
+            <flux:select wire:model="categoryId" label="Category">
+                <flux:select.option value="">None</flux:select.option>
+                @foreach ($this->categories as $category)
+                    <flux:select.option :value="$category->id">{{ $category->name }}</flux:select.option>
+                @endforeach
+            </flux:select>
+
+            <div class="grid grid-cols-2 gap-4">
+                <flux:input wire:model="price" label="Price (£)" inputmode="decimal" required />
+                <flux:checkbox wire:model="priceFrom" label='Show as "from" price' class="self-end pb-2" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-4">
+                <flux:select wire:model="duration" label="Duration">
+                    @foreach ([5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300] as $m)
+                        <flux:select.option :value="$m">{{ $m >= 60 ? intdiv($m, 60).'h'.($m % 60 ? ' '.($m % 60).'min' : '') : $m.' min' }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+                <flux:select wire:model="buffer" label="Clean-up time after">
+                    @foreach ([0, 5, 10, 15, 20, 30, 45, 60] as $m)
+                        <flux:select.option :value="$m">{{ $m ? $m.' min' : 'None' }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+            </div>
+
+            <flux:textarea wire:model="description" label="Description" rows="2" />
+
+            <flux:checkbox.group wire:model="staffIds" label="Who offers this service?">
+                @forelse ($this->staff as $member)
+                    <flux:checkbox :value="(string) $member->id" :label="$member->name" />
+                @empty
+                    <flux:text>Add team members first.</flux:text>
+                @endforelse
+            </flux:checkbox.group>
+
+            <flux:switch wire:model="active" label="Bookable online" />
+
+            <div class="flex items-center justify-between gap-2">
+                @if ($editingId)
+                    <flux:button variant="danger" size="sm" wire:click="delete({{ $editingId }})" wire:confirm="Delete this service?">Delete</flux:button>
+                @else
+                    <span></span>
+                @endif
+                <div class="flex gap-2">
+                    <flux:modal.close><flux:button variant="ghost">Cancel</flux:button></flux:modal.close>
+                    <flux:button type="submit" variant="primary">Save</flux:button>
+                </div>
+            </div>
+        </form>
+    </flux:modal>
+
+    {{-- Category form --}}
+    <flux:modal wire:model.self="showCategory" class="w-full max-w-sm">
+        <form wire:submit="saveCategory" class="space-y-4">
+            <flux:heading size="lg">{{ $editingCategoryId ? 'Rename category' : 'New category' }}</flux:heading>
+            <flux:input wire:model="categoryName" label="Name" placeholder="e.g. Beard" required />
+            <div class="flex items-center justify-between">
+                @if ($editingCategoryId)
+                    <flux:button size="sm" variant="danger" wire:click="deleteCategory({{ $editingCategoryId }})" wire:confirm="Delete this category? Its services will become uncategorised.">Delete</flux:button>
+                @else
+                    <span></span>
+                @endif
+                <flux:button type="submit" variant="primary">Save</flux:button>
+            </div>
+        </form>
+    </flux:modal>
+</div>

@@ -1,22 +1,77 @@
 <?php
 
+use App\Http\Controllers\BookingPaymentController;
+use App\Http\Controllers\StripeConnectController;
+use App\Http\Controllers\StripeWebhookController;
+use App\Http\Controllers\SwitchShopController;
+use App\Models\Shop;
 use Illuminate\Support\Facades\Route;
 use Livewire\Volt\Volt;
 
+/*
+|--------------------------------------------------------------------------
+| Public: marketing site, marketplace, shop booking pages
+|--------------------------------------------------------------------------
+*/
+
 Route::get('/', function () {
-    return view('welcome');
+    return view('welcome', [
+        'featured' => Shop::published()->latest()->take(6)->get(),
+    ]);
 })->name('home');
 
-Route::view('dashboard', 'dashboard')
-    ->middleware(['auth', 'verified'])
-    ->name('dashboard');
+Volt::route('explore', 'public.explore')->name('explore');
+Volt::route('book/{shop}', 'public.shop')->name('shop.show');
+
+// Guests manage their booking via the unguessable UUID link emailed to them.
+Volt::route('booking/{booking}', 'public.booking')->name('booking.show');
+Route::get('booking/{booking}/pay', [BookingPaymentController::class, 'pay'])->name('booking.pay');
+Route::get('booking/{booking}/paid', [BookingPaymentController::class, 'paid'])->name('booking.paid');
+
+Route::post('stripe/webhook', StripeWebhookController::class)->name('stripe.webhook');
+
+/*
+|--------------------------------------------------------------------------
+| Signed-in users
+|--------------------------------------------------------------------------
+*/
 
 Route::middleware(['auth'])->group(function () {
-    Route::redirect('settings', 'settings/profile');
+    Route::view('get-started', 'get-started')->name('get-started');
+    Volt::route('my-bookings', 'account.bookings')->name('my-bookings');
+    Volt::route('shop/create', 'onboarding.create-shop')->name('shop.create');
+    Route::post('shop/switch/{shop:id}', SwitchShopController::class)->name('shop.switch');
 
+    Route::redirect('settings', 'settings/profile');
     Volt::route('settings/profile', 'settings.profile')->name('settings.profile');
     Volt::route('settings/password', 'settings.password')->name('settings.password');
     Volt::route('settings/appearance', 'settings.appearance')->name('settings.appearance');
+});
+
+/*
+|--------------------------------------------------------------------------
+| Shop dashboard (owners, managers and staff)
+|--------------------------------------------------------------------------
+*/
+
+Route::middleware(['auth', 'shop'])->prefix('dashboard')->group(function () {
+    Volt::route('/', 'dashboard.overview')->name('dashboard');
+    Volt::route('calendar', 'dashboard.calendar')->name('dashboard.calendar');
+    Volt::route('bookings', 'dashboard.bookings')->name('dashboard.bookings');
+    Volt::route('customers', 'dashboard.customers')->name('dashboard.customers');
+    Volt::route('customers/{customer}', 'dashboard.customer')->name('dashboard.customers.show');
+
+    Route::middleware('shop.manager')->group(function () {
+        Volt::route('services', 'dashboard.services')->name('dashboard.services');
+        Volt::route('team', 'dashboard.staff')->name('dashboard.staff');
+        Volt::route('team/{staff}', 'dashboard.staff-edit')->name('dashboard.staff.edit');
+        Volt::route('hours', 'dashboard.hours')->name('dashboard.hours');
+        Volt::route('settings', 'dashboard.settings')->name('dashboard.settings');
+
+        Route::get('stripe/connect', [StripeConnectController::class, 'connect'])->name('dashboard.stripe.connect');
+        Route::get('stripe/return', [StripeConnectController::class, 'return'])->name('dashboard.stripe.return');
+        Route::get('stripe/dashboard', [StripeConnectController::class, 'dashboard'])->name('dashboard.stripe.dashboard');
+    });
 });
 
 require __DIR__.'/auth.php';

@@ -11,7 +11,12 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
-        //
+        $middleware->alias([
+            'shop' => \App\Http\Middleware\EnsureShopMember::class,
+            'shop.manager' => \App\Http\Middleware\EnsureShopManager::class,
+        ]);
+
+        $middleware->validateCsrfTokens(except: ['stripe/webhook']);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         //

@@ -1,0 +1,498 @@
+<?php
+
+use App\Enums\BookingStatus;
+use App\Exceptions\SlotUnavailableException;
+use App\Models\Booking;
+use App\Models\Customer;
+use App\Models\TimeOff;
+use App\Services\AvailabilityService;
+use App\Services\BookingService;
+use App\Support\CurrentShop;
+use Carbon\CarbonImmutable;
+use Flux\Flux;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
+use Livewire\Volt\Component;
+
+new #[Title('Calendar')] class extends Component {
+    #[Url]
+    public string $date = '';
+
+    // New booking form
+    public bool $showNew = false;
+    public ?int $newStaffId = null;
+    public string $newTime = '';
+    public ?int $newServiceId = null;
+    public string $customerSearch = '';
+    public ?int $customerId = null;
+    public string $newName = '';
+    public string $newPhone = '';
+    public string $newEmail = '';
+    public string $newNotes = '';
+    public bool $walkIn = false;
+    public bool $allowOverlap = false;
+
+    // Booking details / reschedule
+    public ?int $selectedId = null;
+    public string $rsDate = '';
+    public string $rsTime = '';
+    public ?int $rsStaffId = null;
+
+    public const PX_PER_MIN = 1.6;
+
+    public function mount(): void
+    {
+        $tz = $this->shop->timezone;
+        $this->date = rescue(fn () => CarbonImmutable::parse($this->date ?: 'today', $tz)->format('Y-m-d'), now($tz)->format('Y-m-d'), false);
+    }
+
+    #[Computed]
+    public function shop()
+    {
+        return CurrentShop::getOrFail();
+    }
+
+    #[Computed]
+    public function day(): CarbonImmutable
+    {
+        return CarbonImmutable::parse($this->date, $this->shop->timezone)->startOfDay();
+    }
+
+    #[Computed]
+    public function staff()
+    {
+        return $this->shop->staff()->where('is_active', true)->get();
+    }
+
+    #[Computed]
+    public function services()
+    {
+        return $this->shop->services()->active()->get();
+    }
+
+    #[Computed]
+    public function windows(): array
+    {
+        return app(AvailabilityService::class)->workingWindows($this->shop, $this->staff, $this->day);
+    }
+
+    /** Visible hours: earliest start to latest finish across the team, with a default of 9–18. */
+    #[Computed]
+    public function range(): array
+    {
+        $starts = [9 * 60];
+        $ends = [18 * 60];
+
+        foreach ($this->windows as $windows) {
+            foreach ($windows as [$s, $e]) {
+                $starts[] = $s->hour * 60 + $s->minute;
+                $ends[] = $e->hour * 60 + $e->minute;
+            }
+        }
+
+        foreach ($this->bookings as $b) {
+            $starts[] = $b->localStart()->hour * 60 + $b->localStart()->minute;
+            $ends[] = $b->localEnd()->hour * 60 + $b->localEnd()->minute;
+        }
+
+        $first = (int) floor(min($starts) / 60) * 60;
+        $last = (int) min(24 * 60, ceil(max($ends) / 60) * 60);
+
+        return [$first, $last];
+    }
+
+    #[Computed]
+    public function bookings()
+    {
+        return Booking::with('customer', 'service', 'staff')
+            ->where('shop_id', $this->shop->id)
+            ->where('status', '!=', BookingStatus::Cancelled)
+            ->whereBetween('starts_at', [$this->day->utc(), $this->day->endOfDay()->utc()])
+            ->orderBy('starts_at')
+            ->get();
+    }
+
+    #[Computed]
+    public function timeOff()
+    {
+        return TimeOff::where('shop_id', $this->shop->id)
+            ->where('starts_at', '<', $this->day->endOfDay()->utc())
+            ->where('ends_at', '>', $this->day->utc())
+            ->get();
+    }
+
+    #[Computed]
+    public function selected(): ?Booking
+    {
+        return $this->selectedId
+            ? Booking::with('customer', 'service', 'staff')->where('shop_id', $this->shop->id)->find($this->selectedId)
+            : null;
+    }
+
+    #[Computed]
+    public function customerMatches()
+    {
+        $term = trim($this->customerSearch);
+
+        if (strlen($term) < 2 || $this->customerId) {
+            return collect();
+        }
+
+        return Customer::where('shop_id', $this->shop->id)
+            ->where(fn ($q) => $q->where('name', 'like', "%{$term}%")->orWhere('phone', 'like', "%{$term}%")->orWhere('email', 'like', "%{$term}%"))
+            ->limit(6)
+            ->get();
+    }
+
+    /** Minutes from the top of the grid for a local time. */
+    public function offset(CarbonImmutable|\Carbon\Carbon $time): float
+    {
+        return (($time->hour * 60 + $time->minute) - $this->range[0]) * self::PX_PER_MIN;
+    }
+
+    public function go(string $where): void
+    {
+        $this->date = match ($where) {
+            'prev' => $this->day->subDay()->format('Y-m-d'),
+            'next' => $this->day->addDay()->format('Y-m-d'),
+            default => now($this->shop->timezone)->format('Y-m-d'),
+        };
+        $this->resetDay();
+    }
+
+    public function updatedDate(): void
+    {
+        $this->resetDay();
+    }
+
+    public function openNew(?int $staffId = null, ?string $time = null): void
+    {
+        $this->resetErrorBag();
+        $this->reset('newServiceId', 'customerSearch', 'customerId', 'newName', 'newPhone', 'newEmail', 'newNotes', 'walkIn', 'allowOverlap');
+        $this->newStaffId = $staffId ?? $this->staff->first()?->id;
+        $this->newTime = $time ?? now($this->shop->timezone)->addMinutes(15 - now()->minute % 15)->format('H:i');
+        $this->showNew = true;
+    }
+
+    public function chooseCustomer(int $id): void
+    {
+        $customer = Customer::where('shop_id', $this->shop->id)->findOrFail($id);
+        $this->customerId = $customer->id;
+        $this->newName = $customer->name;
+        $this->newPhone = (string) $customer->phone;
+        $this->newEmail = (string) $customer->email;
+        $this->customerSearch = $customer->name;
+    }
+
+    public function clearCustomer(): void
+    {
+        $this->reset('customerId', 'customerSearch', 'newName', 'newPhone', 'newEmail');
+    }
+
+    public function createBooking(BookingService $bookings): void
+    {
+        $this->validate([
+            'newServiceId' => ['required', 'integer'],
+            'newStaffId' => ['required', 'integer'],
+            'newTime' => ['required', 'date_format:H:i'],
+            'newName' => [$this->walkIn ? 'nullable' : 'required', 'string', 'max:120'],
+            'newEmail' => ['nullable', 'email', 'max:255'],
+            'newPhone' => ['nullable', 'string', 'max:40'],
+        ], [], ['newServiceId' => 'service', 'newStaffId' => 'team member', 'newTime' => 'time', 'newName' => 'client name']);
+
+        $service = $this->services->firstWhere('id', $this->newServiceId) ?? abort(404);
+        $staff = $this->staff->firstWhere('id', $this->newStaffId) ?? abort(404);
+
+        try {
+            $bookings->book(
+                shop: $this->shop,
+                service: $service,
+                staff: $staff,
+                localStart: CarbonImmutable::parse($this->date.' '.$this->newTime, $this->shop->timezone),
+                customerData: ['name' => $this->newName ?: 'Walk-in', 'email' => $this->newEmail, 'phone' => $this->newPhone],
+                source: $this->walkIn ? 'walk_in' : 'dashboard',
+                force: $this->allowOverlap,
+                notes: $this->newNotes ?: null,
+            );
+        } catch (SlotUnavailableException) {
+            $this->addError('newTime', $staff->name.' isn\'t free for '.$service->formattedDuration().' at '.$this->newTime.'. Tick "Allow double booking" to book anyway.');
+
+            return;
+        }
+
+        $this->showNew = false;
+        $this->resetDay();
+        Flux::toast(variant: 'success', text: 'Booking added.');
+    }
+
+    public function select(int $id): void
+    {
+        $this->selectedId = $id;
+        unset($this->selected);
+        abort_unless($this->selected, 404);
+
+        $this->rsDate = $this->selected->localStart()->format('Y-m-d');
+        $this->rsTime = $this->selected->localStart()->format('H:i');
+        $this->rsStaffId = $this->selected->staff_id;
+        $this->resetErrorBag();
+        Flux::modal('booking-details')->show();
+    }
+
+    public function setStatus(string $status, BookingService $bookings): void
+    {
+        $booking = $this->selected ?? abort(404);
+        $bookings->setStatus($booking, BookingStatus::from($status));
+
+        Flux::modal('booking-details')->close();
+        $this->resetDay();
+        Flux::toast(text: 'Booking marked as '.strtolower(BookingStatus::from($status)->label()).'.');
+    }
+
+    public function reschedule(BookingService $bookings): void
+    {
+        $this->validate(['rsDate' => 'required|date', 'rsTime' => 'required|date_format:H:i', 'rsStaffId' => 'required|integer']);
+
+        $booking = $this->selected ?? abort(404);
+        $staff = $this->staff->firstWhere('id', $this->rsStaffId) ?? abort(404);
+
+        try {
+            $bookings->reschedule($booking, CarbonImmutable::parse($this->rsDate.' '.$this->rsTime, $this->shop->timezone), $staff);
+        } catch (SlotUnavailableException) {
+            $this->addError('rsTime', 'That time is not available.');
+
+            return;
+        }
+
+        Flux::modal('booking-details')->close();
+        $this->date = $this->rsDate;
+        $this->resetDay();
+        Flux::toast(variant: 'success', text: 'Booking moved.');
+    }
+
+    private function resetDay(): void
+    {
+        unset($this->day, $this->bookings, $this->windows, $this->range, $this->timeOff, $this->selected);
+    }
+}; ?>
+
+@php
+    [$gridStart, $gridEnd] = $this->range;
+    $px = $this::PX_PER_MIN;
+    $isToday = $this->day->isSameDay(now($this->shop->timezone));
+    $nowOffset = $isToday ? $this->offset(now($this->shop->timezone)) : null;
+@endphp
+
+<div class="flex h-full flex-col gap-4">
+    <div class="flex flex-wrap items-center gap-2">
+        <flux:heading size="xl" class="mr-4">{{ $this->day->format('l j F Y') }}</flux:heading>
+        <flux:button size="sm" icon="chevron-left" wire:click="go('prev')" aria-label="Previous day" />
+        <flux:button size="sm" wire:click="go('today')">Today</flux:button>
+        <flux:button size="sm" icon="chevron-right" wire:click="go('next')" aria-label="Next day" />
+        <input type="date" wire:model.live="date" class="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-sm dark:border-zinc-600 dark:bg-zinc-800" />
+        <flux:spacer />
+        <flux:button size="sm" variant="primary" icon="plus" wire:click="openNew">New booking</flux:button>
+    </div>
+
+    @if ($this->staff->isEmpty())
+        <flux:callout icon="user-group">Add a team member to start using the calendar.</flux:callout>
+    @else
+        <div class="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-700">
+            <div class="flex min-w-max" wire:loading.class="opacity-60">
+                {{-- Time gutter --}}
+                <div class="sticky left-0 z-20 w-16 shrink-0 border-r border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900">
+                    <div class="h-14 border-b border-zinc-200 dark:border-zinc-700"></div>
+                    <div class="relative" style="height: {{ ($gridEnd - $gridStart) * $px }}px">
+                        @for ($m = $gridStart; $m < $gridEnd; $m += 60)
+                            <div class="absolute right-2 -translate-y-2 text-xs text-zinc-500" style="top: {{ ($m - $gridStart) * $px }}px">{{ sprintf('%02d:00', intdiv($m, 60)) }}</div>
+                        @endfor
+                    </div>
+                </div>
+
+                @foreach ($this->staff as $member)
+                    <div class="w-56 shrink-0 border-r border-zinc-200 last:border-r-0 dark:border-zinc-700" wire:key="col-{{ $member->id }}">
+                        <div class="sticky top-0 z-10 flex h-14 items-center gap-2 border-b border-zinc-200 bg-white px-3 dark:border-zinc-700 dark:bg-zinc-900">
+                            <span class="flex size-8 items-center justify-center rounded-full text-xs font-semibold text-white" style="background: {{ $member->color }}">{{ $member->initials() }}</span>
+                            <span class="truncate text-sm font-medium">{{ $member->name }}</span>
+                        </div>
+
+                        <div class="relative bg-zinc-100 dark:bg-zinc-800/60" style="height: {{ ($gridEnd - $gridStart) * $px }}px">
+                            {{-- Working hours (white) over the non-working background (grey) --}}
+                            @foreach ($this->windows[$member->id] ?? [] as [$ws, $we])
+                                <div class="absolute inset-x-0 bg-white dark:bg-zinc-900" style="top: {{ $this->offset($ws) }}px; height: {{ $ws->diffInMinutes($we) * $px }}px"></div>
+                            @endforeach
+
+                            {{-- Clickable 15-minute cells --}}
+                            @for ($m = $gridStart; $m < $gridEnd; $m += 15)
+                                <button type="button" wire:click="openNew({{ $member->id }}, '{{ sprintf('%02d:%02d', intdiv($m, 60), $m % 60) }}')"
+                                    class="absolute inset-x-0 border-t {{ $m % 60 === 0 ? 'border-zinc-200 dark:border-zinc-700' : 'border-zinc-100 dark:border-zinc-800' }} hover:bg-violet-50 dark:hover:bg-violet-500/10"
+                                    style="top: {{ ($m - $gridStart) * $px }}px; height: {{ 15 * $px }}px"
+                                    aria-label="Book {{ $member->name }} at {{ sprintf('%02d:%02d', intdiv($m, 60), $m % 60) }}"></button>
+                            @endfor
+
+                            {{-- Time off --}}
+                            @foreach ($this->timeOff->filter(fn ($t) => $t->staff_id === null || $t->staff_id === $member->id) as $off)
+                                @php
+                                    $os = CarbonImmutable::instance($off->starts_at)->setTimezone($this->shop->timezone)->max($this->day->setTime(intdiv($gridStart, 60), 0));
+                                    $oe = CarbonImmutable::instance($off->ends_at)->setTimezone($this->shop->timezone)->min($this->day->setTime(0, 0)->addMinutes($gridEnd));
+                                @endphp
+                                @if ($oe->gt($os))
+                                    <div class="pointer-events-none absolute inset-x-1 rounded-md bg-[repeating-linear-gradient(45deg,var(--color-zinc-200),var(--color-zinc-200)_6px,var(--color-zinc-100)_6px,var(--color-zinc-100)_12px)] p-1.5 text-xs text-zinc-600 dark:bg-[repeating-linear-gradient(45deg,var(--color-zinc-700),var(--color-zinc-700)_6px,var(--color-zinc-800)_6px,var(--color-zinc-800)_12px)] dark:text-zinc-300"
+                                        style="top: {{ $this->offset($os) }}px; height: {{ $os->diffInMinutes($oe) * $px }}px">
+                                        {{ $off->reason ?: 'Unavailable' }}
+                                    </div>
+                                @endif
+                            @endforeach
+
+                            {{-- Bookings --}}
+                            @foreach ($this->bookings->where('staff_id', $member->id) as $booking)
+                                @php
+                                    $bs = $booking->localStart();
+                                    $height = max(22, $booking->starts_at->diffInMinutes($booking->ends_at) * $px - 2);
+                                @endphp
+                                <button type="button" wire:key="bk-{{ $booking->id }}" wire:click="select({{ $booking->id }})"
+                                    @class([
+                                        'absolute inset-x-1 z-10 overflow-hidden rounded-md border-l-4 px-2 py-1 text-left text-xs shadow-sm hover:z-20 hover:ring-2 hover:ring-zinc-400',
+                                        'opacity-60' => in_array($booking->status, [BookingStatus::Completed, BookingStatus::NoShow]),
+                                        'border-dashed' => $booking->status === BookingStatus::PendingPayment,
+                                    ])
+                                    style="top: {{ $this->offset($bs) + 1 }}px; height: {{ $height }}px; border-color: {{ $member->color }}; background: color-mix(in srgb, {{ $member->color }} 18%, white)">
+                                    <div class="font-semibold text-zinc-900">{{ $bs->format('H:i') }} {{ $booking->customer->name }}</div>
+                                    <div class="truncate text-zinc-700">{{ $booking->service->name }}</div>
+                                    @if ($booking->status !== BookingStatus::Confirmed)
+                                        <div class="truncate font-medium text-zinc-700">{{ $booking->status->label() }}</div>
+                                    @endif
+                                </button>
+                            @endforeach
+
+                            @if ($nowOffset !== null && $nowOffset >= 0)
+                                <div class="pointer-events-none absolute inset-x-0 z-30 border-t-2 border-red-500" style="top: {{ $nowOffset }}px"></div>
+                            @endif
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    @endif
+
+    {{-- New booking --}}
+    <flux:modal wire:model.self="showNew" class="w-full max-w-lg">
+        <form wire:submit="createBooking" class="space-y-5">
+            <flux:heading size="lg">New booking · {{ $this->day->format('D j M') }}</flux:heading>
+
+            <flux:select wire:model="newServiceId" label="Service" placeholder="Choose a service…">
+                @foreach ($this->services as $service)
+                    <flux:select.option :value="$service->id">{{ $service->name }} ({{ $service->formattedDuration() }}, {{ $service->formattedPrice() }})</flux:select.option>
+                @endforeach
+            </flux:select>
+
+            <div class="grid grid-cols-2 gap-4">
+                <flux:select wire:model="newStaffId" label="With">
+                    @foreach ($this->staff as $member)
+                        <flux:select.option :value="$member->id">{{ $member->name }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+                <flux:input type="time" step="300" wire:model="newTime" label="Start time" />
+            </div>
+
+            <flux:checkbox wire:model.live="walkIn" label="Walk-in (no client details)" />
+
+            @unless ($walkIn)
+                <div class="relative">
+                    <flux:input wire:model.live.debounce.250ms="customerSearch" label="Find existing client" placeholder="Name, phone or email" icon="magnifying-glass" :disabled="(bool) $customerId" />
+                    @if ($customerId)
+                        <button type="button" wire:click="clearCustomer" class="mt-1 text-xs text-violet-600 underline">Clear – new client instead</button>
+                    @endif
+                    @if ($this->customerMatches->isNotEmpty())
+                        <div class="absolute z-50 mt-1 w-full overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-lg dark:border-zinc-600 dark:bg-zinc-800">
+                            @foreach ($this->customerMatches as $c)
+                                <button type="button" wire:click="chooseCustomer({{ $c->id }})" class="block w-full px-3 py-2 text-left text-sm hover:bg-zinc-100 dark:hover:bg-zinc-700">
+                                    {{ $c->name }} <span class="text-zinc-500">{{ $c->phone ?: $c->email }}</span>
+                                </button>
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
+
+                <flux:input wire:model="newName" label="Client name" :disabled="(bool) $customerId" />
+                <div class="grid grid-cols-2 gap-4">
+                    <flux:input wire:model="newPhone" label="Phone" type="tel" />
+                    <flux:input wire:model="newEmail" label="Email" type="email" description="Sends a confirmation" />
+                </div>
+            @endunless
+
+            <flux:textarea wire:model="newNotes" label="Internal notes" rows="2" />
+            <flux:checkbox wire:model="allowOverlap" label="Allow double booking / outside working hours" />
+
+            <div class="flex justify-end gap-2">
+                <flux:modal.close><flux:button variant="ghost">Cancel</flux:button></flux:modal.close>
+                <flux:button type="submit" variant="primary">Save booking</flux:button>
+            </div>
+        </form>
+    </flux:modal>
+
+    {{-- Booking details --}}
+    <flux:modal name="booking-details" class="w-full max-w-lg">
+        @if ($b = $this->selected)
+            <div class="space-y-5">
+                <div class="flex items-start justify-between gap-4">
+                    <div>
+                        <flux:heading size="lg">{{ $b->customer->name }}</flux:heading>
+                        <flux:text>{{ $b->service->name }} with {{ $b->staff->name }}</flux:text>
+                        <flux:text>{{ $b->localStart()->format('D j M, H:i') }}–{{ $b->localEnd()->format('H:i') }}</flux:text>
+                    </div>
+                    <flux:badge :color="$b->status->color()">{{ $b->status->label() }}</flux:badge>
+                </div>
+
+                <dl class="grid grid-cols-2 gap-3 text-sm">
+                    <div><dt class="text-zinc-500">Phone</dt><dd>@if ($b->customer->phone)<a class="underline" href="tel:{{ $b->customer->phone }}">{{ $b->customer->phone }}</a>@else – @endif</dd></div>
+                    <div><dt class="text-zinc-500">Email</dt><dd class="truncate">{{ $b->customer->email ?: '–' }}</dd></div>
+                    <div><dt class="text-zinc-500">Price</dt><dd>{{ $this->shop->formatMoney($b->price) }}</dd></div>
+                    <div><dt class="text-zinc-500">Deposit</dt><dd>{{ $b->deposit_amount ? $this->shop->formatMoney($b->deposit_amount).($b->deposit_paid_at ? ' paid' : ' unpaid') : '–' }}</dd></div>
+                    <div><dt class="text-zinc-500">Source</dt><dd>{{ str_replace('_', '-', ucfirst($b->source)) }}</dd></div>
+                    <div><dt class="text-zinc-500">Ref</dt><dd class="font-mono">{{ $b->reference }}</dd></div>
+                </dl>
+
+                @if ($b->customer_notes)
+                    <flux:callout icon="chat-bubble-left-ellipsis" :heading="'Client note: '.$b->customer_notes" />
+                @endif
+                @if ($b->customer->notes)
+                    <flux:callout icon="document-text" variant="secondary" :heading="'Client record: '.$b->customer->notes" />
+                @endif
+                @if ($b->internal_notes)
+                    <p class="whitespace-pre-line text-sm text-zinc-500">{{ $b->internal_notes }}</p>
+                @endif
+
+                @if ($b->isActive())
+                    <div class="flex flex-wrap gap-2">
+                        <flux:button size="sm" variant="primary" icon="check" wire:click="setStatus('completed')">Complete</flux:button>
+                        <flux:button size="sm" icon="user-minus" wire:click="setStatus('no_show')">No-show</flux:button>
+                        <flux:button size="sm" variant="danger" icon="x-mark" wire:click="setStatus('cancelled')" wire:confirm="Cancel this booking? The client will be emailed{{ $b->deposit_paid_at ? ' and their deposit refunded' : '' }}.">Cancel</flux:button>
+                    </div>
+
+                    <form wire:submit="reschedule" class="space-y-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
+                        <flux:heading>Move booking</flux:heading>
+                        <div class="grid grid-cols-3 gap-2">
+                            <flux:input type="date" wire:model="rsDate" />
+                            <flux:input type="time" step="300" wire:model="rsTime" />
+                            <flux:select wire:model="rsStaffId">
+                                @foreach ($this->staff as $member)
+                                    <flux:select.option :value="$member->id">{{ $member->name }}</flux:select.option>
+                                @endforeach
+                            </flux:select>
+                        </div>
+                        <flux:error name="rsTime" />
+                        <flux:button size="sm" type="submit">Move</flux:button>
+                    </form>
+                @elseif ($b->status !== BookingStatus::Cancelled)
+                    <flux:button size="sm" wire:click="setStatus('confirmed')">Undo – mark as confirmed</flux:button>
+                @endif
+
+                <div class="flex justify-between">
+                    <flux:link :href="route('dashboard.customers.show', $b->customer)" wire:navigate>Client history →</flux:link>
+                    <flux:modal.close><flux:button variant="ghost" size="sm">Close</flux:button></flux:modal.close>
+                </div>
+            </div>
+        @endif
+    </flux:modal>
+</div>

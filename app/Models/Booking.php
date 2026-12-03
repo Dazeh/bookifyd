@@ -1,0 +1,125 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\BookingStatus;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
+
+class Booking extends Model
+{
+    use HasFactory;
+
+    protected $guarded = ['id'];
+
+    protected function casts(): array
+    {
+        return [
+            'starts_at' => 'datetime',
+            'ends_at' => 'datetime',
+            'deposit_paid_at' => 'datetime',
+            'hold_expires_at' => 'datetime',
+            'cancelled_at' => 'datetime',
+            'reminder_sent_at' => 'datetime',
+            'status' => BookingStatus::class,
+        ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (Booking $booking) {
+            $booking->uuid ??= (string) Str::uuid();
+            $booking->reference ??= static::generateReference();
+        });
+    }
+
+    public static function generateReference(): string
+    {
+        do {
+            $ref = Str::upper(Str::random(8));
+        } while (static::where('reference', $ref)->exists());
+
+        return $ref;
+    }
+
+    public function getRouteKeyName(): string
+    {
+        return 'uuid';
+    }
+
+    public function shop(): BelongsTo
+    {
+        return $this->belongsTo(Shop::class);
+    }
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
+    public function staff(): BelongsTo
+    {
+        return $this->belongsTo(Staff::class);
+    }
+
+    public function service(): BelongsTo
+    {
+        return $this->belongsTo(Service::class);
+    }
+
+    /** Bookings that currently occupy diary time (expired payment holds excluded). */
+    public function scopeBlocking(Builder $query): Builder
+    {
+        return $query->whereIn('status', BookingStatus::blocking())
+            ->where(fn ($q) => $q->where('status', '!=', BookingStatus::PendingPayment->value)
+                ->orWhere('hold_expires_at', '>', now()));
+    }
+
+    public function scopeUpcoming(Builder $query): Builder
+    {
+        return $query->where('starts_at', '>=', now())->orderBy('starts_at');
+    }
+
+    /** End of the time this booking blocks, including clean-up buffer. */
+    public function blockedUntil(): Carbon
+    {
+        return $this->ends_at->copy()->addMinutes($this->buffer_minutes);
+    }
+
+    public function localStart(): Carbon
+    {
+        return $this->starts_at->copy()->setTimezone($this->shop->timezone);
+    }
+
+    public function localEnd(): Carbon
+    {
+        return $this->ends_at->copy()->setTimezone($this->shop->timezone);
+    }
+
+    public function isActive(): bool
+    {
+        return in_array($this->status, [BookingStatus::Confirmed, BookingStatus::PendingPayment], true);
+    }
+
+    /** Whether the customer may still cancel online under the shop's policy. */
+    public function customerCanCancel(): bool
+    {
+        return $this->isActive()
+            && $this->starts_at->isFuture()
+            && now()->addHours($this->shop->cancellation_notice_hours)->lte($this->starts_at);
+    }
+
+    public function balanceDue(): int
+    {
+        return max(0, $this->price - ($this->deposit_paid_at ? $this->deposit_amount : 0));
+    }
+
+    public function manageUrl(): string
+    {
+        return route('booking.show', $this);
+    }
+}
