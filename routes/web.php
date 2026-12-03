@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\BillingController;
 use App\Http\Controllers\BookingPaymentController;
 use App\Http\Controllers\StripeConnectController;
 use App\Http\Controllers\StripeWebhookController;
@@ -77,7 +78,15 @@ Route::middleware(['auth'])->group(function () {
 |--------------------------------------------------------------------------
 */
 
-Route::middleware(['auth', 'shop'])->prefix('dashboard')->group(function () {
+// Billing stays reachable without a subscription: it's where they start or restore one.
+Route::middleware(['auth', 'shop'])->prefix('dashboard/billing')->group(function () {
+    Volt::route('/', 'dashboard.billing')->name('dashboard.billing');
+    Route::get('checkout', [BillingController::class, 'checkout'])->name('dashboard.billing.checkout');
+    Route::get('return', [BillingController::class, 'return'])->name('dashboard.billing.return');
+    Route::get('portal', [BillingController::class, 'portal'])->name('dashboard.billing.portal');
+});
+
+Route::middleware(['auth', 'shop', 'subscribed'])->prefix('dashboard')->group(function () {
     Volt::route('/', 'dashboard.overview')->name('dashboard');
     Volt::route('calendar', 'dashboard.calendar')->name('dashboard.calendar');
     Volt::route('bookings', 'dashboard.bookings')->name('dashboard.bookings');
@@ -96,6 +105,19 @@ Route::middleware(['auth', 'shop'])->prefix('dashboard')->group(function () {
         Route::get('stripe/return', [StripeConnectController::class, 'return'])->name('dashboard.stripe.return');
         Route::get('stripe/dashboard', [StripeConnectController::class, 'dashboard'])->name('dashboard.stripe.dashboard');
     });
+});
+
+/*
+|--------------------------------------------------------------------------
+| Platform admin (users with is_admin; grant with `php artisan admin:grant`)
+|--------------------------------------------------------------------------
+*/
+
+Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
+    Volt::route('/', 'admin.overview')->name('admin.overview');
+    Volt::route('shops', 'admin.shops')->name('admin.shops');
+    Volt::route('shops/{shop:id}', 'admin.shop')->name('admin.shops.show');
+    Volt::route('users', 'admin.users')->name('admin.users');
 });
 
 require __DIR__.'/auth.php';

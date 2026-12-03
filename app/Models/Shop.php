@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\DepositType;
+use App\Services\BillingService;
 use App\Support\Color;
 use App\Support\Money;
 use App\Support\ShopSite;
@@ -12,13 +13,21 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 class Shop extends Model
 {
     use HasFactory;
 
-    protected $guarded = ['id', 'owner_id', 'stripe_account_id', 'stripe_charges_enabled'];
+    protected $guarded = [
+        'id', 'owner_id', 'stripe_account_id', 'stripe_charges_enabled',
+        // Billing is only ever written from Stripe's side (BillingService).
+        'billing_customer_id', 'subscription_id', 'subscription_status', 'trial_ends_at',
+        'subscription_renews_at', 'payment_failed_at', 'billed_extra_barbers',
+        // Platform admin controls.
+        'billing_exempt', 'suspended_at', 'suspension_reason',
+    ];
 
     // Mirror the column defaults so a freshly created shop has them before it is reloaded.
     protected $attributes = [
@@ -35,6 +44,11 @@ class Shop extends Model
             'deposit_type' => DepositType::class,
             'site' => 'array',
             'site_draft' => 'array',
+            'trial_ends_at' => 'datetime',
+            'subscription_renews_at' => 'datetime',
+            'payment_failed_at' => 'datetime',
+            'billing_exempt' => 'boolean',
+            'suspended_at' => 'datetime',
         ];
     }
 
@@ -108,9 +122,113 @@ class Shop extends Model
         return $this->hasMany(Booking::class);
     }
 
+    /** Shops visitors can see: published, not suspended, and paid up (or in a trial / grace period) when billing is on. */
     public function scopePublished($query)
     {
-        return $query->where('is_published', true);
+        $query->where('is_published', true)->whereNull('suspended_at');
+
+        if (app(BillingService::class)->enabled()) {
+            $query->where(fn ($q) => $q
+                ->where('billing_exempt', true)
+                ->orWhereIn('subscription_status', ['trialing', 'active'])
+                ->orWhere(fn ($q) => $q
+                    ->whereIn('subscription_status', ['past_due', 'unpaid'])
+                    ->where('payment_failed_at', '>', now()->subDays(config('billing.grace_days')))));
+        }
+
+        return $query;
+    }
+
+    /** Shops in a given billingState(), for the admin's filters. Mirrors billingState() in SQL. */
+    public function scopeInBillingState($query, string $state)
+    {
+        $graceStart = now()->subDays(config('billing.grace_days'));
+        $failing = ['past_due', 'unpaid'];
+        $ended = ['canceled', 'paused', 'incomplete_expired'];
+
+        // Billing off: everyone not suspended is free.
+        if (! app(BillingService::class)->enabled()) {
+            return match ($state) {
+                'suspended' => $query->whereNotNull('suspended_at'),
+                'free' => $query->whereNull('suspended_at'),
+                default => $query->whereRaw('1 = 0'),
+            };
+        }
+
+        if ($state === 'suspended') {
+            return $query->where(fn ($q) => $q
+                ->whereNotNull('suspended_at')
+                ->orWhere(fn ($q) => $q
+                    ->where('billing_exempt', false)
+                    ->where(fn ($q) => $q
+                        ->whereIn('subscription_status', $ended)
+                        ->orWhere(fn ($q) => $q
+                            ->whereIn('subscription_status', $failing)
+                            ->where(fn ($q) => $q->whereNull('payment_failed_at')->orWhere('payment_failed_at', '<=', $graceStart))))));
+        }
+
+        if ($state === 'free') {
+            return $query->whereNull('suspended_at')->where('billing_exempt', true);
+        }
+
+        // The rest are paying shops: not suspended, not free.
+        $query->whereNull('suspended_at')->where('billing_exempt', false);
+
+        return match ($state) {
+            'trialing', 'active' => $query->where('subscription_status', $state),
+            'grace' => $query->whereIn('subscription_status', $failing)->where('payment_failed_at', '>', $graceStart),
+            'none' => $query->where(fn ($q) => $q
+                ->whereNull('subscription_status')
+                ->orWhereNotIn('subscription_status', ['trialing', 'active', ...$failing, ...$ended])),
+            default => $query->whereRaw('1 = 0'),
+        };
+    }
+
+    /** Labels and badge colours for billingState(), as the platform admin sees them. */
+    public const BILLING_STATES = [
+        'trialing' => ['Trial', 'sky'],
+        'active' => ['Active', 'green'],
+        'grace' => ['Payment failed', 'amber'],
+        'suspended' => ['Suspended', 'red'],
+        'none' => ['No subscription', 'zinc'],
+        'free' => ['Free', 'violet'],
+    ];
+
+    public function billingState(): string
+    {
+        // A platform admin's suspension overrides everything, billing on or off.
+        if ($this->suspended_at) {
+            return 'suspended';
+        }
+
+        if ($this->billing_exempt || ! app(BillingService::class)->enabled()) {
+            return 'free';
+        }
+
+        return match ($this->subscription_status) {
+            'trialing' => 'trialing',
+            'active' => 'active',
+            'past_due', 'unpaid' => $this->graceEndsAt()?->isFuture() ? 'grace' : 'suspended',
+            'canceled', 'paused', 'incomplete_expired' => 'suspended',
+            default => 'none',   // null or 'incomplete'
+        };
+    }
+
+    /** Whether the website is up and the dashboard usable. */
+    public function isSubscribed(): bool
+    {
+        return in_array($this->billingState(), ['free', 'trialing', 'active', 'grace'], true);
+    }
+
+    public function graceEndsAt(): ?Carbon
+    {
+        return $this->payment_failed_at?->copy()->addDays(config('billing.grace_days'));
+    }
+
+    /** Visitors can see the site: published and subscribed. */
+    public function isLive(): bool
+    {
+        return $this->is_published && $this->isSubscribed();
     }
 
     /** Deposit (minor units) a customer must pay online for the given service. */

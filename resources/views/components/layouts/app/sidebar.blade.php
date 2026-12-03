@@ -51,6 +51,9 @@
                             <flux:navlist.item icon="clock" :href="route('dashboard.hours')" :current="request()->routeIs('dashboard.hours')" wire:navigate>Opening hours</flux:navlist.item>
                             <flux:navlist.item icon="paint-brush" :href="route('dashboard.website')" :current="request()->routeIs('dashboard.website')" wire:navigate>Website</flux:navlist.item>
                             <flux:navlist.item icon="cog-6-tooth" :href="route('dashboard.settings')" :current="request()->routeIs('dashboard.settings')" wire:navigate>Settings</flux:navlist.item>
+                            @if ($currentShop->owner_id === auth()->id() && $currentShop->billingState() !== 'free')
+                                <flux:navlist.item icon="credit-card" :href="route('dashboard.billing')" :current="request()->routeIs('dashboard.billing')" wire:navigate>Billing</flux:navlist.item>
+                            @endif
                         </flux:navlist.group>
                     @endif
                 </flux:navlist>

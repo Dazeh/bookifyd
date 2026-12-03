@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\Auth;
 class CurrentShop
 {
     /**
-     * Cached per application instance (one per request, and fresh in every test)
-     * rather than in a static, which would outlive the request.
+     * Cached on the current request (not in a static or the container, which can
+     * outlive it, e.g. across several requests in one test).
      */
     private const CACHE_KEY = 'current-shop.resolved';
 
@@ -25,7 +25,7 @@ class CurrentShop
             return null;
         }
 
-        $cached = app()->bound(self::CACHE_KEY) ? app(self::CACHE_KEY) : null;
+        $cached = request()->attributes->get(self::CACHE_KEY);
         if ($cached && $cached['user'] === $user->id) {
             return $cached['shop'];
         }
@@ -43,7 +43,7 @@ class CurrentShop
             session(['current_shop_id' => $shop->id]);
         }
 
-        app()->instance(self::CACHE_KEY, ['user' => $user->id, 'shop' => $shop]);
+        request()->attributes->set(self::CACHE_KEY, ['user' => $user->id, 'shop' => $shop]);
 
         return $shop;
     }
@@ -68,6 +68,6 @@ class CurrentShop
 
     public static function forget(): void
     {
-        app()->forgetInstance(self::CACHE_KEY);
+        request()->attributes->remove(self::CACHE_KEY);
     }
 }

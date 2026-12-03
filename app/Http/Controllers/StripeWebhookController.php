@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\BookingStatus;
 use App\Models\Booking;
 use App\Models\Shop;
+use App\Services\BillingService;
 use App\Services\BookingService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -13,12 +14,15 @@ use Stripe\Webhook;
 use UnexpectedValueException;
 
 /**
- * Point both a platform webhook and a Connect webhook at this URL:
- * checkout.session.completed, checkout.session.expired, account.updated.
+ * Point both a platform webhook and a Connect webhook at this URL.
+ *   Platform: checkout.session.completed, checkout.session.async_payment_succeeded,
+ *             checkout.session.expired, customer.subscription.created,
+ *             customer.subscription.updated, customer.subscription.deleted
+ *   Connect:  account.updated
  */
 class StripeWebhookController extends Controller
 {
-    public function __invoke(Request $request, BookingService $bookings): Response
+    public function __invoke(Request $request, BookingService $bookings, BillingService $billing): Response
     {
         $secret = config('services.stripe.webhook_secret');
         abort_unless($secret, 404);
@@ -34,6 +38,14 @@ class StripeWebhookController extends Controller
         switch ($event->type) {
             case 'checkout.session.completed':
             case 'checkout.session.async_payment_succeeded':
+                // A shop starting its subscription (deposits are mode=payment).
+                if ($object->mode === 'subscription') {
+                    if ($object->subscription) {
+                        $billing->syncSubscription($object->subscription);
+                    }
+                    break;
+                }
+
                 $booking = $this->bookingFor($object);
                 if ($booking && $object->payment_status === 'paid') {
                     $bookings->confirmDeposit($booking, $object->payment_intent);
@@ -45,6 +57,14 @@ class StripeWebhookController extends Controller
                 if ($booking && $booking->status === BookingStatus::PendingPayment) {
                     $bookings->cancel($booking, 'system', 'Deposit not paid in time', refund: false);
                 }
+                break;
+
+            case 'customer.subscription.created':
+            case 'customer.subscription.updated':
+            case 'customer.subscription.deleted':
+            case 'customer.subscription.paused':
+            case 'customer.subscription.resumed':
+                $billing->syncSubscription($object);
                 break;
 
             case 'account.updated':

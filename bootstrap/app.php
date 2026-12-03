@@ -14,6 +14,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'shop' => \App\Http\Middleware\EnsureShopMember::class,
             'shop.manager' => \App\Http\Middleware\EnsureShopManager::class,
+            'subscribed' => \App\Http\Middleware\EnsureShopSubscribed::class,
+            'admin' => \App\Http\Middleware\EnsureAdmin::class,
         ]);
 
         $middleware->validateCsrfTokens(except: ['stripe/webhook']);

@@ -89,7 +89,9 @@ new #[Title('Set up your business')] class extends Component {
         CurrentShop::set($shop);
 
         session()->flash('status', 'Your business is set up! Check your services, team and hours, then publish your website.');
-        $this->redirectRoute('dashboard', navigate: true);
+
+        // With billing on, the next step is adding a card to start the free trial.
+        $this->redirectRoute($shop->isSubscribed() ? 'dashboard' : 'dashboard.billing', navigate: true);
     }
 }; ?>
 

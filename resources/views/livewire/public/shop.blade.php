@@ -11,6 +11,7 @@ use App\Services\BookingService;
 use App\Support\MainSite;
 use App\Support\ShopSite;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Computed;
@@ -52,6 +53,11 @@ new #[Layout('components.layouts.shop')] class extends Component {
 
         $canPreview = $this->preview || Auth::user()?->canAccessShop($shop);
         abort_unless($shop->is_published || $canPreview, 404);
+
+        // Subscription lapsed: visitors get a holding page (the team can still see the site).
+        if ($shop->is_published && ! $shop->isSubscribed() && ! $canPreview) {
+            throw new HttpResponseException(response()->view('shop-site.unavailable', ['shop' => $shop], 503));
+        }
 
         $this->shop = $shop;
 
@@ -270,6 +276,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
         ]);
 
         abort_unless($this->service && $this->date && $this->time, 422);
+        abort_unless($this->shop->fresh()->isSubscribed(), 503, 'Online booking is temporarily unavailable.');
 
         $key = 'book:'.request()->ip();
         if (RateLimiter::tooManyAttempts($key, 10)) {

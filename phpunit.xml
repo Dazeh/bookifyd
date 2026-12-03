@@ -23,6 +23,9 @@
         <env name="APP_URL" value="http://localhost" force="true"/>
         <env name="SHOP_DOMAIN" value="" force="true"/>
         <env name="SESSION_DOMAIN" value="null" force="true"/>
+        <!-- Billing off unless a test switches it on (with a fake Stripe). -->
+        <env name="STRIPE_PRICE_BASE" value="" force="true"/>
+        <env name="STRIPE_PRICE_EXTRA_BARBER" value="" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="CACHE_STORE" value="array"/>
