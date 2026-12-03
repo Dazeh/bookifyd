@@ -1,4 +1,4 @@
-<a href="{{ route('shop.show', $shop) }}" wire:navigate class="group flex gap-4 rounded-xl border border-zinc-200 bg-white p-4 transition hover:border-zinc-300 hover:shadow-sm dark:border-zinc-700 dark:bg-zinc-800">
+<a href="{{ $shop->bookingUrl() }}" wire:navigate class="group flex gap-4 rounded-xl border border-zinc-200 bg-white p-4 transition hover:border-zinc-300 hover:shadow-sm dark:border-zinc-700 dark:bg-zinc-800">
     @if ($shop->logoUrl())
         <img src="{{ $shop->logoUrl() }}" alt="" class="size-16 shrink-0 rounded-lg object-cover" />
     @else

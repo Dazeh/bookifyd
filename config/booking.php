@@ -10,8 +10,19 @@ return [
     // Minutes a slot is held while the customer pays their deposit (Stripe requires >= 30).
     'payment_hold_minutes' => 30,
 
+    /*
+    | Each shop's mini site lives at {slug}.{shop_domain}, e.g. sharp-fade.example.com.
+    | Leave SHOP_DOMAIN empty to serve shops at /book/{slug} on the main site instead.
+    | When set, SESSION_DOMAIN must be ".{shop_domain}" so logins carry across subdomains.
+    */
+    'shop_domain' => env('SHOP_DOMAIN') ?: null,
+
+    // Slugs shops can't use: app paths, plus subdomains kept for the platform itself.
     'reserved_slugs' => [
         'admin', 'api', 'dashboard', 'login', 'logout', 'register', 'settings', 'explore', 'my-bookings',
         'stripe', 'shop', 'shops', 'booking', 'bookings', 'book', 'password', 'verify-email',
+        'www', 'app', 'mail', 'email', 'smtp', 'imap', 'pop', 'ftp', 'ns1', 'ns2', 'mx', 'webmail',
+        'help', 'support', 'status', 'blog', 'docs', 'static', 'assets', 'cdn', 'media', 'img', 'files',
+        'dev', 'staging', 'test', 'demo', 'beta', 'm', 'mobile', 'auth', 'account', 'billing', 'pay', 'payments',
     ],
 ];

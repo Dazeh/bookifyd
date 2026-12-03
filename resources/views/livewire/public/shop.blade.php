@@ -8,6 +8,7 @@ use App\Models\Staff;
 use App\Models\WorkingHour;
 use App\Services\AvailabilityService;
 use App\Services\BookingService;
+use App\Support\MainSite;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
@@ -224,8 +225,9 @@ new #[Layout('components.layouts.public')] class extends Component {
 
     public function login(): void
     {
-        session()->put('url.intended', route('shop.show', ['shop' => $this->shop, 'service' => $this->serviceId]));
-        $this->redirectRoute('login', navigate: true);
+        session()->put('url.intended', $this->shop->bookingUrl(array_filter(['service' => $this->serviceId])));
+        // From a shop subdomain this is a different origin, so no wire:navigate.
+        $this->redirect(MainSite::route('login'), navigate: ! config('booking.shop_domain'));
     }
 
     public function book(BookingService $bookings): void
@@ -271,12 +273,12 @@ new #[Layout('components.layouts.public')] class extends Component {
         }
 
         if ($booking->status === BookingStatus::PendingPayment) {
-            $this->redirectRoute('booking.pay', $booking);
+            $this->redirect(MainSite::route('booking.pay', $booking));
 
             return;
         }
 
-        $this->redirectRoute('booking.show', $booking, navigate: true);
+        $this->redirect(MainSite::route('booking.show', $booking), navigate: ! config('booking.shop_domain'));
     }
 
     private function goToTime(): void
@@ -298,7 +300,7 @@ new #[Layout('components.layouts.public')] class extends Component {
 <div>
     @unless ($shop->is_published)
         <div class="bg-amber-100 px-4 py-2 text-center text-sm text-amber-900">
-            Preview – this page isn't public yet. Publish it from <a class="underline" href="{{ route('dashboard.settings') }}">Settings</a>.
+            Preview – this page isn't public yet. Publish it from <a class="underline" href="{{ MainSite::route('dashboard.settings') }}">Settings</a>.
         </div>
     @endunless
 

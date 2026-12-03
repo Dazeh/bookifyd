@@ -17,6 +17,12 @@ class Shop extends Model
 
     protected $guarded = ['id', 'owner_id', 'stripe_account_id', 'stripe_charges_enabled'];
 
+    // Mirror the column defaults so a freshly created shop has them before it is reloaded.
+    protected $attributes = [
+        'deposit_type' => 'none',
+        'deposit_value' => 0,
+    ];
+
     protected function casts(): array
     {
         return [
@@ -41,7 +47,10 @@ class Shop extends Model
 
     public static function uniqueSlug(string $name, ?int $ignoreId = null): string
     {
-        $base = Str::slug($name) ?: 'shop';
+        $base = trim(Str::limit(Str::slug($name), 44, ''), '-') ?: 'shop';
+        if (strlen($base) < 3) {
+            $base .= '-shop';
+        }
         $slug = $base;
         $i = 2;
 
@@ -145,8 +154,27 @@ class Shop extends Model
         return Str::of($this->name)->explode(' ')->take(2)->map(fn ($w) => Str::upper(Str::substr($w, 0, 1)))->implode('');
     }
 
-    public function bookingUrl(): string
+    /** Public URL of the shop's site: its subdomain when enabled, otherwise /book/{slug}. */
+    public function bookingUrl(array $query = []): string
     {
-        return route('shop.show', $this);
+        return static::urlForSlug($this->slug, $query);
+    }
+
+    public static function urlForSlug(string $slug, array $query = []): string
+    {
+        return config('booking.shop_domain')
+            ? route('shop.site', ['shop' => $slug] + $query)
+            : route('shop.show', ['shop' => $slug] + $query);
+    }
+
+    /** Slugs double as subdomains, so they must be valid DNS labels. */
+    public static function slugRules(?int $ignoreId = null): array
+    {
+        return [
+            'required', 'string', 'min:3', 'max:50',
+            'regex:/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/',
+            \Illuminate\Validation\Rule::unique('shops', 'slug')->ignore($ignoreId),
+            \Illuminate\Validation\Rule::notIn(config('booking.reserved_slugs')),
+        ];
     }
 }

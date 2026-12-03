@@ -5,8 +5,25 @@ use App\Http\Controllers\StripeConnectController;
 use App\Http\Controllers\StripeWebhookController;
 use App\Http\Controllers\SwitchShopController;
 use App\Models\Shop;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Livewire\Volt\Volt;
+
+/*
+|--------------------------------------------------------------------------
+| Shop mini sites: {slug}.{shop_domain}
+|--------------------------------------------------------------------------
+|
+| Registered first: routes without a domain match every host, so this group
+| must be checked before the main site's "/" route. Any other path on a shop
+| subdomain (login, livewire/update, ...) falls through to the main routes.
+*/
+
+if ($shopDomain = config('booking.shop_domain')) {
+    Route::domain('{shop}.'.$shopDomain)->group(function () {
+        Volt::route('/', 'public.shop')->name('shop.site');
+    });
+}
 
 /*
 |--------------------------------------------------------------------------
@@ -21,7 +38,13 @@ Route::get('/', function () {
 })->name('home');
 
 Volt::route('explore', 'public.explore')->name('explore');
-Volt::route('book/{shop}', 'public.shop')->name('shop.show');
+if ($shopDomain) {
+    // Old /book/{slug} links keep working by forwarding to the shop's subdomain.
+    Route::get('book/{shop}', fn (Request $request, Shop $shop) => redirect()->away($shop->bookingUrl($request->query()), 301))
+        ->name('shop.show');
+} else {
+    Volt::route('book/{shop}', 'public.shop')->name('shop.show');
+}
 
 // Guests manage their booking via the unguessable UUID link emailed to them.
 Volt::route('booking/{booking}', 'public.booking')->name('booking.show');

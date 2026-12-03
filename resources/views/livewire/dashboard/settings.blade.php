@@ -78,7 +78,7 @@ new #[Title('Settings')] class extends Component {
 
         $data = $this->validate([
             'name' => ['required', 'string', 'max:120'],
-            'slug' => ['required', 'alpha_dash', 'min:3', 'max:60', Rule::unique('shops', 'slug')->ignore($shop->id), Rule::notIn(config('booking.reserved_slugs'))],
+            'slug' => Shop::slugRules($shop->id),
             'business_type' => ['required', Rule::in(array_keys(Shop::BUSINESS_TYPES))],
             'description' => ['nullable', 'string', 'max:2000'],
             'phone' => ['nullable', 'string', 'max:40'],
@@ -192,7 +192,7 @@ new #[Title('Settings')] class extends Component {
                 @endforeach
             </flux:select>
         </div>
-        <flux:input wire:model="slug" label="Booking page address" :description="url('book').'/'.$slug" />
+        <flux:input wire:model.live.debounce.400ms="slug" label="Booking page address" :description="Shop::urlForSlug(Str::slug($slug) ?: 'your-shop')" />
         <flux:textarea wire:model="description" label="About" rows="3" placeholder="Tell clients what makes your shop great." />
         <div class="grid gap-5 sm:grid-cols-2">
             <flux:input wire:model="phone" label="Phone" type="tel" />

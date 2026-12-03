@@ -50,7 +50,7 @@
             </div>
 
             <div class="mt-10">
-                <flux:button variant="primary" :href="route('shop.create')">List your business free</flux:button>
+                <flux:button variant="primary" :href="auth()->check() ? route('shop.create') : route('register', ['type' => 'business'])">List your business free</flux:button>
             </div>
         </div>
     </section>

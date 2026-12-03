@@ -30,7 +30,7 @@ class BookingFlowTest extends TestCase
 
     public function test_public_shop_page_lists_services(): void
     {
-        $this->get(route('shop.show', $this->shop))
+        $this->get($this->shop->bookingUrl())
             ->assertOk()
             ->assertSee($this->shop->name)
             ->assertSee('Haircut');
@@ -40,8 +40,8 @@ class BookingFlowTest extends TestCase
     {
         $this->shop->update(['is_published' => false]);
 
-        $this->get(route('shop.show', $this->shop))->assertNotFound();
-        $this->actingAs($this->owner)->get(route('shop.show', $this->shop))->assertOk()->assertSee('Preview');
+        $this->get($this->shop->bookingUrl())->assertNotFound();
+        $this->actingAs($this->owner)->get($this->shop->bookingUrl())->assertOk()->assertSee('Preview');
     }
 
     public function test_a_guest_can_book_through_the_wizard(): void
