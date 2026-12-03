@@ -24,7 +24,7 @@
                         <flux:icon.chevrons-up-down class="size-4 text-zinc-400" />
                     </button>
                     <flux:menu class="w-[240px]">
-                        <flux:menu.item icon="arrow-top-right-on-square" :href="$currentShop->bookingUrl()" target="_blank">View booking page</flux:menu.item>
+                        <flux:menu.item icon="arrow-top-right-on-square" :href="$currentShop->bookingUrl()" target="_blank">View your website</flux:menu.item>
                         @foreach ($otherShops as $shop)
                             <form method="POST" action="{{ route('shop.switch', $shop->id) }}">
                                 @csrf
@@ -49,6 +49,7 @@
                             <flux:navlist.item icon="scissors" :href="route('dashboard.services')" :current="request()->routeIs('dashboard.services')" wire:navigate>Services</flux:navlist.item>
                             <flux:navlist.item icon="user-group" :href="route('dashboard.staff')" :current="request()->routeIs('dashboard.staff*')" wire:navigate>Team</flux:navlist.item>
                             <flux:navlist.item icon="clock" :href="route('dashboard.hours')" :current="request()->routeIs('dashboard.hours')" wire:navigate>Opening hours</flux:navlist.item>
+                            <flux:navlist.item icon="paint-brush" :href="route('dashboard.website')" :current="request()->routeIs('dashboard.website')" wire:navigate>Website</flux:navlist.item>
                             <flux:navlist.item icon="cog-6-tooth" :href="route('dashboard.settings')" :current="request()->routeIs('dashboard.settings')" wire:navigate>Settings</flux:navlist.item>
                         </flux:navlist.group>
                     @endif

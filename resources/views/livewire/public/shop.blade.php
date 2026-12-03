@@ -9,15 +9,17 @@ use App\Models\WorkingHour;
 use App\Services\AvailabilityService;
 use App\Services\BookingService;
 use App\Support\MainSite;
+use App\Support\ShopSite;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Volt\Component;
 
-new #[Layout('components.layouts.public')] class extends Component {
+new #[Layout('components.layouts.shop')] class extends Component {
     public Shop $shop;
 
     public string $step = 'services';
@@ -39,9 +41,16 @@ new #[Layout('components.layouts.public')] class extends Component {
     public string $phone = '';
     public string $notes = '';
 
+    /** Showing the owner's unpublished draft (the website builder's preview). */
+    #[Locked]
+    public bool $preview = false;
+
     public function mount(Shop $shop): void
     {
-        $canPreview = Auth::user()?->canAccessShop($shop);
+        // The builder's preview link is signed; "t" is its cache-buster, added after signing.
+        $this->preview = request()->query('preview') === 'draft' && request()->hasValidSignatureWhileIgnoring(['t']);
+
+        $canPreview = $this->preview || Auth::user()?->canAccessShop($shop);
         abort_unless($shop->is_published || $canPreview, 404);
 
         $this->shop = $shop;
@@ -61,7 +70,21 @@ new #[Layout('components.layouts.public')] class extends Component {
 
     public function rendering($view): void
     {
-        $view->title($this->shop->name.' – Book online');
+        $view->layoutData(['shop' => $this->shop, 'site' => $this->site, 'preview' => $this->preview])
+            ->title($this->shop->name.' – '.($this->shop->tagline ?: 'Book online'));
+    }
+
+    #[Computed]
+    public function site(): ShopSite
+    {
+        return $this->shop->site(draft: $this->preview);
+    }
+
+    /** Bookable team members shown on the shop's website. */
+    #[Computed]
+    public function team()
+    {
+        return $this->shop->staff()->bookable()->get();
     }
 
     #[Computed]
@@ -181,6 +204,7 @@ new #[Layout('components.layouts.public')] class extends Component {
         } else {
             $this->staffId = null;
             $this->step = 'staff';
+            $this->scrollToTop();
         }
     }
 
@@ -205,6 +229,7 @@ new #[Layout('components.layouts.public')] class extends Component {
 
         $this->time = $time;
         $this->step = 'details';
+        $this->scrollToTop();
     }
 
     public function changeWeek(int $delta): void
@@ -221,6 +246,11 @@ new #[Layout('components.layouts.public')] class extends Component {
             'time' => $this->shop->allow_staff_selection && $this->staffOptions->count() > 1 ? 'staff' : 'services',
             default => 'services',
         };
+
+        // Back on the home page, land on the menu rather than the top of the hero.
+        $this->step === 'services'
+            ? $this->js("document.getElementById('services')?.scrollIntoView()")
+            : $this->scrollToTop();
     }
 
     public function login(): void
@@ -281,9 +311,15 @@ new #[Layout('components.layouts.public')] class extends Component {
         $this->redirect(MainSite::route('booking.show', $booking), navigate: ! config('booking.shop_domain'));
     }
 
+    private function scrollToTop(): void
+    {
+        $this->js('window.scrollTo({ top: 0 })');
+    }
+
     private function goToTime(): void
     {
         $this->step = 'time';
+        $this->scrollToTop();
         $this->weekOffset = 0;
         unset($this->days, $this->timeSlots);
         $this->pickFirstAvailableDay();
@@ -298,231 +334,183 @@ new #[Layout('components.layouts.public')] class extends Component {
 }; ?>
 
 <div>
-    @unless ($shop->is_published)
-        <div class="bg-amber-100 px-4 py-2 text-center text-sm text-amber-900">
-            Preview – this page isn't public yet. Publish it from <a class="underline" href="{{ MainSite::route('dashboard.settings') }}">Settings</a>.
-        </div>
-    @endunless
-
-    {{-- Shop header --}}
-    <section class="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
-        <div class="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-8 sm:flex-row sm:items-center">
-            @if ($shop->logoUrl())
-                <img src="{{ $shop->logoUrl() }}" alt="" class="size-20 rounded-xl object-cover" />
-            @else
-                <div class="flex size-20 items-center justify-center rounded-xl bg-zinc-900 text-2xl font-bold text-white dark:bg-zinc-200 dark:text-zinc-900">{{ $shop->initials() }}</div>
-            @endif
-            <div class="min-w-0 flex-1">
-                <h1 class="text-3xl font-bold">{{ $shop->name }}</h1>
-                <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-zinc-500">
-                    @if ($shop->fullAddress())
-                        <span class="flex items-center gap-1"><flux:icon.map-pin class="size-4" /> {{ $shop->fullAddress() }}</span>
-                    @endif
-                    @if ($shop->phone)
-                        <a href="tel:{{ $shop->phone }}" class="flex items-center gap-1"><flux:icon.phone class="size-4" /> {{ $shop->phone }}</a>
-                    @endif
-                </div>
+    @if ($step === 'services')
+        {{-- The owner's sections, in the order they arranged them in the website builder. --}}
+        @foreach ($this->site->visibleSections() as $section)
+            @continue(! $this->site->hasContent($section))
+            @include('shop-site.sections.'.$section['type'], [
+                'section' => $section,
+                'site' => $this->site,
+                'anchor' => ShopSite::anchor($section),
+                'categories' => $this->categories,
+                'team' => $this->team,
+                'openingHours' => $this->openingHours,
+            ])
+        @endforeach
+    @else
+        {{-- Booking steps. Colours come from the template (see ShopSite::cssVariables), so they suit light and dark templates alike. --}}
+        <section class="border-b border-(--site-border) bg-(--site-alt)">
+            <div class="mx-auto max-w-6xl px-4 py-6">
+                <h1 class="site-heading text-2xl font-bold">Book an appointment</h1>
             </div>
-        </div>
-    </section>
+        </section>
 
-    <div class="mx-auto grid max-w-6xl gap-8 px-4 py-8 lg:grid-cols-[1fr_340px]">
-        <div>
-            {{-- Progress --}}
-            @if ($step !== 'services')
+        <div class="mx-auto grid max-w-6xl gap-6 px-4 py-8 lg:grid-cols-[1fr_340px]">
+            <div class="rounded-(--site-radius) border border-(--site-border) bg-(--site-surface) p-5 sm:p-6">
+                {{-- Progress --}}
                 <div class="mb-6 flex items-center gap-3">
                     <flux:button size="sm" variant="ghost" icon="arrow-left" wire:click="back">Back</flux:button>
-                    <ol class="flex items-center gap-2 text-sm text-zinc-500">
+                    <ol class="flex flex-wrap items-center gap-2 text-sm text-(--site-muted)">
                         @foreach (['services' => 'Service', 'staff' => 'Professional', 'time' => 'Time', 'details' => 'Confirm'] as $key => $label)
                             @continue($key === 'staff' && (! $shop->allow_staff_selection || $this->staffOptions->count() < 2))
-                            <li @class(['font-semibold text-zinc-900 dark:text-white' => $step === $key])>{{ $label }}</li>
+                            <li @class(['font-semibold text-(--site-text)' => $step === $key])>{{ $label }}</li>
                             @if ($key !== 'details') <li aria-hidden="true">›</li> @endif
                         @endforeach
                     </ol>
                 </div>
-            @endif
 
-            {{-- Step 1: services --}}
-            @if ($step === 'services')
-                @if ($shop->description)
-                    <p class="mb-8 whitespace-pre-line text-zinc-600 dark:text-zinc-300">{{ $shop->description }}</p>
-                @endif
-
-                <h2 class="mb-4 text-xl font-semibold">Choose a service</h2>
-
-                @forelse ($this->categories as $category)
-                    <div class="mb-8">
-                        <h3 class="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-500">{{ $category['name'] }}</h3>
-                        <div class="divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white dark:divide-zinc-700 dark:border-zinc-700 dark:bg-zinc-800">
-                            @foreach ($category['services'] as $service)
-                                <button type="button" wire:click="selectService({{ $service->id }})" wire:key="svc-{{ $service->id }}"
-                                    class="flex w-full items-center gap-4 p-4 text-left hover:bg-zinc-50 dark:hover:bg-zinc-700/50">
-                                    <div class="min-w-0 flex-1">
-                                        <div class="font-medium">{{ $service->name }}</div>
-                                        <div class="text-sm text-zinc-500">{{ $service->formattedDuration() }}</div>
-                                        @if ($service->description)
-                                            <div class="mt-1 line-clamp-2 text-sm text-zinc-500">{{ $service->description }}</div>
-                                        @endif
-                                    </div>
-                                    <div class="text-right font-semibold">{{ $service->formattedPrice() }}</div>
-                                    <flux:badge size="sm">Book</flux:badge>
-                                </button>
-                            @endforeach
-                        </div>
-                    </div>
-                @empty
-                    <flux:callout icon="information-circle">This business hasn't added any bookable services yet.</flux:callout>
-                @endforelse
-            @endif
-
-            {{-- Step 2: staff --}}
-            @if ($step === 'staff')
-                <h2 class="mb-4 text-xl font-semibold">Choose a professional</h2>
-                <div class="grid gap-3 sm:grid-cols-2">
-                    <button type="button" wire:click="selectStaff(0)" class="flex items-center gap-3 rounded-xl border border-zinc-200 bg-white p-4 text-left hover:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-800">
-                        <div class="flex size-12 items-center justify-center rounded-full bg-violet-100 text-violet-600 dark:bg-violet-500/10"><flux:icon.sparkles class="size-6" /></div>
-                        <div>
-                            <div class="font-medium">Anyone available</div>
-                            <div class="text-sm text-zinc-500">Most availability</div>
-                        </div>
-                    </button>
-                    @foreach ($this->staffOptions as $member)
-                        <button type="button" wire:click="selectStaff({{ $member->id }})" wire:key="staff-{{ $member->id }}" class="flex items-center gap-3 rounded-xl border border-zinc-200 bg-white p-4 text-left hover:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-800">
-                            <div class="flex size-12 items-center justify-center rounded-full text-sm font-semibold text-white" style="background: {{ $member->color }}">{{ $member->initials() }}</div>
+                {{-- Step 2: staff --}}
+                @if ($step === 'staff')
+                    <h2 class="site-heading mb-4 text-xl font-semibold">Choose a professional</h2>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <button type="button" wire:click="selectStaff(0)" class="flex items-center gap-3 rounded-(--site-radius) border border-(--site-border) bg-(--site-bg) p-4 text-left transition hover:border-(--brand)">
+                            <div class="flex size-12 items-center justify-center rounded-full bg-(--brand) text-(--brand-fg)"><flux:icon.sparkles class="size-6" /></div>
                             <div>
-                                <div class="font-medium">{{ $member->name }}</div>
-                                @if ($member->title) <div class="text-sm text-zinc-500">{{ $member->title }}</div> @endif
+                                <div class="font-medium">Anyone available</div>
+                                <div class="text-sm text-(--site-muted)">Most availability</div>
                             </div>
                         </button>
-                    @endforeach
-                </div>
-            @endif
-
-            {{-- Step 3: date & time --}}
-            @if ($step === 'time')
-                <h2 class="mb-4 text-xl font-semibold">Select a date and time</h2>
-
-                <div class="mb-6 flex items-center gap-2">
-                    <flux:button size="sm" variant="ghost" icon="chevron-left" wire:click="changeWeek(-1)" :disabled="$weekOffset === 0" aria-label="Previous week" />
-                    <div class="grid flex-1 grid-cols-7 gap-1.5">
-                        @foreach ($this->days as $day)
-                            <button type="button" wire:key="day-{{ $day['date'] }}" wire:click="selectDate('{{ $day['date'] }}')" @disabled(! $day['available'])
-                                @class([
-                                    'flex flex-col items-center rounded-xl border py-2 text-sm transition',
-                                    'border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900' => $date === $day['date'],
-                                    'border-zinc-200 bg-white hover:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-800' => $date !== $day['date'] && $day['available'],
-                                    'cursor-not-allowed border-transparent text-zinc-300 line-through dark:text-zinc-600' => ! $day['available'],
-                                ])>
-                                <span class="text-xs">{{ $day['dow'] }}</span>
-                                <span class="text-lg font-semibold">{{ $day['day'] }}</span>
-                                <span class="text-xs">{{ $day['month'] }}</span>
+                        @foreach ($this->staffOptions as $member)
+                            <button type="button" wire:click="selectStaff({{ $member->id }})" wire:key="staff-{{ $member->id }}" class="flex items-center gap-3 rounded-(--site-radius) border border-(--site-border) bg-(--site-bg) p-4 text-left transition hover:border-(--brand)">
+                                @if ($member->avatarUrl())
+                                    <img src="{{ $member->avatarUrl() }}" alt="" class="size-12 rounded-full object-cover" />
+                                @else
+                                    <div class="flex size-12 items-center justify-center rounded-full text-sm font-semibold text-white" style="background: {{ $member->color }}">{{ $member->initials() }}</div>
+                                @endif
+                                <div>
+                                    <div class="font-medium">{{ $member->name }}</div>
+                                    @if ($member->title) <div class="text-sm text-(--site-muted)">{{ $member->title }}</div> @endif
+                                </div>
                             </button>
                         @endforeach
                     </div>
-                    <flux:button size="sm" variant="ghost" icon="chevron-right" wire:click="changeWeek(1)" :disabled="! $this->canGoForward" aria-label="Next week" />
-                </div>
+                @endif
 
-                <flux:error name="time" class="mb-4" />
+                {{-- Step 3: date & time --}}
+                @if ($step === 'time')
+                    <h2 class="site-heading mb-4 text-xl font-semibold">Select a date and time</h2>
 
-                <div wire:loading.class="opacity-50" wire:target="selectDate,changeWeek">
-                    @forelse ($this->timeSlots as $period => $times)
-                        <div class="mb-5">
-                            <h3 class="mb-2 text-sm font-medium text-zinc-500">{{ $period }}</h3>
-                            <div class="grid grid-cols-3 gap-2 sm:grid-cols-5">
-                                @foreach ($times as $t)
-                                    <button type="button" wire:key="t-{{ $t }}" wire:click="selectTime('{{ $t }}')"
-                                        class="rounded-lg border border-zinc-200 bg-white py-2 text-sm font-medium hover:border-zinc-900 hover:bg-zinc-900 hover:text-white dark:border-zinc-700 dark:bg-zinc-800 dark:hover:bg-white dark:hover:text-zinc-900">
-                                        {{ $t }}
-                                    </button>
-                                @endforeach
-                            </div>
+                    <div class="mb-6 flex items-center gap-2">
+                        <flux:button size="sm" variant="ghost" icon="chevron-left" wire:click="changeWeek(-1)" :disabled="$weekOffset === 0" aria-label="Previous week" />
+                        <div class="grid flex-1 grid-cols-7 gap-1.5">
+                            @foreach ($this->days as $day)
+                                <button type="button" wire:key="day-{{ $day['date'] }}" wire:click="selectDate('{{ $day['date'] }}')" @disabled(! $day['available'])
+                                    @class([
+                                        'flex flex-col items-center rounded-(--site-radius) border py-2 text-sm transition',
+                                        'border-(--brand) bg-(--brand) text-(--brand-fg)' => $date === $day['date'],
+                                        'border-(--site-border) bg-(--site-bg) hover:border-(--brand)' => $date !== $day['date'] && $day['available'],
+                                        'cursor-not-allowed border-transparent text-(--site-muted) line-through opacity-50' => ! $day['available'],
+                                    ])>
+                                    <span class="text-xs">{{ $day['dow'] }}</span>
+                                    <span class="text-lg font-semibold">{{ $day['day'] }}</span>
+                                    <span class="text-xs">{{ $day['month'] }}</span>
+                                </button>
+                            @endforeach
                         </div>
-                    @empty
-                        <div class="rounded-xl border border-dashed border-zinc-300 p-8 text-center text-zinc-500 dark:border-zinc-700">
-                            No availability on this day. Try another date{{ $staffId ? ' or choose "Anyone available"' : '' }}.
-                        </div>
-                    @endforelse
-                </div>
-            @endif
-
-            {{-- Step 4: details --}}
-            @if ($step === 'details')
-                <h2 class="mb-4 text-xl font-semibold">Your details</h2>
-
-                @guest
-                    <flux:callout icon="user" class="mb-6">
-                        <flux:callout.text>
-                            Have an account? <flux:link wire:click="login" class="cursor-pointer">Log in</flux:link> to manage all your bookings in one place. Otherwise just fill in your details.
-                        </flux:callout.text>
-                    </flux:callout>
-                @endguest
-
-                <form wire:submit="book" class="space-y-5">
-                    <flux:input wire:model="name" label="Full name" autocomplete="name" required />
-                    <div class="grid gap-5 sm:grid-cols-2">
-                        <flux:input wire:model="email" type="email" label="Email" autocomplete="email" required />
-                        <flux:input wire:model="phone" type="tel" label="Mobile number" autocomplete="tel" required />
+                        <flux:button size="sm" variant="ghost" icon="chevron-right" wire:click="changeWeek(1)" :disabled="! $this->canGoForward" aria-label="Next week" />
                     </div>
-                    <flux:textarea wire:model="notes" label="Notes for the barber (optional)" rows="3" placeholder="e.g. skin fade, keep length on top" />
 
-                    <flux:text class="text-sm">
-                        Free cancellation up to {{ $shop->cancellation_notice_hours }} hours before your appointment.
-                        @if ($this->deposit > 0)
-                            A deposit of <strong>{{ $shop->formatMoney($this->deposit) }}</strong> is taken now to secure your booking and deducted from your bill.
-                        @endif
-                    </flux:text>
+                    <flux:error name="time" class="mb-4" />
 
-                    <flux:button type="submit" variant="primary" class="w-full">
-                        <span wire:loading.remove wire:target="book">{{ $this->deposit > 0 ? 'Continue to pay '.$shop->formatMoney($this->deposit).' deposit' : 'Confirm booking' }}</span>
-                        <span wire:loading wire:target="book">Booking…</span>
-                    </flux:button>
-                </form>
-            @endif
-        </div>
-
-        {{-- Sidebar --}}
-        <aside class="space-y-6">
-            @if ($this->service)
-                <div class="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-800 lg:sticky lg:top-20">
-                    <h3 class="font-semibold">Your booking</h3>
-                    <dl class="mt-4 space-y-3 text-sm">
-                        <div class="flex justify-between gap-4">
-                            <dt>{{ $this->service->name }}<span class="block text-zinc-500">{{ $this->service->formattedDuration() }}</span></dt>
-                            <dd class="font-medium">{{ $this->service->formattedPrice() }}</dd>
-                        </div>
-                        @if ($staffId !== null)
-                            <div class="flex justify-between gap-4"><dt class="text-zinc-500">With</dt><dd>{{ $this->selectedStaff?->name ?? 'Anyone available' }}</dd></div>
-                        @endif
-                        @if ($date && $time)
-                            <div class="flex justify-between gap-4"><dt class="text-zinc-500">When</dt><dd>{{ \Carbon\Carbon::parse($date)->format('D j M') }}, {{ $time }}</dd></div>
-                        @endif
-                        @if ($this->deposit > 0)
-                            <div class="flex justify-between gap-4 border-t border-zinc-200 pt-3 dark:border-zinc-700"><dt>Deposit due now</dt><dd class="font-semibold">{{ $shop->formatMoney($this->deposit) }}</dd></div>
-                            <div class="flex justify-between gap-4 text-zinc-500"><dt>Pay in shop</dt><dd>{{ $shop->formatMoney($this->service->price - $this->deposit) }}</dd></div>
-                        @endif
-                    </dl>
-                </div>
-            @endif
-
-            @if ($this->openingHours->isNotEmpty())
-                <div class="rounded-xl border border-zinc-200 bg-white p-5 text-sm dark:border-zinc-700 dark:bg-zinc-800">
-                    <h3 class="mb-3 font-semibold">Opening hours</h3>
-                    <dl class="space-y-1.5">
-                        @foreach (WorkingHour::DAYS as $dow => $dayName)
-                            <div class="flex justify-between">
-                                <dt>{{ $dayName }}</dt>
-                                <dd class="text-zinc-500">
-                                    @if ($this->openingHours->has($dow))
-                                        {{ $this->openingHours[$dow]->map(fn ($h) => substr($h->starts_at, 0, 5).'–'.substr($h->ends_at, 0, 5))->implode(', ') }}
-                                    @else
-                                        Closed
-                                    @endif
-                                </dd>
+                    <div wire:loading.class="opacity-50" wire:target="selectDate,changeWeek">
+                        @forelse ($this->timeSlots as $period => $times)
+                            <div class="mb-5">
+                                <h3 class="mb-2 text-sm font-medium text-(--site-muted)">{{ $period }}</h3>
+                                <div class="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                                    @foreach ($times as $t)
+                                        <button type="button" wire:key="t-{{ $t }}" wire:click="selectTime('{{ $t }}')"
+                                            class="rounded-(--site-radius) border border-(--site-border) bg-(--site-bg) py-2 text-sm font-medium transition hover:border-(--brand) hover:bg-(--brand) hover:text-(--brand-fg)">
+                                            {{ $t }}
+                                        </button>
+                                    @endforeach
+                                </div>
                             </div>
-                        @endforeach
-                    </dl>
+                        @empty
+                            <div class="rounded-(--site-radius) border border-dashed border-(--site-border) p-8 text-center text-(--site-muted)">
+                                No availability on this day. Try another date{{ $staffId ? ' or choose "Anyone available"' : '' }}.
+                            </div>
+                        @endforelse
+                    </div>
+                @endif
+
+                {{-- Step 4: details --}}
+                @if ($step === 'details')
+                    <h2 class="site-heading mb-4 text-xl font-semibold">Your details</h2>
+
+                    @guest
+                        <flux:callout icon="user" class="mb-6">
+                            <flux:callout.text>
+                                Have an account? <flux:link wire:click="login" class="cursor-pointer">Log in</flux:link> to manage all your bookings in one place. Otherwise just fill in your details.
+                            </flux:callout.text>
+                        </flux:callout>
+                    @endguest
+
+                    <form wire:submit="book" class="space-y-5">
+                        <flux:input wire:model="name" label="Full name" autocomplete="name" required />
+                        <div class="grid gap-5 sm:grid-cols-2">
+                            <flux:input wire:model="email" type="email" label="Email" autocomplete="email" required />
+                            <flux:input wire:model="phone" type="tel" label="Mobile number" autocomplete="tel" required />
+                        </div>
+                        <flux:textarea wire:model="notes" label="Notes for the barber (optional)" rows="3" placeholder="e.g. skin fade, keep length on top" />
+
+                        <p class="text-sm text-(--site-muted)">
+                            Free cancellation up to {{ $shop->cancellation_notice_hours }} hours before your appointment.
+                            @if ($this->deposit > 0)
+                                A deposit of <strong class="text-(--site-text)">{{ $shop->formatMoney($this->deposit) }}</strong> is taken now to secure your booking and deducted from your bill.
+                            @endif
+                        </p>
+
+                        <button type="submit" class="w-full rounded-(--site-radius) bg-(--brand) px-4 py-3 text-sm font-semibold text-(--brand-fg) transition hover:opacity-90 disabled:opacity-60" wire:loading.attr="disabled" wire:target="book">
+                            <span wire:loading.remove wire:target="book">{{ $this->deposit > 0 ? 'Continue to pay '.$shop->formatMoney($this->deposit).' deposit' : 'Confirm booking' }}</span>
+                            <span wire:loading wire:target="book">Booking…</span>
+                        </button>
+                    </form>
+                @endif
+            </div>
+
+            <aside class="space-y-4">
+                @if ($this->service)
+                    <div class="rounded-(--site-radius) border border-(--site-border) bg-(--site-surface) p-5 lg:sticky lg:top-20">
+                        <h3 class="site-heading font-semibold">Your booking</h3>
+                        <dl class="mt-4 space-y-3 text-sm">
+                            <div class="flex justify-between gap-4">
+                                <dt>{{ $this->service->name }}<span class="block text-(--site-muted)">{{ $this->service->formattedDuration() }}</span></dt>
+                                <dd class="font-medium">{{ $this->service->formattedPrice() }}</dd>
+                            </div>
+                            @if ($staffId !== null)
+                                <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">With</dt><dd>{{ $this->selectedStaff?->name ?? 'Anyone available' }}</dd></div>
+                            @endif
+                            @if ($date && $time)
+                                <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">When</dt><dd>{{ \Carbon\Carbon::parse($date)->format('D j M') }}, {{ $time }}</dd></div>
+                            @endif
+                            @if ($this->deposit > 0)
+                                <div class="flex justify-between gap-4 border-t border-(--site-border) pt-3"><dt>Deposit due now</dt><dd class="font-semibold">{{ $shop->formatMoney($this->deposit) }}</dd></div>
+                                <div class="flex justify-between gap-4 text-(--site-muted)"><dt>Pay in shop</dt><dd>{{ $shop->formatMoney($this->service->price - $this->deposit) }}</dd></div>
+                            @endif
+                        </dl>
+                    </div>
+                @endif
+
+                <div class="rounded-(--site-radius) border border-(--site-border) bg-(--site-surface) p-5 text-sm">
+                    <h3 class="site-heading font-semibold">{{ $shop->name }}</h3>
+                    @if ($shop->fullAddress())
+                        <p class="mt-2 text-(--site-muted)">{{ $shop->fullAddress() }}</p>
+                    @endif
+                    @if ($shop->phone)
+                        <a href="tel:{{ $shop->phone }}" class="mt-2 block hover:underline">{{ $shop->phone }}</a>
+                    @endif
                 </div>
-            @endif
-        </aside>
-    </div>
+            </aside>
+        </div>
+    @endif
 </div>

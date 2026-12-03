@@ -11,9 +11,11 @@ use Illuminate\Support\Facades\Auth;
  */
 class CurrentShop
 {
-    private static ?Shop $resolved = null;
-
-    private static ?int $resolvedForUser = null;
+    /**
+     * Cached per application instance (one per request, and fresh in every test)
+     * rather than in a static, which would outlive the request.
+     */
+    private const CACHE_KEY = 'current-shop.resolved';
 
     public static function get(): ?Shop
     {
@@ -23,8 +25,9 @@ class CurrentShop
             return null;
         }
 
-        if (self::$resolved && self::$resolvedForUser === $user->id) {
-            return self::$resolved;
+        $cached = app()->bound(self::CACHE_KEY) ? app(self::CACHE_KEY) : null;
+        if ($cached && $cached['user'] === $user->id) {
+            return $cached['shop'];
         }
 
         $shop = null;
@@ -40,9 +43,9 @@ class CurrentShop
             session(['current_shop_id' => $shop->id]);
         }
 
-        self::$resolvedForUser = $user->id;
+        app()->instance(self::CACHE_KEY, ['user' => $user->id, 'shop' => $shop]);
 
-        return self::$resolved = $shop;
+        return $shop;
     }
 
     public static function getOrFail(): Shop
@@ -65,7 +68,6 @@ class CurrentShop
 
     public static function forget(): void
     {
-        self::$resolved = null;
-        self::$resolvedForUser = null;
+        app()->forgetInstance(self::CACHE_KEY);
     }
 }

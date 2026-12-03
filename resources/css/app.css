@@ -64,3 +64,18 @@ select:focus[data-flux-control] {
 /* \[:where(&)\]:size-4 {
     @apply size-4;
 } */
+
+/* Shop websites: template fonts and heading style come from CSS variables set by App\Support\ShopSite. */
+.shop-site {
+    font-family: var(--font-body);
+}
+
+.site-heading {
+    font-family: var(--font-heading);
+    text-transform: var(--heading-transform);
+    letter-spacing: var(--heading-tracking);
+}
+
+[x-cloak] {
+    display: none !important;
+}

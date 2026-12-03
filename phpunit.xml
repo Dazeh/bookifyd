@@ -19,6 +19,10 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <!-- Pinned so a local .env set up for subdomains (SHOP_DOMAIN etc.) doesn't change test behaviour. -->
+        <env name="APP_URL" value="http://localhost" force="true"/>
+        <env name="SHOP_DOMAIN" value="" force="true"/>
+        <env name="SESSION_DOMAIN" value="null" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="CACHE_STORE" value="array"/>

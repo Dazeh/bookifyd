@@ -90,6 +90,7 @@ Route::middleware(['auth', 'shop'])->prefix('dashboard')->group(function () {
         Volt::route('team/{staff}', 'dashboard.staff-edit')->name('dashboard.staff.edit');
         Volt::route('hours', 'dashboard.hours')->name('dashboard.hours');
         Volt::route('settings', 'dashboard.settings')->name('dashboard.settings');
+        Volt::route('website', 'dashboard.website')->name('dashboard.website');
 
         Route::get('stripe/connect', [StripeConnectController::class, 'connect'])->name('dashboard.stripe.connect');
         Route::get('stripe/return', [StripeConnectController::class, 'return'])->name('dashboard.stripe.return');

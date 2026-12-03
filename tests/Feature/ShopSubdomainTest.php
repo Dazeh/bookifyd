@@ -20,9 +20,13 @@ class ShopSubdomainTest extends TestCase
 
     private Shop $shop;
 
+    /** Values from phpunit.xml, put back afterwards so later tests aren't affected. */
+    private static array $originalEnv = [];
+
     public function createApplication()
     {
         foreach (self::ENV as $key => $value) {
+            self::$originalEnv[$key] ??= getenv($key);
             putenv("$key=$value");
             $_ENV[$key] = $_SERVER[$key] = $value;
         }
@@ -44,9 +48,14 @@ class ShopSubdomainTest extends TestCase
     {
         parent::tearDown();
 
-        foreach (array_keys(self::ENV) as $key) {
-            putenv($key);
-            unset($_ENV[$key], $_SERVER[$key]);
+        foreach (self::$originalEnv as $key => $value) {
+            if ($value === false) {
+                putenv($key);
+                unset($_ENV[$key], $_SERVER[$key]);
+            } else {
+                putenv("$key=$value");
+                $_ENV[$key] = $_SERVER[$key] = $value;
+            }
         }
     }
 

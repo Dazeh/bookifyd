@@ -32,7 +32,7 @@
 
             <div class="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
                 @foreach ([
-                    ['calendar-days', 'Online booking 24/7', 'Your own booking page with live availability for every barber on the team.'],
+                    ['calendar-days', 'Online booking 24/7', 'Your own branded website with live availability for every barber on the team.'],
                     ['banknotes', 'Deposits that stop no-shows', 'Take a fixed, percentage or full deposit by card with Stripe, paid straight to your account.'],
                     ['bell-alert', 'Automatic reminders', 'Confirmation and reminder emails go out automatically so clients turn up.'],
                     ['user-group', 'Team & rota', 'Individual working hours, holidays and the services each person offers.'],

@@ -43,7 +43,7 @@ new #[Title('Overview')] class extends Component {
                 ['Add your team', $shop->staff()->exists(), route('dashboard.staff')],
                 ['Set opening hours', $shop->openingHours()->exists(), route('dashboard.hours')],
                 ['Connect Stripe for deposits', $shop->stripe_charges_enabled || $shop->deposit_type->value === 'none', route('dashboard.settings')],
-                ['Publish your booking page', $shop->is_published, route('dashboard.settings')],
+                ['Publish your website', $shop->is_published, route('dashboard.settings')],
             ] : [],
         ];
     }

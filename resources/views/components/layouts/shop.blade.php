@@ -1,0 +1,129 @@
+@props(['shop', 'site', 'preview' => false, 'title' => null])
+
+@php
+    /** @var \App\Models\Shop $shop */
+    /** @var \App\Support\ShopSite $site */
+    $socials = $shop->socialLinks();
+    $template = $site->templateConfig();
+    // In the builder's preview, links must keep showing the draft.
+    $home = $preview ? $shop->previewUrl() : $shop->bookingUrl();
+    $shareImage = $site->heroImageUrl() ?? $shop->logoUrl();
+@endphp
+
+<!DOCTYPE html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" @class(['scroll-smooth', 'dark' => $site->isDark()])>
+    <head>
+        @include('partials.head', ['fullTitle' => $title ?? $shop->name, 'appearance' => false, 'dark' => $site->isDark()])
+        @if ($template['font_url'])
+            <link href="{{ $template['font_url'] }}" rel="stylesheet" />
+        @endif
+
+        <meta name="description" content="{{ $shop->tagline ?: \Illuminate\Support\Str::limit((string) $shop->description, 155) ?: 'Book online with '.$shop->name.'.' }}" />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="{{ $shop->name }}" />
+        <meta property="og:title" content="{{ $title ?? $shop->name }}" />
+        <meta property="og:url" content="{{ $shop->bookingUrl() }}" />
+        @if ($shareImage)
+            <meta property="og:image" content="{{ $shareImage }}" />
+        @endif
+        @if ($shop->logoUrl())
+            <link rel="icon" href="{{ $shop->logoUrl() }}" />
+        @endif
+        @if ($preview)
+            <meta name="robots" content="noindex" />
+        @endif
+    </head>
+
+    {{-- The template and brand colour arrive as CSS variables; see App\Support\ShopSite::cssVariables(). --}}
+    <body class="shop-site template-{{ $site->template }} flex min-h-screen flex-col bg-(--site-bg) text-(--site-text) antialiased"
+        style="{{ $site->cssVariables() }}">
+
+        @unless ($shop->is_published || $preview)
+            <div class="bg-amber-100 px-4 py-2 text-center text-sm text-amber-900">
+                Preview – this site isn't public yet. Publish it from <a class="underline" href="{{ \App\Support\MainSite::route('dashboard.settings') }}">Settings</a>.
+            </div>
+        @endunless
+
+        <header class="sticky top-0 z-30 border-b border-(--site-border) bg-(--site-bg)">
+            <div class="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4">
+                <a href="{{ $home }}" class="flex min-w-0 items-center gap-3">
+                    @if ($shop->logoUrl())
+                        <img src="{{ $shop->logoUrl() }}" alt="" class="size-9 rounded-(--site-radius) object-cover" />
+                    @else
+                        <span class="flex size-9 shrink-0 items-center justify-center rounded-(--site-radius) bg-(--brand) text-sm font-bold text-(--brand-fg)">{{ $shop->initials() }}</span>
+                    @endif
+                    <span class="site-heading truncate text-lg font-semibold">{{ $shop->name }}</span>
+                </a>
+
+                <nav class="ml-6 hidden items-center gap-6 text-sm font-medium text-(--site-muted) md:flex">
+                    @foreach ($site->navLinks() as $anchor => $label)
+                        <a href="{{ $home }}#{{ $anchor }}" class="hover:text-(--site-text)">{{ $label }}</a>
+                    @endforeach
+                </nav>
+
+                <div class="ml-auto flex items-center gap-4">
+                    @if ($shop->phone)
+                        <a href="tel:{{ $shop->phone }}" class="flex items-center gap-1.5 text-sm font-medium text-(--site-muted) hover:text-(--site-text) max-sm:hidden">
+                            <flux:icon.phone class="size-4" /> {{ $shop->phone }}
+                        </a>
+                    @endif
+                    <a href="{{ $home }}#services" class="rounded-(--site-radius) bg-(--brand) px-4 py-2 text-sm font-semibold text-(--brand-fg) hover:opacity-90">Book now</a>
+                </div>
+            </div>
+        </header>
+
+        <main class="flex-1">
+            {{ $slot }}
+        </main>
+
+        <footer class="border-t border-(--site-border) bg-(--site-alt)">
+            <div class="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:grid-cols-2">
+                <div>
+                    <div class="site-heading text-lg font-semibold">{{ $shop->name }}</div>
+                    @if ($shop->tagline)
+                        <p class="mt-1 text-sm text-(--site-muted)">{{ $shop->tagline }}</p>
+                    @endif
+                    <ul class="mt-4 space-y-2 text-sm">
+                        @if ($shop->fullAddress())
+                            <li class="flex gap-2"><flux:icon.map-pin class="mt-0.5 size-4 shrink-0 text-(--site-muted)" /> <a href="{{ $shop->mapsUrl() }}" target="_blank" rel="noopener" class="hover:underline">{{ $shop->fullAddress() }}</a></li>
+                        @endif
+                        @if ($shop->phone)
+                            <li class="flex gap-2"><flux:icon.phone class="mt-0.5 size-4 shrink-0 text-(--site-muted)" /> <a href="tel:{{ $shop->phone }}" class="hover:underline">{{ $shop->phone }}</a></li>
+                        @endif
+                        @if ($shop->email)
+                            <li class="flex gap-2"><flux:icon.envelope class="mt-0.5 size-4 shrink-0 text-(--site-muted)" /> <a href="mailto:{{ $shop->email }}" class="hover:underline">{{ $shop->email }}</a></li>
+                        @endif
+                    </ul>
+                </div>
+
+                <div>
+                    <div class="text-sm font-semibold uppercase tracking-wide text-(--site-muted)">Book with us</div>
+                    <p class="mt-4 text-sm">Pick a service, choose your time and you're in the chair.</p>
+                    <a href="{{ $home }}#services" class="mt-4 inline-block rounded-(--site-radius) bg-(--brand) px-4 py-2 text-sm font-semibold text-(--brand-fg) hover:opacity-90">Book an appointment</a>
+
+                    @if ($socials)
+                        <div class="mt-6 flex flex-wrap gap-4 text-sm font-medium">
+                            @foreach ($socials as $label => $url)
+                                <a href="{{ $url }}" target="_blank" rel="noopener" class="hover:underline">{{ $label }}</a>
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
+            </div>
+
+            <div class="border-t border-(--site-border)">
+                <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-5 text-xs text-(--site-muted)">
+                    <span>&copy; {{ date('Y') }} {{ $shop->name }}</span>
+                    <span class="flex flex-wrap items-center gap-4">
+                        <a href="{{ \App\Support\MainSite::route('my-bookings') }}" class="hover:text-(--site-text)">My bookings</a>
+                        <a href="{{ \App\Support\MainSite::url() }}" target="_blank" rel="noopener" class="hover:text-(--site-text)">
+                            Powered by <span class="font-semibold">{{ config('app.name') }}</span>
+                        </a>
+                    </span>
+                </div>
+            </div>
+        </footer>
+
+        @fluxScripts
+    </body>
+</html>

@@ -101,7 +101,7 @@ new class extends Component {
             <flux:heading size="lg">Profile</flux:heading>
             <flux:input wire:model="name" label="Name" required />
             <flux:input wire:model="title" label="Job title" />
-            <flux:textarea wire:model="bio" label="Bio (shown on booking page)" rows="2" />
+            <flux:textarea wire:model="bio" label="Bio (shown on your website)" rows="2" />
             <div class="grid grid-cols-2 gap-4">
                 <flux:input wire:model.live="color" type="color" label="Calendar colour" class="h-10" />
                 <flux:select wire:model="role" label="Access" :disabled="$isOwner">

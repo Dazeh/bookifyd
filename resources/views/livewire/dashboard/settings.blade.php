@@ -31,6 +31,12 @@ new #[Title('Settings')] class extends Component {
     public string $currency = 'gbp';
     public $logo;
 
+    // Website
+    public string $tagline = '';
+    public string $instagram_url = '';
+    public string $facebook_url = '';
+    public string $tiktok_url = '';
+
     // Booking rules
     public int $slot_interval = 15;
     public int $min_notice_minutes = 60;
@@ -58,7 +64,7 @@ new #[Title('Settings')] class extends Component {
         foreach (['name', 'slug', 'business_type', 'timezone', 'currency', 'slot_interval', 'min_notice_minutes', 'max_advance_days', 'cancellation_notice_hours', 'allow_staff_selection', 'is_published'] as $field) {
             $this->{$field} = $shop->{$field};
         }
-        foreach (['description', 'phone', 'email', 'address_line1', 'address_line2', 'city', 'postcode'] as $field) {
+        foreach (['description', 'phone', 'email', 'address_line1', 'address_line2', 'city', 'postcode', 'tagline', 'instagram_url', 'facebook_url', 'tiktok_url'] as $field) {
             $this->{$field} = (string) $shop->{$field};
         }
 
@@ -104,6 +110,37 @@ new #[Title('Settings')] class extends Component {
         Flux::toast(variant: 'success', text: 'Business details saved.');
     }
 
+    public function saveWebsite(): void
+    {
+        $data = $this->validate([
+            'tagline' => ['nullable', 'string', 'max:120'],
+            'instagram_url' => ['nullable', 'url:https', 'max:255'],
+            'facebook_url' => ['nullable', 'url:https', 'max:255'],
+            'tiktok_url' => ['nullable', 'url:https', 'max:255'],
+        ], [
+            '*.url' => 'Enter the full link, starting with https://',
+        ]);
+
+        $data = array_map(fn ($v) => $v === '' ? null : $v, $data);
+
+        $this->shop->update($data);
+        Flux::toast(variant: 'success', text: 'Website saved.');
+    }
+
+    protected function messages(): array
+    {
+        return [
+            'logo.image' => 'Your logo must be an image (JPG, PNG, GIF or WebP).',
+            'logo.max' => 'Your logo must be 2 MB or smaller.',
+        ];
+    }
+
+    // Check uploads as soon as they're picked, so a wrong file shows an error rather than a broken preview.
+    public function updatedLogo(): void
+    {
+        $this->validateOnly('logo', ['logo' => ['nullable', 'image', 'max:2048']]);
+    }
+
     public function saveRules(): void
     {
         $this->validate([
@@ -141,7 +178,7 @@ new #[Title('Settings')] class extends Component {
         $this->is_published = ! $this->is_published;
         $this->shop->update(['is_published' => $this->is_published]);
 
-        Flux::toast(variant: 'success', text: $this->is_published ? 'Your booking page is live!' : 'Booking page hidden.');
+        Flux::toast(variant: 'success', text: $this->is_published ? 'Your website is live!' : 'Website hidden.');
     }
 
     public function with(): array
@@ -163,10 +200,10 @@ new #[Title('Settings')] class extends Component {
     {{-- Publish --}}
     <section class="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-zinc-200 p-5 dark:border-zinc-700">
         <div>
-            <flux:heading size="lg">Booking page {!! $is_published ? '<span class="text-green-600">is live</span>' : '<span class="text-zinc-500">is hidden</span>' !!}</flux:heading>
+            <flux:heading size="lg">Website {!! $is_published ? '<span class="text-green-600">is live</span>' : '<span class="text-zinc-500">is hidden</span>' !!}</flux:heading>
             <flux:link :href="$this->shop->bookingUrl()" target="_blank" class="text-sm">{{ $this->shop->bookingUrl() }}</flux:link>
         </div>
-        <flux:button :variant="$is_published ? 'ghost' : 'primary'" wire:click="togglePublished">{{ $is_published ? 'Unpublish' : 'Publish booking page' }}</flux:button>
+        <flux:button :variant="$is_published ? 'ghost' : 'primary'" wire:click="togglePublished">{{ $is_published ? 'Unpublish' : 'Publish website' }}</flux:button>
     </section>
 
     {{-- Profile --}}
@@ -174,14 +211,14 @@ new #[Title('Settings')] class extends Component {
         <flux:heading size="lg">Business details</flux:heading>
 
         <div class="flex items-center gap-4">
-            @if ($logo)
+            @if ($logo?->isPreviewable())
                 <img src="{{ $logo->temporaryUrl() }}" class="size-16 rounded-lg object-cover" alt="" />
             @elseif ($this->shop->logoUrl())
                 <img src="{{ $this->shop->logoUrl() }}" class="size-16 rounded-lg object-cover" alt="" />
             @else
                 <div class="flex size-16 items-center justify-center rounded-lg bg-zinc-200 font-bold dark:bg-zinc-700">{{ $this->shop->initials() }}</div>
             @endif
-            <flux:input type="file" wire:model="logo" label="Logo" accept="image/*" />
+            <flux:input type="file" wire:model="logo" label="Logo" accept="image/*" description="JPG, PNG or WebP, up to 2 MB." />
         </div>
 
         <div class="grid gap-5 sm:grid-cols-2">
@@ -192,7 +229,7 @@ new #[Title('Settings')] class extends Component {
                 @endforeach
             </flux:select>
         </div>
-        <flux:input wire:model.live.debounce.400ms="slug" label="Booking page address" :description="Shop::urlForSlug(Str::slug($slug) ?: 'your-shop')" />
+        <flux:input wire:model.live.debounce.400ms="slug" label="Website address" :description="Shop::urlForSlug(Str::slug($slug) ?: 'your-shop')" />
         <flux:textarea wire:model="description" label="About" rows="3" placeholder="Tell clients what makes your shop great." />
         <div class="grid gap-5 sm:grid-cols-2">
             <flux:input wire:model="phone" label="Phone" type="tel" />
@@ -213,6 +250,24 @@ new #[Title('Settings')] class extends Component {
             </flux:select>
         </div>
         <flux:button type="submit" variant="primary">Save details</flux:button>
+    </form>
+
+    {{-- Website --}}
+    <form wire:submit="saveWebsite" class="space-y-5">
+        <div>
+            <flux:heading size="lg">Your website</flux:heading>
+            <flux:text class="mt-1">Shown in your site's footer and when your link is shared. To change the look, layout, photos and sections, open the <flux:link :href="route('dashboard.website')" wire:navigate>website builder</flux:link>.</flux:text>
+        </div>
+
+        <flux:input wire:model="tagline" label="Tagline" placeholder="e.g. Classic cuts and hot towel shaves since 2015" description="One line shown under your name at the top of your site." />
+
+        <div class="grid gap-5 sm:grid-cols-3">
+            <flux:input wire:model="instagram_url" label="Instagram" placeholder="https://instagram.com/yourshop" />
+            <flux:input wire:model="facebook_url" label="Facebook" placeholder="https://facebook.com/yourshop" />
+            <flux:input wire:model="tiktok_url" label="TikTok" placeholder="https://tiktok.com/@yourshop" />
+        </div>
+
+        <flux:button type="submit" variant="primary">Save</flux:button>
     </form>
 
     {{-- Booking rules --}}
