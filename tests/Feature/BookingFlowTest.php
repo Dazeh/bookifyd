@@ -6,6 +6,7 @@ use App\Enums\BookingStatus;
 use App\Enums\DepositType;
 use App\Exceptions\SlotUnavailableException;
 use App\Models\Booking;
+use App\Models\User;
 use App\Notifications\BookingCancelled;
 use App\Notifications\BookingConfirmed;
 use App\Notifications\NewBookingForShop;
@@ -163,10 +164,22 @@ class BookingFlowTest extends TestCase
         $this->assertFalse($soon->customerCanCancel()); // 7h away, policy is 24h
         $this->assertTrue($later->customerCanCancel());
 
-        Volt::test('public.booking', ['booking' => $soon])->call('cancel')->assertForbidden();
-        Volt::test('public.booking', ['booking' => $later])->call('cancel');
+        // Not logged in: told to log in, and can't cancel.
+        Volt::test('public.booking', ['booking' => $later])
+            ->assertSee('log in or create an account')->assertDontSee('Cancel booking')
+            ->call('cancel')->assertForbidden();
+
+        // Logged in as someone else: still no.
+        $this->actingAs(User::factory()->create(['email' => 'someone@example.com']));
+        Volt::test('public.booking', ['booking' => $later])->assertDontSee('Cancel booking')->call('cancel')->assertForbidden();
+
+        // Logged in as the client who booked (opening the link adds it to their account).
+        $this->actingAs(User::factory()->create(['email' => 'a@example.com']));
+        Volt::test('public.booking', ['booking' => $soon])->call('cancel')->assertForbidden();   // too late
+        Volt::test('public.booking', ['booking' => $later])->assertSee('Cancel booking')->call('cancel');
 
         $this->assertSame(BookingStatus::Cancelled, $later->fresh()->status);
+        $this->assertTrue($soon->fresh()->isActive());
         Notification::assertSentTo($later->customer, BookingCancelled::class);
     }
 

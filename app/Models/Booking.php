@@ -113,13 +113,45 @@ class Booking extends Model
             && now()->addHours($this->shop->cancellation_notice_hours)->lte($this->starts_at);
     }
 
+    public function extras(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(BookingExtra::class)->orderBy('id');
+    }
+
+    /** "Skin fade + Beard trim": the main service and any extras. */
+    public function serviceSummary(): string
+    {
+        return collect([$this->service?->name])->merge($this->extras->pluck('name'))->filter()->implode(' + ');
+    }
+
+    /** Minutes booked: the main service plus extras. */
+    public function durationMinutes(): int
+    {
+        return (int) $this->starts_at->diffInMinutes($this->ends_at, absolute: true);
+    }
+
+    /** The client whose booking this is: signed in to the account it belongs to. */
+    public function belongsToUser(?User $user): bool
+    {
+        return $user !== null && $this->customer?->user_id === $user->id;
+    }
+
+    /** Clients cancel online only when signed in as themselves, and within the shop's notice period. */
+    public function canBeCancelledBy(?User $user): bool
+    {
+        return $this->belongsToUser($user) && $this->customerCanCancel();
+    }
+
     public function balanceDue(): int
     {
         return max(0, $this->price - ($this->deposit_paid_at ? $this->deposit_amount : 0));
     }
 
+    /** The booking's page, on the shop's own website. */
     public function manageUrl(): string
     {
-        return route('booking.show', $this);
+        return config('booking.shop_domain')
+            ? route('shop.booking', ['shop' => $this->shop->slug, 'booking' => $this])
+            : route('booking.show', $this);
     }
 }

@@ -16,9 +16,7 @@ new #[Layout('components.layouts.admin'), Title('Admin')] class extends Componen
         $prices = rescue(fn () => $billing->prices(), report: true);
         $since = now()->subDays(30);
 
-        // Monthly recurring revenue from paying shops, each at the prices it's on.
-        $mrr = $prices ? (int) Shop::inBillingState('active')->get(['id', 'billed_extra_barbers', 'plan_base_amount', 'plan_extra_amount'])
-            ->sum(fn ($shop) => ($shop->plan_base_amount ?? $prices['base']) + $shop->billed_extra_barbers * ($shop->plan_extra_amount ?? $prices['extra'])) : null;
+        $mrr = $billing->monthlyRecurringRevenue();
 
         return [
             'billing' => $billing->enabled(),

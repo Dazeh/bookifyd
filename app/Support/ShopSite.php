@@ -194,7 +194,7 @@ class ShopSite
     public static function fromArray(?array $data, Shop $shop): self
     {
         if (! $data) {
-            return static::defaultFor($shop);
+            return static::defaultFor($shop, $shop->defaultTemplate());
         }
 
         $template = array_key_exists($data['template'] ?? null, self::TEMPLATES) ? $data['template'] : self::DEFAULT_TEMPLATE;
@@ -242,7 +242,7 @@ class ShopSite
 
         $sections = array_map(fn ($type) => static::newSection($type, $shop, $template), self::TEMPLATES[$template]['sections']);
 
-        return new self($shop, $template, static::cleanColor($shop->brand_color) ?? Shop::DEFAULT_BRAND_COLOR, $sections);
+        return new self($shop, $template, static::cleanColor($shop->brand_color) ?? self::TEMPLATES[$template]['brand'] ?? Shop::DEFAULT_BRAND_COLOR, $sections);
     }
 
     public static function newSection(string $type, Shop $shop, ?string $template = null): array

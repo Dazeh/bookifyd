@@ -7,7 +7,7 @@ use Livewire\Volt\Component;
 new #[Title('My bookings')] class extends Component {
     public function with(): array
     {
-        $base = fn () => Auth::user()->bookings()->with('shop', 'service', 'staff');
+        $base = fn () => Auth::user()->bookings()->with('shop', 'service', 'extras', 'staff');
 
         return [
             'upcoming' => $base()->where('starts_at', '>=', now())->whereIn('status', ['confirmed', 'pending_payment'])->orderBy('starts_at')->get(),
@@ -27,7 +27,7 @@ new #[Title('My bookings')] class extends Component {
         @empty
             <div class="rounded-xl border border-dashed border-zinc-300 p-8 text-center dark:border-zinc-700">
                 <p class="text-zinc-500">No upcoming appointments.</p>
-                <flux:button class="mt-4" variant="primary" :href="route('explore')" wire:navigate>Find a barber</flux:button>
+                <flux:button class="mt-4" variant="primary" :href="route('explore')" wire:navigate>Find a salon</flux:button>
             </div>
         @endforelse
     </div>

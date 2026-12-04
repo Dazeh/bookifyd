@@ -28,6 +28,9 @@ new #[Layout('components.layouts.shop')] class extends Component {
     #[Url(as: 'service', except: null)]
     public ?int $serviceId = null;
 
+    /** Extras (add-ons) the client chose to add to the service. */
+    public array $extraIds = [];
+
     /** null = not chosen yet, 0 = "anyone available". */
     public ?int $staffId = null;
 
@@ -96,7 +99,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
     #[Computed]
     public function categories()
     {
-        $services = $this->shop->services()->active()->whereHas('staff', fn ($q) => $q->bookable())->get();
+        $services = $this->shop->services()->active()->bookableAlone()->whereHas('staff', fn ($q) => $q->bookable())->get();
 
         return $services->groupBy(fn (Service $s) => $s->service_category_id ?? 0)
             ->map(fn ($items, $catId) => [
@@ -112,15 +115,50 @@ new #[Layout('components.layouts.shop')] class extends Component {
     public function service(): ?Service
     {
         return $this->serviceId
-            ? $this->shop->services()->active()->find($this->serviceId)
+            ? $this->shop->services()->active()->bookableAlone()->find($this->serviceId)
             : null;
+    }
+
+    /** Extras the shop suggests with the chosen service (someone on the team must offer both). */
+    #[Computed]
+    public function extraOptions()
+    {
+        if (! $this->service) {
+            return collect();
+        }
+
+        $availability = app(AvailabilityService::class);
+
+        return $this->service->addOns()->active()->with('shop')->get()
+            ->filter(fn (Service $extra) => $availability->eligibleStaff($this->shop, $this->service, extras: [$extra])->isNotEmpty())
+            ->values();
+    }
+
+    /** The extras the client ticked. */
+    #[Computed]
+    public function extras()
+    {
+        return $this->extraOptions->whereIn('id', $this->extraIds)->values();
+    }
+
+    /** Price of the service and extras, in minor units. */
+    #[Computed]
+    public function total(): int
+    {
+        return ($this->service?->price ?? 0) + $this->extras->sum('price');
+    }
+
+    #[Computed]
+    public function totalMinutes(): int
+    {
+        return ($this->service?->duration_minutes ?? 0) + $this->extras->sum('duration_minutes');
     }
 
     #[Computed]
     public function staffOptions()
     {
         return $this->service
-            ? app(AvailabilityService::class)->eligibleStaff($this->shop, $this->service)
+            ? app(AvailabilityService::class)->eligibleStaff($this->shop, $this->service, extras: $this->extras)
             : collect();
     }
 
@@ -146,7 +184,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
         }
 
         $availability = $this->service
-            ? app(AvailabilityService::class)->daysWithAvailability($this->shop, $this->service, $dates, $this->selectedStaff)
+            ? app(AvailabilityService::class)->daysWithAvailability($this->shop, $this->service, $dates, $this->selectedStaff, $this->extras)
             : [];
 
         return collect($dates)->map(fn ($d) => [
@@ -171,7 +209,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
             return [];
         }
 
-        $times = array_keys(app(AvailabilityService::class)->slots($this->shop, $this->service, $this->date, $this->selectedStaff));
+        $times = array_keys(app(AvailabilityService::class)->slots($this->shop, $this->service, $this->date, $this->selectedStaff, extras: $this->extras));
 
         $groups = ['Morning' => [], 'Afternoon' => [], 'Evening' => []];
         foreach ($times as $t) {
@@ -185,7 +223,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
     #[Computed]
     public function deposit(): int
     {
-        return $this->service ? $this->shop->depositFor($this->service) : 0;
+        return $this->service ? $this->shop->depositForPrice($this->total) : 0;
     }
 
     #[Computed]
@@ -197,13 +235,53 @@ new #[Layout('components.layouts.shop')] class extends Component {
     public function selectService(int $id): void
     {
         $this->serviceId = $id;
-        unset($this->service, $this->staffOptions, $this->selectedStaff, $this->days, $this->timeSlots, $this->deposit);
+        $this->extraIds = [];
+        $this->forgetChoices();
 
         abort_unless($this->service, 404);
 
         $this->time = null;
         $this->date = null;
 
+        // Offer the shop's suggested extras first, if it has any for this service.
+        if ($this->extraOptions->isNotEmpty()) {
+            $this->step = 'extras';
+            $this->scrollToTop();
+
+            return;
+        }
+
+        $this->chooseStaffOrTime();
+    }
+
+    public function toggleExtra(int $id): void
+    {
+        abort_unless($this->extraOptions->contains('id', $id), 404);
+
+        $this->extraIds = in_array($id, $this->extraIds, true)
+            ? array_values(array_diff($this->extraIds, [$id]))
+            : [...$this->extraIds, $id];
+        $this->forgetChoices(keepOptions: true);
+    }
+
+    public function continueFromExtras(): void
+    {
+        $this->extraIds = $this->extras->pluck('id')->all();   // drop anything no longer offered
+        $this->forgetChoices(keepOptions: true);
+        $this->chooseStaffOrTime();
+    }
+
+    /** Clear cached results that depend on the service and extras chosen. */
+    private function forgetChoices(bool $keepOptions = false): void
+    {
+        if (! $keepOptions) {
+            unset($this->service, $this->extraOptions);
+        }
+        unset($this->extras, $this->total, $this->totalMinutes, $this->staffOptions, $this->selectedStaff, $this->days, $this->timeSlots, $this->deposit);
+    }
+
+    private function chooseStaffOrTime(): void
+    {
         if (! $this->shop->allow_staff_selection || $this->staffOptions->count() === 1) {
             $this->staffId = $this->staffOptions->count() === 1 ? $this->staffOptions->first()->id : 0;
             $this->goToTime();
@@ -247,9 +325,12 @@ new #[Layout('components.layouts.shop')] class extends Component {
 
     public function back(): void
     {
+        $beforeStaff = $this->extraOptions->isNotEmpty() ? 'extras' : 'services';
+
         $this->step = match ($this->step) {
             'details' => 'time',
-            'time' => $this->shop->allow_staff_selection && $this->staffOptions->count() > 1 ? 'staff' : 'services',
+            'time' => $this->shop->allow_staff_selection && $this->staffOptions->count() > 1 ? 'staff' : $beforeStaff,
+            'staff' => $beforeStaff,
             default => 'services',
         };
 
@@ -261,9 +342,9 @@ new #[Layout('components.layouts.shop')] class extends Component {
 
     public function login(): void
     {
-        session()->put('url.intended', $this->shop->bookingUrl(array_filter(['service' => $this->serviceId])));
-        // From a shop subdomain this is a different origin, so no wire:navigate.
-        $this->redirect(MainSite::route('login'), navigate: ! config('booking.shop_domain'));
+        $return = $this->serviceId ? '/?service='.$this->serviceId : '/#services';
+        session()->put('url.intended', $this->shop->bookingUrl(array_filter(['service' => $this->serviceId])));   // for the main-site login
+        $this->redirect($this->shop->loginUrl($return));
     }
 
     public function book(BookingService $bookings): void
@@ -295,6 +376,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
                 customerData: ['name' => $this->name, 'email' => $this->email, 'phone' => $this->phone],
                 user: Auth::user(),
                 notes: $this->notes ?: null,
+                extras: $this->extras,
             );
         } catch (SlotUnavailableException $e) {
             $this->time = null;
@@ -315,7 +397,8 @@ new #[Layout('components.layouts.shop')] class extends Component {
             return;
         }
 
-        $this->redirect(MainSite::route('booking.show', $booking), navigate: ! config('booking.shop_domain'));
+        // The confirmation is on this shop's own website.
+        $this->redirect($booking->manageUrl(), navigate: true);
     }
 
     private function scrollToTop(): void
@@ -368,13 +451,54 @@ new #[Layout('components.layouts.shop')] class extends Component {
                 <div class="mb-6 flex items-center gap-3">
                     <flux:button size="sm" variant="ghost" icon="arrow-left" wire:click="back">Back</flux:button>
                     <ol class="flex flex-wrap items-center gap-2 text-sm text-(--site-muted)">
-                        @foreach (['services' => 'Service', 'staff' => 'Professional', 'time' => 'Time', 'details' => 'Confirm'] as $key => $label)
+                        @foreach (['services' => 'Service', 'extras' => 'Extras', 'staff' => 'Professional', 'time' => 'Time', 'details' => 'Confirm'] as $key => $label)
+                            @continue($key === 'extras' && $this->extraOptions->isEmpty())
                             @continue($key === 'staff' && (! $shop->allow_staff_selection || $this->staffOptions->count() < 2))
                             <li @class(['font-semibold text-(--site-text)' => $step === $key])>{{ $label }}</li>
                             @if ($key !== 'details') <li aria-hidden="true">›</li> @endif
                         @endforeach
                     </ol>
                 </div>
+
+                {{-- Step 1b: suggested extras --}}
+                @if ($step === 'extras')
+                    <h2 class="site-heading text-xl font-semibold">Add to your appointment</h2>
+                    <p class="mb-4 mt-1 text-sm text-(--site-muted)">Popular with {{ $this->service->name }}. Tick any you'd like, or skip.</p>
+                    <div class="space-y-3">
+                        @foreach ($this->extraOptions as $extra)
+                            @php($chosen = in_array($extra->id, $extraIds, true))
+                            <button type="button" wire:key="extra-{{ $extra->id }}" wire:click="toggleExtra({{ $extra->id }})" aria-pressed="{{ $chosen ? 'true' : 'false' }}"
+                                @class([
+                                    'flex w-full items-center gap-4 rounded-(--site-radius) border p-4 text-left transition',
+                                    'border-(--brand) bg-(--site-bg) ring-1 ring-(--brand)' => $chosen,
+                                    'border-(--site-border) bg-(--site-bg) hover:border-(--brand)' => ! $chosen,
+                                ])>
+                                <span @class([
+                                    'flex size-6 shrink-0 items-center justify-center rounded-md border',
+                                    'border-(--brand) bg-(--brand) text-(--brand-fg)' => $chosen,
+                                    'border-(--site-border)' => ! $chosen,
+                                ])>
+                                    @if ($chosen) <flux:icon.check variant="micro" /> @endif
+                                </span>
+                                <span class="min-w-0 flex-1">
+                                    <span class="block font-medium">{{ $extra->name }}</span>
+                                    @if ($extra->description) <span class="block text-sm text-(--site-muted)">{{ $extra->description }}</span> @endif
+                                    <span class="block text-sm text-(--site-muted)">+{{ $extra->formattedDuration() }}</span>
+                                </span>
+                                <span class="font-semibold">+{{ $extra->formattedPrice() }}</span>
+                            </button>
+                        @endforeach
+                    </div>
+                    <div class="mt-6 flex flex-wrap items-center justify-end gap-3">
+                        @if (empty($extraIds))
+                            <button type="button" wire:click="continueFromExtras" class="rounded-(--site-radius) bg-(--brand) px-5 py-2.5 text-sm font-semibold text-(--brand-fg) transition hover:opacity-90">No thanks, continue</button>
+                        @else
+                            <button type="button" wire:click="continueFromExtras" class="rounded-(--site-radius) bg-(--brand) px-5 py-2.5 text-sm font-semibold text-(--brand-fg) transition hover:opacity-90">
+                                Continue · {{ $shop->formatMoney($this->total) }}
+                            </button>
+                        @endif
+                    </div>
+                @endif
 
                 {{-- Step 2: staff --}}
                 @if ($step === 'staff')
@@ -468,7 +592,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
                             <flux:input wire:model="email" type="email" label="Email" autocomplete="email" required />
                             <flux:input wire:model="phone" type="tel" label="Mobile number" autocomplete="tel" required />
                         </div>
-                        <flux:textarea wire:model="notes" label="Notes for the barber (optional)" rows="3" placeholder="e.g. skin fade, keep length on top" />
+                        <flux:textarea wire:model="notes" :label="'Notes for your '.$shop->staffNoun().' (optional)'" rows="3" :placeholder="match ($shop->business_type) { 'nail_salon' => 'e.g. almond shape, nude colour, short length', 'barber' => 'e.g. skin fade, keep length on top', default => 'e.g. anything we should know' }" />
 
                         <p class="text-sm text-(--site-muted)">
                             Free cancellation up to {{ $shop->cancellation_notice_hours }} hours before your appointment.
@@ -494,6 +618,18 @@ new #[Layout('components.layouts.shop')] class extends Component {
                                 <dt>{{ $this->service->name }}<span class="block text-(--site-muted)">{{ $this->service->formattedDuration() }}</span></dt>
                                 <dd class="font-medium">{{ $this->service->formattedPrice() }}</dd>
                             </div>
+                            @foreach ($this->extras as $extra)
+                                <div class="flex justify-between gap-4" wire:key="sum-extra-{{ $extra->id }}">
+                                    <dt>{{ $extra->name }}<span class="block text-(--site-muted)">{{ $extra->formattedDuration() }}</span></dt>
+                                    <dd class="font-medium">{{ $extra->formattedPrice() }}</dd>
+                                </div>
+                            @endforeach
+                            @if ($this->extras->isNotEmpty())
+                                <div class="flex justify-between gap-4 border-t border-(--site-border) pt-3">
+                                    <dt>Total<span class="block text-(--site-muted)">{{ trim((intdiv($this->totalMinutes, 60) ? intdiv($this->totalMinutes, 60).'h ' : '').($this->totalMinutes % 60 ? ($this->totalMinutes % 60).'min' : '')) }}</span></dt>
+                                    <dd class="font-semibold">{{ ($this->service->price_from || $this->extras->contains('price_from', true) ? 'from ' : '').$shop->formatMoney($this->total) }}</dd>
+                                </div>
+                            @endif
                             @if ($staffId !== null)
                                 <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">With</dt><dd>{{ $this->selectedStaff?->name ?? 'Anyone available' }}</dd></div>
                             @endif
@@ -502,7 +638,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
                             @endif
                             @if ($this->deposit > 0)
                                 <div class="flex justify-between gap-4 border-t border-(--site-border) pt-3"><dt>Deposit due now</dt><dd class="font-semibold">{{ $shop->formatMoney($this->deposit) }}</dd></div>
-                                <div class="flex justify-between gap-4 text-(--site-muted)"><dt>Pay in shop</dt><dd>{{ $shop->formatMoney($this->service->price - $this->deposit) }}</dd></div>
+                                <div class="flex justify-between gap-4 text-(--site-muted)"><dt>Pay in shop</dt><dd>{{ $shop->formatMoney($this->total - $this->deposit) }}</dd></div>
                             @endif
                         </dl>
                     </div>

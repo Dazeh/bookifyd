@@ -80,7 +80,7 @@ new #[Layout('components.layouts.auth')] class extends Component {
                 <flux:icon.calendar-days class="mt-0.5 size-7 shrink-0 text-violet-500" />
                 <span>
                     <span class="block font-semibold">I'm a customer</span>
-                    <span class="mt-1 block text-sm text-zinc-500 dark:text-zinc-400">I want to find a barber or salon and book appointments.</span>
+                    <span class="mt-1 block text-sm text-zinc-500 dark:text-zinc-400">I want to find a salon or barber and book appointments.</span>
                 </span>
             </button>
 

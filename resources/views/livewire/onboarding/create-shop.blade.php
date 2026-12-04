@@ -28,8 +28,21 @@ new #[Title('Set up your business')] class extends Component {
             'Cut & style' => [['Ladies cut & blow dry', 60, 4500], ['Blow dry', 45, 3000], ['Gents cut', 30, 2200]],
             'Colour' => [['Root tint', 90, 5500], ['Full head highlights', 150, 9500], ['Toner', 30, 2500]],
         ],
+        'nail_salon' => [
+            'Manicures' => [['Classic manicure', 30, 2000], ['Gel manicure', 45, 2800], ['Gel removal', 20, 1000]],
+            'Pedicures' => [['Classic pedicure', 45, 2800], ['Gel pedicure', 60, 3500]],
+            'Extensions & art' => [['Acrylic full set', 75, 3800], ['Acrylic infills', 60, 3000], ['BIAB overlay', 60, 3500], ['Nail art (per nail)', 10, 300]],
+        ],
         'none' => [],
     ];
+
+    /** Suggest the matching starter menu when they pick their type of business. */
+    public function updatedBusinessType(string $type): void
+    {
+        if (isset(self::TEMPLATES[$type])) {
+            $this->template = $type;
+        }
+    }
 
     public function create(): void
     {
@@ -40,7 +53,7 @@ new #[Title('Set up your business')] class extends Component {
             'address_line1' => ['nullable', 'string', 'max:255'],
             'city' => ['nullable', 'string', 'max:120'],
             'postcode' => ['nullable', 'string', 'max:20'],
-            'template' => ['required', 'in:barber,hair_salon,none'],
+            'template' => ['required', 'in:'.implode(',', array_keys(self::TEMPLATES))],
         ]);
 
         $user = Auth::user();
@@ -64,7 +77,7 @@ new #[Title('Set up your business')] class extends Component {
                     'email' => $user->email,
                     'user_id' => $user->id,
                     'role' => 'manager',
-                    'title' => $validated['business_type'] === 'barber' ? 'Barber' : 'Stylist',
+                    'title' => ucfirst($shop->staffNoun()),
                 ]));
             }
 
@@ -102,7 +115,7 @@ new #[Title('Set up your business')] class extends Component {
     <form wire:submit="create" class="mt-8 space-y-6">
         <flux:input wire:model="name" label="Business name" placeholder="e.g. Sharp Fade Barbers" required autofocus />
 
-        <flux:radio.group wire:model="business_type" label="Type of business" variant="cards" class="grid grid-cols-2 sm:grid-cols-4">
+        <flux:radio.group wire:model.live="business_type" label="Type of business" variant="cards" class="grid grid-cols-2 sm:grid-cols-3">
             @foreach (Shop::BUSINESS_TYPES as $value => $label)
                 <flux:radio :value="$value" :label="$label" />
             @endforeach
@@ -118,6 +131,7 @@ new #[Title('Set up your business')] class extends Component {
         <flux:select wire:model="template" label="Start with a service menu">
             <flux:select.option value="barber">Barbershop menu (haircuts, fades, beards)</flux:select.option>
             <flux:select.option value="hair_salon">Hair salon menu (cut, colour, styling)</flux:select.option>
+            <flux:select.option value="nail_salon">Nail salon menu (manicures, pedicures, extensions)</flux:select.option>
             <flux:select.option value="none">Start empty</flux:select.option>
         </flux:select>
 

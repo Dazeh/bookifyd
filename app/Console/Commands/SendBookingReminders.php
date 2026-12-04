@@ -15,7 +15,7 @@ class SendBookingReminders extends Command
 
     public function handle(): int
     {
-        $bookings = Booking::with('customer', 'shop', 'service', 'staff')
+        $bookings = Booking::with('customer', 'shop', 'service', 'extras', 'staff')
             ->where('status', BookingStatus::Confirmed)
             ->whereNull('reminder_sent_at')
             ->where('starts_at', '>', now())

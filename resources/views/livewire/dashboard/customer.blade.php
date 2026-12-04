@@ -53,7 +53,7 @@ new class extends Component {
     public function with(): array
     {
         $shop = $this->customer->shop;
-        $bookings = $this->customer->bookings()->with('service', 'staff')->orderByDesc('starts_at')->get();
+        $bookings = $this->customer->bookings()->with('service', 'extras', 'staff')->orderByDesc('starts_at')->get();
         $visits = $bookings->where('status', BookingStatus::Completed);
 
         return [
@@ -101,7 +101,7 @@ new class extends Component {
                 @forelse ($bookings as $booking)
                     <div class="flex items-center gap-4 p-3 text-sm" wire:key="h-{{ $booking->id }}">
                         <div class="w-36 shrink-0">{{ $booking->localStart()->format('D j M Y, H:i') }}</div>
-                        <div class="min-w-0 flex-1">{{ $booking->service->name }} <span class="text-zinc-500">· {{ $booking->staff->name }}</span></div>
+                        <div class="min-w-0 flex-1">{{ $booking->serviceSummary() }} <span class="text-zinc-500">· {{ $booking->staff->name }}</span></div>
                         <div class="tabular-nums">{{ $shop->formatMoney($booking->price) }}</div>
                         <flux:badge size="sm" :color="$booking->status->color()">{{ $booking->status->label() }}</flux:badge>
                     </div>

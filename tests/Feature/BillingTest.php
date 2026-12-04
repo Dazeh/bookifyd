@@ -104,11 +104,11 @@ class BillingTest extends TestCase
         $this->shop->refresh();
     }
 
-    private function webhook(string $type, array $object)
+    private function webhook(string $type, array $object, string $secret = 'whsec_test')
     {
         $payload = json_encode(['id' => 'evt_1', 'object' => 'event', 'type' => $type, 'data' => ['object' => $object]]);
         $t = time();
-        $signature = hash_hmac('sha256', "$t.$payload", 'whsec_test');
+        $signature = hash_hmac('sha256', "$t.$payload", $secret);
 
         return $this->call('POST', '/stripe/webhook', [], [], [], [
             'HTTP_STRIPE_SIGNATURE' => "t=$t,v1=$signature",
@@ -485,5 +485,33 @@ class BillingTest extends TestCase
         $this->actingAs($this->owner)->get(route('dashboard'))->assertOk()->assertDontSee('Billing');
         $this->assertSame('free', $this->shop->billingState());
         $this->assertSame([], $this->stripe->requests);
+    }
+
+    public function test_paid_invoices_are_recorded_as_platform_income(): void
+    {
+        $this->shop->forceFill(['billing_customer_id' => 'cus_123'])->save();
+        $invoice = ['id' => 'in_1', 'object' => 'invoice', 'customer' => 'cus_123', 'status' => 'paid', 'amount_paid' => 2900,
+            'currency' => 'gbp', 'created' => now()->timestamp, 'status_transitions' => ['paid_at' => now()->timestamp]];
+
+        $this->webhook('invoice.paid', $invoice)->assertOk();
+        $this->webhook('invoice.paid', $invoice)->assertOk();   // Stripe retries: still one row
+        $this->webhook('invoice.paid', ['customer' => 'cus_someone_else', 'id' => 'in_2'] + $invoice)->assertOk();
+        $this->webhook('invoice.paid', ['amount_paid' => 0, 'id' => 'in_3'] + $invoice)->assertOk();   // trial invoice
+
+        $payment = \App\Models\SubscriptionPayment::sole();
+        $this->assertSame($this->shop->id, $payment->shop_id);
+        $this->assertSame(2900, $payment->amount);
+    }
+
+    public function test_connect_webhook_events_are_accepted_with_their_own_secret(): void
+    {
+        config(['services.stripe.connect_webhook_secret' => 'whsec_connect']);
+        $this->shop->forceFill(['stripe_account_id' => 'acct_1', 'stripe_charges_enabled' => false])->save();
+
+        $this->webhook('account.updated', ['id' => 'acct_1', 'object' => 'account', 'charges_enabled' => true], 'whsec_connect')->assertOk();
+        $this->assertTrue($this->shop->fresh()->stripe_charges_enabled);
+
+        $this->webhook('account.updated', ['id' => 'acct_1', 'object' => 'account', 'charges_enabled' => false], 'whsec_wrong')->assertStatus(400);
+        $this->assertTrue($this->shop->fresh()->stripe_charges_enabled);
     }
 }

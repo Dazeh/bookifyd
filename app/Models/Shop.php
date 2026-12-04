@@ -53,9 +53,39 @@ class Shop extends Model
         ];
     }
 
+    /** BUSINESS_TYPES as plurals, for browsing ("Nail salons"). */
+    public const BUSINESS_TYPE_PLURALS = [
+        'barber' => 'Barbershops',
+        'hair_salon' => 'Hair salons',
+        'nail_salon' => 'Nail salons',
+        'unisex' => 'Unisex salons',
+        'beauty' => 'Beauty & grooming',
+    ];
+
+    /** What a team member is called, by type of business (for job titles and booking wording). */
+    public function staffNoun(): string
+    {
+        return match ($this->business_type) {
+            'barber' => 'barber',
+            'nail_salon' => 'nail technician',
+            'beauty' => 'therapist',
+            default => 'stylist',
+        };
+    }
+
+    /** Website design a new business starts with, before they pick one in the builder. */
+    public function defaultTemplate(): string
+    {
+        return $this->business_type === 'nail_salon' ? 'blush' : \App\Support\ShopSite::DEFAULT_TEMPLATE;
+    }
+
+    /** Minutes between the start times clients can pick ("Show a start time every"). */
+    public const SLOT_INTERVALS = [5, 10, 15, 20, 30, 45, 60];
+
     public const BUSINESS_TYPES = [
         'barber' => 'Barbershop',
         'hair_salon' => 'Hair salon',
+        'nail_salon' => 'Nail salon',
         'unisex' => 'Unisex salon',
         'beauty' => 'Beauty & grooming',
     ];
@@ -235,6 +265,12 @@ class Shop extends Model
     /** Deposit (minor units) a customer must pay online for the given service. */
     public function depositFor(Service $service): int
     {
+        return $this->depositForPrice($service->price);
+    }
+
+    /** Deposit (minor units) on a booking costing $price (a service plus any extras). */
+    public function depositForPrice(int $price): int
+    {
         if (! $this->canTakePayments()) {
             return 0;
         }
@@ -242,11 +278,11 @@ class Shop extends Model
         $amount = match ($this->deposit_type) {
             DepositType::None => 0,
             DepositType::Fixed => $this->deposit_value,
-            DepositType::Percent => (int) round($service->price * min($this->deposit_value, 100) / 100),
-            DepositType::Full => $service->price,
+            DepositType::Percent => (int) round($price * min($this->deposit_value, 100) / 100),
+            DepositType::Full => $price,
         };
 
-        $amount = min($amount, $service->price);
+        $amount = min($amount, $price);
 
         // Stripe's minimum charge is roughly 30p / 50c; below that, skip the deposit.
         return $amount >= config('booking.minimum_charge') ? $amount : 0;
@@ -350,6 +386,25 @@ class Shop extends Model
         return config('booking.shop_domain')
             ? route('shop.site', ['shop' => $slug] + $query)
             : route('shop.show', ['shop' => $slug] + $query);
+    }
+
+    /**
+     * Log in on the shop's own website (or the main site without subdomains).
+     * $return is a path on the shop's site to come back to afterwards.
+     */
+    public function loginUrl(?string $return = null): string
+    {
+        return \Illuminate\Support\Facades\Route::has('shop.login')
+            ? route('shop.login', ['shop' => $this->slug] + ($return ? ['return' => $return] : []))
+            : \App\Support\MainSite::route('login');
+    }
+
+    /** The signed-in client's bookings with this shop, on its own website. */
+    public function myBookingsUrl(): string
+    {
+        return \Illuminate\Support\Facades\Route::has('shop.my-bookings')
+            ? route('shop.my-bookings', ['shop' => $this->slug])
+            : \App\Support\MainSite::route('my-bookings');
     }
 
     /** Slugs double as subdomains, so they must be valid DNS labels. */

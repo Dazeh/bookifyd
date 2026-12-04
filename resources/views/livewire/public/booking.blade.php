@@ -3,27 +3,46 @@
 use App\Enums\BookingStatus;
 use App\Models\Booking;
 use App\Services\BookingService;
-use Livewire\Attributes\Layout;
+use App\Models\Shop;
+use App\Support\MainSite;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Volt\Component;
 
-new #[Layout('components.layouts.public')] class extends Component {
+/** A client's booking: shown on the shop's own website, in its template. */
+new class extends Component {
     public Booking $booking;
 
     public bool $confirmingCancel = false;
 
     public function mount(Booking $booking): void
     {
-        $this->booking = $booking->load('shop', 'service', 'staff', 'customer');
+        // On a shop's subdomain, only that shop's bookings.
+        if ($slug = request()->route('shop')) {
+            abort_unless(($slug instanceof Shop ? $slug->slug : $slug) === $booking->shop->slug, 404);
+        }
+
+        $this->booking = $booking->load('shop', 'service', 'extras', 'staff', 'customer');
+
+        // Booked as a guest, now signed in with the same email: opening the booking's private
+        // link proves it's theirs, so add it (and their history with this shop) to their account.
+        $customer = $this->booking->customer;
+        $user = Auth::user();
+        if ($user && ! $customer->user_id && $customer->email && strtolower($customer->email) === strtolower($user->email)) {
+            $customer->forceFill(['user_id' => $user->id])->save();
+        }
     }
 
     public function rendering($view): void
     {
-        $view->title('Booking '.$this->booking->reference);
+        $shop = $this->booking->shop;
+
+        $view->layout('components.layouts.shop', ['shop' => $shop, 'site' => $shop->site(), 'preview' => false])
+            ->title('Booking '.$this->booking->reference.' – '.$shop->name);
     }
 
     public function cancel(BookingService $bookings): void
     {
-        abort_unless($this->booking->customerCanCancel(), 403);
+        abort_unless($this->booking->canBeCancelledBy(Auth::user()), 403);
 
         $bookings->cancel($this->booking, 'customer', 'Cancelled by customer online');
         $this->booking->refresh();
@@ -36,7 +55,7 @@ new #[Layout('components.layouts.public')] class extends Component {
 
         return 'https://calendar.google.com/calendar/render?'.http_build_query([
             'action' => 'TEMPLATE',
-            'text' => $b->service->name.' – '.$b->shop->name,
+            'text' => $b->serviceSummary().' – '.$b->shop->name,
             'dates' => $b->starts_at->utc()->format('Ymd\THis\Z').'/'.$b->ends_at->utc()->format('Ymd\THis\Z'),
             'details' => 'Booking ref '.$b->reference.' with '.$b->staff->name.'. Manage: '.$b->manageUrl(),
             'location' => $b->shop->fullAddress(),
@@ -48,61 +67,75 @@ new #[Layout('components.layouts.public')] class extends Component {
     $shop = $booking->shop;
     $status = $booking->status;
     $holdExpired = $status === BookingStatus::PendingPayment && $booking->hold_expires_at?->isPast();
+    $button = 'flex w-full items-center justify-center gap-2 rounded-(--site-radius) px-4 py-3 text-sm font-semibold transition';
+    $primary = $button.' bg-(--brand) text-(--brand-fg) hover:opacity-90';
+    $secondary = $button.' border border-(--site-border) bg-(--site-surface) hover:bg-(--site-alt)';
 @endphp
 
-<div class="mx-auto max-w-xl px-4 py-10">
+<div class="mx-auto max-w-xl px-4 py-12 sm:py-16">
     @if (session('error'))
         <flux:callout variant="danger" icon="x-circle" class="mb-6" :heading="session('error')" />
     @endif
 
-    <div class="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-700 dark:bg-zinc-800">
+    <div class="rounded-(--site-radius) border border-(--site-border) bg-(--site-surface) p-6 shadow-sm sm:p-8">
         <div class="text-center">
             @if ($status === BookingStatus::Confirmed)
-                <div class="mx-auto flex size-14 items-center justify-center rounded-full bg-green-100 text-green-600 dark:bg-green-500/10"><flux:icon.check class="size-7" /></div>
-                <h1 class="mt-4 text-2xl font-bold">You're booked in!</h1>
-                <p class="mt-1 text-zinc-500">A confirmation has been sent to {{ $booking->customer->email }}.</p>
+                <div class="mx-auto flex size-14 items-center justify-center rounded-full bg-(--brand) text-(--brand-fg)"><flux:icon.check class="size-7" /></div>
+                <h1 class="site-heading mt-4 text-2xl font-bold">You're booked in!</h1>
+                <p class="mt-1 text-(--site-muted)">A confirmation has been sent to {{ $booking->customer->email }}.</p>
             @elseif ($status === BookingStatus::PendingPayment && ! $holdExpired)
-                <div class="mx-auto flex size-14 items-center justify-center rounded-full bg-amber-100 text-amber-600 dark:bg-amber-500/10"><flux:icon.credit-card class="size-7" /></div>
-                <h1 class="mt-4 text-2xl font-bold">Deposit required</h1>
-                <p class="mt-1 text-zinc-500">We're holding this slot for you until {{ $booking->hold_expires_at->setTimezone($shop->timezone)->format('H:i') }}. Pay the deposit to confirm.</p>
+                <div class="mx-auto flex size-14 items-center justify-center rounded-full bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400"><flux:icon.credit-card class="size-7" /></div>
+                <h1 class="site-heading mt-4 text-2xl font-bold">Deposit required</h1>
+                <p class="mt-1 text-(--site-muted)">We're holding this slot for you until {{ $booking->hold_expires_at->setTimezone($shop->timezone)->format('H:i') }}. Pay the deposit to confirm.</p>
             @elseif ($status === BookingStatus::Cancelled || $holdExpired)
-                <div class="mx-auto flex size-14 items-center justify-center rounded-full bg-zinc-100 text-zinc-500 dark:bg-zinc-700"><flux:icon.x-mark class="size-7" /></div>
-                <h1 class="mt-4 text-2xl font-bold">Booking cancelled</h1>
+                <div class="mx-auto flex size-14 items-center justify-center rounded-full bg-(--site-alt) text-(--site-muted)"><flux:icon.x-mark class="size-7" /></div>
+                <h1 class="site-heading mt-4 text-2xl font-bold">Booking cancelled</h1>
                 @if ($booking->cancellation_reason || $holdExpired)
-                    <p class="mt-1 text-zinc-500">{{ $holdExpired ? 'Deposit not paid in time' : $booking->cancellation_reason }}</p>
+                    <p class="mt-1 text-(--site-muted)">{{ $holdExpired ? 'Deposit not paid in time' : $booking->cancellation_reason }}</p>
                 @endif
             @else
-                <h1 class="text-2xl font-bold">{{ $status->label() }}</h1>
+                <h1 class="site-heading text-2xl font-bold">{{ $status->label() }}</h1>
             @endif
         </div>
 
-        <dl class="mt-6 space-y-3 border-t border-zinc-200 pt-6 text-sm dark:border-zinc-700">
-            <div class="flex justify-between gap-4"><dt class="text-zinc-500">Where</dt><dd class="text-right"><a href="{{ $shop->bookingUrl() }}" class="font-medium hover:underline" wire:navigate>{{ $shop->name }}</a>@if ($shop->fullAddress())<br><span class="text-zinc-500">{{ $shop->fullAddress() }}</span>@endif</dd></div>
-            <div class="flex justify-between gap-4"><dt class="text-zinc-500">When</dt><dd class="text-right font-medium">{{ $booking->localStart()->format('l j F Y') }}<br>{{ $booking->localStart()->format('H:i') }} – {{ $booking->localEnd()->format('H:i') }}</dd></div>
-            <div class="flex justify-between gap-4"><dt class="text-zinc-500">Service</dt><dd>{{ $booking->service->name }}</dd></div>
-            <div class="flex justify-between gap-4"><dt class="text-zinc-500">With</dt><dd>{{ $booking->staff->name }}</dd></div>
-            <div class="flex justify-between gap-4"><dt class="text-zinc-500">Price</dt><dd>{{ $shop->formatMoney($booking->price) }}</dd></div>
+        <dl class="mt-6 space-y-3 border-t border-(--site-border) pt-6 text-sm">
+            <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">When</dt><dd class="text-right font-medium">{{ $booking->localStart()->format('l j F Y') }}<br>{{ $booking->localStart()->format('H:i') }} – {{ $booking->localEnd()->format('H:i') }}</dd></div>
+            <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">Service</dt><dd class="text-right">{{ $booking->serviceSummary() }}</dd></div>
+            <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">With</dt><dd class="text-right">{{ $booking->staff->name }}</dd></div>
+            <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">Price</dt><dd>{{ $shop->formatMoney($booking->price) }}</dd></div>
             @if ($booking->deposit_amount > 0)
-                <div class="flex justify-between gap-4"><dt class="text-zinc-500">Deposit</dt><dd>{{ $shop->formatMoney($booking->deposit_amount) }} {{ $booking->deposit_paid_at ? '(paid)' : '' }}</dd></div>
+                <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">Deposit</dt><dd>{{ $shop->formatMoney($booking->deposit_amount) }} {{ $booking->deposit_paid_at ? '(paid)' : '' }}</dd></div>
                 @if ($booking->deposit_paid_at)
-                    <div class="flex justify-between gap-4"><dt class="text-zinc-500">To pay in shop</dt><dd>{{ $shop->formatMoney($booking->balanceDue()) }}</dd></div>
+                    <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">To pay in shop</dt><dd>{{ $shop->formatMoney($booking->balanceDue()) }}</dd></div>
                 @endif
             @endif
-            <div class="flex justify-between gap-4"><dt class="text-zinc-500">Reference</dt><dd class="font-mono">{{ $booking->reference }}</dd></div>
+            @if ($shop->fullAddress())
+                <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">Where</dt><dd class="text-right"><a href="{{ $shop->mapsUrl() }}" target="_blank" rel="noopener" class="hover:underline">{{ $shop->fullAddress() }}</a></dd></div>
+            @endif
+            <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">Reference</dt><dd class="font-mono">{{ $booking->reference }}</dd></div>
         </dl>
 
         <div class="mt-6 flex flex-col gap-2">
             @if ($status === BookingStatus::PendingPayment && ! $holdExpired)
-                <flux:button variant="primary" :href="route('booking.pay', $booking)">Pay {{ $shop->formatMoney($booking->deposit_amount) }} deposit</flux:button>
+                <a href="{{ MainSite::route('booking.pay', $booking) }}" class="{{ $primary }}">Pay {{ $shop->formatMoney($booking->deposit_amount) }} deposit</a>
             @endif
 
             @if ($status === BookingStatus::Confirmed)
-                <flux:button icon="calendar" :href="$this->googleCalendarUrl()" target="_blank">Add to Google Calendar</flux:button>
+                <a href="{{ $this->googleCalendarUrl() }}" target="_blank" rel="noopener" class="{{ $secondary }}"><flux:icon.calendar class="size-4" /> Add to Google Calendar</a>
             @endif
 
-            @if ($booking->customerCanCancel())
+            @if ($booking->customerCanCancel() && ! $booking->belongsToUser(auth()->user()))
+                <p class="text-center text-sm text-(--site-muted)">
+                    @guest
+                        To cancel, <a href="{{ $shop->loginUrl(parse_url($booking->manageUrl(), PHP_URL_PATH)) }}" class="font-medium text-(--site-text) underline">log in or create an account</a> with {{ $booking->customer->email ?: 'the email you booked with' }}.
+                    @else
+                        This booking was made with a different email to your account, so it can't be cancelled from here.
+                        @if ($shop->phone) Call <a href="tel:{{ $shop->phone }}" class="underline">{{ $shop->phone }}</a> to change it. @endif
+                    @endguest
+                </p>
+            @elseif ($booking->canBeCancelledBy(auth()->user()))
                 @if ($confirmingCancel)
-                    <div class="rounded-lg border border-red-200 bg-red-50 p-4 text-sm dark:border-red-900 dark:bg-red-950/40">
+                    <div class="rounded-(--site-radius) border border-red-200 bg-red-50 p-4 text-sm text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
                         <p>Are you sure you want to cancel?{{ $booking->deposit_paid_at ? ' Your deposit will be refunded.' : '' }}</p>
                         <div class="mt-3 flex gap-2">
                             <flux:button size="sm" variant="danger" wire:click="cancel">Yes, cancel booking</flux:button>
@@ -110,18 +143,30 @@ new #[Layout('components.layouts.public')] class extends Component {
                         </div>
                     </div>
                 @else
-                    <flux:button variant="ghost" wire:click="$set('confirmingCancel', true)">Cancel booking</flux:button>
+                    <button type="button" wire:click="$set('confirmingCancel', true)" class="{{ $button }} text-(--site-muted) hover:text-(--site-text)">Cancel booking</button>
                 @endif
             @elseif ($booking->isActive() && $booking->starts_at->isFuture())
-                <p class="text-center text-sm text-zinc-500">
+                <p class="text-center text-sm text-(--site-muted)">
                     Online cancellation closed {{ $shop->cancellation_notice_hours }} hours before the appointment.
                     @if ($shop->phone) Call <a href="tel:{{ $shop->phone }}" class="underline">{{ $shop->phone }}</a> to make changes. @endif
                 </p>
             @endif
 
             @if (! $booking->isActive())
-                <flux:button :href="$shop->bookingUrl()" wire:navigate>Book again</flux:button>
+                <a href="{{ $shop->bookingUrl() }}#services" class="{{ $primary }}">Book again</a>
             @endif
         </div>
     </div>
+
+    <p class="mt-6 text-center text-sm text-(--site-muted)">
+        @guest
+            <a href="{{ $shop->loginUrl(parse_url($booking->manageUrl(), PHP_URL_PATH)) }}" class="font-medium text-(--site-text) hover:underline">Log in or create an account</a>
+            to keep track of your bookings.
+            <br class="mb-2">
+        @endguest
+        @auth
+            <a href="{{ $shop->myBookingsUrl() }}" class="font-medium text-(--site-text) hover:underline">All my bookings</a> ·
+        @endauth
+        <a href="{{ $shop->bookingUrl() }}" class="hover:text-(--site-text)">← Back to {{ $shop->name }}</a>
+    </p>
 </div>

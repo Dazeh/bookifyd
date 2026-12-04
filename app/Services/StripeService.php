@@ -35,12 +35,12 @@ class StripeService
 
     public function createDepositCheckout(Booking $booking): CheckoutSession
     {
-        $booking->loadMissing('shop', 'service', 'staff', 'customer');
+        $booking->loadMissing('shop', 'service', 'extras', 'staff', 'customer');
         $shop = $booking->shop;
         $options = $this->accountOptions($shop);
 
         $paymentIntentData = [
-            'description' => "Deposit {$booking->reference} – {$booking->service->name}",
+            'description' => "Deposit {$booking->reference} – {$booking->serviceSummary()}",
             'metadata' => ['booking_id' => $booking->id, 'reference' => $booking->reference],
         ];
 
@@ -61,7 +61,7 @@ class StripeService
                     'currency' => $shop->currency,
                     'unit_amount' => $booking->deposit_amount,
                     'product_data' => [
-                        'name' => "Deposit: {$booking->service->name}",
+                        'name' => "Deposit: {$booking->serviceSummary()}",
                         'description' => "{$shop->name} with {$booking->staff->name} on {$when}",
                     ],
                 ],
@@ -70,7 +70,7 @@ class StripeService
             'metadata' => ['booking_id' => $booking->id],
             'expires_at' => now()->addMinutes(30)->getTimestamp(),
             'success_url' => route('booking.paid', $booking).'?session_id={CHECKOUT_SESSION_ID}',
-            'cancel_url' => route('booking.show', $booking),
+            'cancel_url' => $booking->manageUrl(),
         ], $options ?: null);
 
         $booking->update(['stripe_checkout_session_id' => $session->id]);

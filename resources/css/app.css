@@ -28,6 +28,30 @@
     --color-accent-foreground: var(--color-white);
 }
 
+/* Charts (Insights). Validated: series clears 3:1 on both surfaces; heat ramps are one hue, light→dark, ends clear 2:1. */
+@layer base {
+    :root {
+        --viz-series: #257de0;
+        --viz-grid: #e7e7e7;
+        --viz-axis: #c2c2c2;
+        --viz-heat-0: #f2f2f2;
+        --viz-heat-1: #84b9f3;
+        --viz-heat-2: #519ced;
+        --viz-heat-3: #2370cd;
+        --viz-heat-4: #0f4a96;
+    }
+    .dark {
+        --viz-series: #338ced;
+        --viz-grid: #3a3a3a;
+        --viz-axis: #4a4a4a;
+        --viz-heat-0: #303030;
+        --viz-heat-1: #1757ac;
+        --viz-heat-2: #257de0;
+        --viz-heat-3: #6aabf1;
+        --viz-heat-4: #b6d5f8;
+    }
+}
+
 @layer theme {
     .dark {
         --color-accent: var(--color-white);

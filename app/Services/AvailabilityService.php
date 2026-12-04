@@ -18,12 +18,17 @@ use Illuminate\Support\Collection;
  * set, otherwise the shop's opening hours. From those windows we remove time
  * off (staff or whole-shop closures) and existing bookings (including each
  * booking's clean-up buffer), then step through in slot_interval increments.
+ *
+ * Extras (add-ons) are done straight after the main service by the same person,
+ * so they lengthen the appointment and narrow the staff to those who offer them all.
  */
 class AvailabilityService
 {
     /**
      * Available start times on a local date.
      *
+     * @param  iterable<Service>  $extras  add-ons booked with the service
+     * @param  int  $extraMinutes  more time on top (e.g. a booked appointment's extras, when moving it)
      * @return array<string, int[]> "H:i" (shop local time) => ids of staff free at that time
      */
     public function slots(
@@ -33,7 +38,10 @@ class AvailabilityService
         ?Staff $staff = null,
         ?int $ignoreBookingId = null,
         bool $enforceBookingWindow = true,
+        iterable $extras = [],
+        int $extraMinutes = 0,
     ): array {
+        $extras = collect($extras);
         $tz = $shop->timezone;
         $day = ($date instanceof CarbonImmutable ? $date->setTimezone($tz) : CarbonImmutable::parse($date, $tz))->startOfDay();
         $now = CarbonImmutable::now($tz);
@@ -46,7 +54,7 @@ class AvailabilityService
 
         $earliest = $enforceBookingWindow ? $now->addMinutes($shop->min_notice_minutes) : null;
 
-        $staffList = $this->eligibleStaff($shop, $service, $staff);
+        $staffList = $this->eligibleStaff($shop, $service, $staff, $extras);
 
         if ($staffList->isEmpty()) {
             return [];
@@ -82,8 +90,9 @@ class AvailabilityService
             ->where('ends_at', '>', $dayStartUtc)
             ->get();
 
-        $length = $service->duration_minutes;
-        $blockLength = $service->duration_minutes + $service->buffer_minutes;
+        $length = $service->duration_minutes + $extras->sum('duration_minutes') + $extraMinutes;
+        // One clean-up at the end of the appointment: the longest of the services booked.
+        $blockLength = $length + max($service->buffer_minutes, (int) $extras->max('buffer_minutes'));
         $interval = max(5, $shop->slot_interval);
         $slots = [];
 
@@ -125,9 +134,9 @@ class AvailabilityService
     }
 
     /** Whether a specific local start time is free for the given staff member. */
-    public function isAvailable(Shop $shop, Service $service, Staff $staff, CarbonImmutable $localStart, ?int $ignoreBookingId = null, bool $enforceBookingWindow = true): bool
+    public function isAvailable(Shop $shop, Service $service, Staff $staff, CarbonImmutable $localStart, ?int $ignoreBookingId = null, bool $enforceBookingWindow = true, int $extraMinutes = 0): bool
     {
-        $slots = $this->slots($shop, $service, $localStart, $staff, $ignoreBookingId, $enforceBookingWindow);
+        $slots = $this->slots($shop, $service, $localStart, $staff, $ignoreBookingId, $enforceBookingWindow, extraMinutes: $extraMinutes);
 
         return in_array($staff->id, $slots[$localStart->setTimezone($shop->timezone)->format('H:i')] ?? [], true);
     }
@@ -138,12 +147,12 @@ class AvailabilityService
      * @param  CarbonImmutable[]  $dates
      * @return array<string, bool> "Y-m-d" => has availability
      */
-    public function daysWithAvailability(Shop $shop, Service $service, array $dates, ?Staff $staff = null): array
+    public function daysWithAvailability(Shop $shop, Service $service, array $dates, ?Staff $staff = null, iterable $extras = []): array
     {
         $result = [];
 
         foreach ($dates as $date) {
-            $result[$date->format('Y-m-d')] = $this->slots($shop, $service, $date, $staff) !== [];
+            $result[$date->format('Y-m-d')] = $this->slots($shop, $service, $date, $staff, extras: $extras) !== [];
         }
 
         return $result;
@@ -178,13 +187,19 @@ class AvailabilityService
         return $result;
     }
 
-    /** Staff who can perform the service (optionally a single requested person). */
-    public function eligibleStaff(Shop $shop, Service $service, ?Staff $staff = null): Collection
+    /** Staff who can perform the service and every extra (optionally a single requested person). */
+    public function eligibleStaff(Shop $shop, Service $service, ?Staff $staff = null, iterable $extras = []): Collection
     {
-        return $service->staff()
+        $query = $service->staff()
             ->where('staff.shop_id', $shop->id)
             ->bookable()
-            ->when($staff, fn ($q) => $q->whereKey($staff->id))
+            ->when($staff, fn ($q) => $q->whereKey($staff->id));
+
+        foreach ($extras as $extra) {
+            $query->whereHas('services', fn ($q) => $q->whereKey($extra->id));
+        }
+
+        return $query
             ->orderBy('sort_order')
             ->get();
     }

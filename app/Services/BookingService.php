@@ -32,6 +32,7 @@ class BookingService
      * @param  CarbonImmutable  $localStart  start time in the shop's timezone
      * @param  array{name:string,email?:?string,phone?:?string}  $customerData
      * @param  bool  $force  staff override: skip the availability check (dashboard only)
+     * @param  iterable<Service>  $extras  add-ons the shop suggests with $service, done straight after it
      *
      * @throws SlotUnavailableException
      */
@@ -45,21 +46,27 @@ class BookingService
         string $source = 'online',
         bool $force = false,
         ?string $notes = null,
+        iterable $extras = [],
     ): Booking {
         abort_unless($service->shop_id === $shop->id, 404);
         abort_if($staff && $staff->shop_id !== $shop->id, 404);
 
+        // Only extras this shop offers with this service.
+        $extras = collect($extras)->unique('id')->values();
+        $offered = $extras->isEmpty() ? collect() : $service->addOns()->active()->pluck('services.id');
+        abort_unless($extras->every(fn (Service $e) => $e->shop_id === $shop->id && $offered->contains($e->id)), 422);
+
         $localStart = $localStart->setTimezone($shop->timezone);
         $online = $source === 'online';
 
-        $booking = DB::transaction(function () use ($shop, $service, $staff, $localStart, $customerData, $user, $source, $force, $notes, $online) {
+        $booking = DB::transaction(function () use ($shop, $service, $staff, $localStart, $customerData, $user, $source, $force, $notes, $online, $extras) {
             // Serialise concurrent bookings for this shop's diary.
             Shop::whereKey($shop->id)->lockForUpdate()->first();
 
             if ($force) {
                 $staff ??= throw new SlotUnavailableException('Choose a team member.');
             } else {
-                $free = $this->availability->slots($shop, $service, $localStart, $staff, enforceBookingWindow: $online)[$localStart->format('H:i')] ?? [];
+                $free = $this->availability->slots($shop, $service, $localStart, $staff, enforceBookingWindow: $online, extras: $extras)[$localStart->format('H:i')] ?? [];
 
                 if ($free === []) {
                     throw new SlotUnavailableException;
@@ -69,25 +76,38 @@ class BookingService
             }
 
             $customer = $this->resolveCustomer($shop, $customerData, $user);
-            $deposit = $online ? $shop->depositFor($service) : 0;
+            $price = $service->price + $extras->sum('price');
+            $minutes = $service->duration_minutes + $extras->sum('duration_minutes');
+            $deposit = $online ? $shop->depositForPrice($price) : 0;
             $startUtc = $localStart->utc();
 
-            return Booking::create([
+            $booking = Booking::create([
                 'shop_id' => $shop->id,
                 'customer_id' => $customer->id,
                 'staff_id' => $staff->id,
                 'service_id' => $service->id,
                 'starts_at' => $startUtc,
-                'ends_at' => $startUtc->addMinutes($service->duration_minutes),
-                'buffer_minutes' => $service->buffer_minutes,
+                'ends_at' => $startUtc->addMinutes($minutes),
+                'buffer_minutes' => max($service->buffer_minutes, (int) $extras->max('buffer_minutes')),
                 'status' => $deposit > 0 ? BookingStatus::PendingPayment : BookingStatus::Confirmed,
                 'source' => $source,
-                'price' => $service->price,
+                'price' => $price,
                 'deposit_amount' => $deposit,
                 'hold_expires_at' => $deposit > 0 ? now()->addMinutes(config('booking.payment_hold_minutes') + 1) : null,
                 'customer_notes' => $online ? $notes : null,
                 'internal_notes' => $online ? null : $notes,
             ]);
+
+            foreach ($extras as $extra) {
+                $booking->extras()->create([
+                    'service_id' => $extra->id,
+                    'name' => $extra->name,
+                    'price' => $extra->price,
+                    'duration_minutes' => $extra->duration_minutes,
+                ]);
+            }
+
+            return $booking;
         });
 
         if ($booking->status === BookingStatus::Confirmed) {
@@ -107,7 +127,9 @@ class BookingService
         DB::transaction(function () use ($booking, $shop, $staff, $localStart, $force) {
             Shop::whereKey($shop->id)->lockForUpdate()->first();
 
-            if (! $force && ! $this->availability->isAvailable($shop, $booking->service, $staff, $localStart, $booking->id, enforceBookingWindow: false)) {
+            $extraMinutes = (int) $booking->extras()->sum('duration_minutes');
+
+            if (! $force && ! $this->availability->isAvailable($shop, $booking->service, $staff, $localStart, $booking->id, enforceBookingWindow: false, extraMinutes: $extraMinutes)) {
                 throw new SlotUnavailableException;
             }
 
@@ -115,7 +137,7 @@ class BookingService
             $booking->update([
                 'staff_id' => $staff->id,
                 'starts_at' => $startUtc,
-                'ends_at' => $startUtc->addMinutes($booking->service->duration_minutes),
+                'ends_at' => $startUtc->addMinutes($booking->service->duration_minutes + $extraMinutes),
                 'reminder_sent_at' => null,
             ]);
         });
@@ -223,7 +245,11 @@ class BookingService
         $customer->shop_id = $shop->id;
         $customer->name = $data['name'];
         $customer->phone = ($data['phone'] ?? null) ?: $customer->phone;
-        $customer->user_id ??= $user?->id;
+        // Only attach the booking history to an account with the same email, so a signed-in
+        // user can't pull someone else's bookings into their account by typing their email.
+        if ($user && $email === strtolower($user->email)) {
+            $customer->user_id ??= $user->id;
+        }
         $customer->save();
 
         return $customer;

@@ -105,7 +105,7 @@ new #[Title('Calendar')] class extends Component {
     #[Computed]
     public function bookings()
     {
-        return Booking::with('customer', 'service', 'staff')
+        return Booking::with('customer', 'service', 'extras', 'staff')
             ->where('shop_id', $this->shop->id)
             ->where('status', '!=', BookingStatus::Cancelled)
             ->whereBetween('starts_at', [$this->day->utc(), $this->day->endOfDay()->utc()])
@@ -126,7 +126,7 @@ new #[Title('Calendar')] class extends Component {
     public function selected(): ?Booking
     {
         return $this->selectedId
-            ? Booking::with('customer', 'service', 'staff')->where('shop_id', $this->shop->id)->find($this->selectedId)
+            ? Booking::with('customer', 'service', 'extras', 'staff')->where('shop_id', $this->shop->id)->find($this->selectedId)
             : null;
     }
 
@@ -358,7 +358,7 @@ new #[Title('Calendar')] class extends Component {
                                     ])
                                     style="top: {{ $this->offset($bs) + 1 }}px; height: {{ $height }}px; border-color: {{ $member->color }}; background: color-mix(in srgb, {{ $member->color }} 18%, white)">
                                     <div class="font-semibold text-zinc-900">{{ $bs->format('H:i') }} {{ $booking->customer->name }}</div>
-                                    <div class="truncate text-zinc-700">{{ $booking->service->name }}</div>
+                                    <div class="truncate text-zinc-700">{{ $booking->serviceSummary() }}</div>
                                     @if ($booking->status !== BookingStatus::Confirmed)
                                         <div class="truncate font-medium text-zinc-700">{{ $booking->status->label() }}</div>
                                     @endif
@@ -438,7 +438,7 @@ new #[Title('Calendar')] class extends Component {
                 <div class="flex items-start justify-between gap-4">
                     <div>
                         <flux:heading size="lg">{{ $b->customer->name }}</flux:heading>
-                        <flux:text>{{ $b->service->name }} with {{ $b->staff->name }}</flux:text>
+                        <flux:text>{{ $b->serviceSummary() }} with {{ $b->staff->name }}</flux:text>
                         <flux:text>{{ $b->localStart()->format('D j M, H:i') }}–{{ $b->localEnd()->format('H:i') }}</flux:text>
                     </div>
                     <flux:badge :color="$b->status->color()">{{ $b->status->label() }}</flux:badge>

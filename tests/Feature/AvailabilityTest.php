@@ -56,6 +56,21 @@ class AvailabilityTest extends TestCase
         $this->assertCount(31, $times);          // 09:00..16:30 every 15 min
     }
 
+    public function test_shops_can_offer_a_start_time_every_45_minutes(): void
+    {
+        $this->actingAs($this->owner);
+        \Livewire\Volt\Volt::test('dashboard.settings')->set('slot_interval', 45)->call('saveRules')->assertHasNoErrors();
+        $this->assertSame(45, $this->shop->fresh()->slot_interval);
+
+        $this->shop->refresh();
+        $times = $this->times();
+        $this->assertSame(['09:00', '09:45', '10:30', '11:15'], array_slice($times, 0, 4));
+        $this->assertSame('16:30', end($times));   // 09:00 + 10 × 45 min, and a 30-min cut still ends by 17:00
+        $this->assertCount(11, $times);
+
+        \Livewire\Volt\Volt::test('dashboard.settings')->set('slot_interval', 7)->call('saveRules')->assertHasErrors('slot_interval');
+    }
+
     public function test_existing_bookings_and_their_buffer_block_time(): void
     {
         $this->book(self::WEDNESDAY.' 10:00', 30, buffer: 15); // blocks 10:00–10:45

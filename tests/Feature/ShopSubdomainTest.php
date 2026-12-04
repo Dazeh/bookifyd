@@ -101,8 +101,8 @@ class ShopSubdomainTest extends TestCase
         $this->get('http://sharp-fade.barber.test/explore?q=newry')
             ->assertRedirect('http://barber.test/explore?q=newry');
 
-        $this->get('http://sharp-fade.barber.test/login')
-            ->assertRedirect('http://barber.test/login');
+        $this->get('http://sharp-fade.barber.test/register')
+            ->assertRedirect('http://barber.test/register');
     }
 
     public function test_shop_slugs_must_be_valid_subdomains(): void
@@ -123,6 +123,160 @@ class ShopSubdomainTest extends TestCase
             ->assertHasNoErrors('slug');
 
         $this->assertSame('fresh-cuts', $this->shop->fresh()->slug);
+    }
+
+    private function booking(Shop $shop): \App\Models\Booking
+    {
+        \Illuminate\Support\Carbon::setTestNow(\Illuminate\Support\Carbon::parse('2027-01-05 08:00', 'Europe/London'));
+        foreach (range(0, 6) as $dow) {
+            \App\Models\WorkingHour::create(['shop_id' => $shop->id, 'day_of_week' => $dow, 'starts_at' => '09:00', 'ends_at' => '17:00']);
+        }
+        $barber = \App\Models\Staff::factory()->create(['shop_id' => $shop->id, 'name' => 'Jo']);
+        $haircut = \App\Models\Service::factory()->create(['shop_id' => $shop->id, 'name' => 'Skin fade', 'duration_minutes' => 30, 'price' => 2000]);
+        $haircut->staff()->attach($barber);
+
+        return app(\App\Services\BookingService::class)->book($shop, $haircut, $barber,
+            \Carbon\CarbonImmutable::parse('2027-01-06 10:00', 'Europe/London'), ['name' => 'Pat', 'email' => 'pat@example.com']);
+    }
+
+    public function test_the_booking_confirmation_is_on_the_shops_own_website(): void
+    {
+        $booking = $this->booking($this->shop);
+
+        $this->assertSame("http://sharp-fade.barber.test/booking/{$booking->uuid}", $booking->manageUrl());
+
+        $this->get($booking->manageUrl())->assertOk()
+            ->assertSee("You're booked in!", false)
+            ->assertSee('Skin fade')
+            ->assertSee('Back to Sharp Fade Barbers')
+            ->assertSee('shop-site template-', false)      // the shop's own layout and template
+            ->assertSee('Powered by');
+
+        // Links in emails already sent point at the main site: they forward to the shop's site.
+        $this->get("http://barber.test/booking/{$booking->uuid}")->assertRedirect($booking->manageUrl())->assertStatus(301);
+
+        // Another shop's subdomain can't show it.
+        Shop::factory()->create(['slug' => 'other-shop']);
+        $this->get("http://other-shop.barber.test/booking/{$booking->uuid}")->assertNotFound();
+    }
+
+    public function test_finishing_a_booking_goes_to_the_confirmation_on_the_shop_site(): void
+    {
+        $booking = $this->booking($this->shop);
+        $booking->delete();
+        $haircut = $this->shop->services()->first();
+
+        $component = Volt::test('public.shop', ['shop' => $this->shop])
+            ->call('selectService', $haircut->id)
+            ->call('selectDate', '2027-01-06')
+            ->call('selectTime', '11:00')
+            ->set('name', 'Pat Client')->set('email', 'pat@example.com')->set('phone', '07700 900000')
+            ->call('book')
+            ->assertHasNoErrors();
+
+        $component->assertRedirect(\App\Models\Booking::latest('id')->first()->manageUrl());
+    }
+
+    public function test_clients_can_log_in_on_the_shop_site_and_see_their_bookings(): void
+    {
+        $booking = $this->booking($this->shop);   // booked as a guest
+        $user = User::factory()->create(['email' => 'pat@example.com', 'password' => bcrypt('secret-pass')]);
+
+        $this->get('http://sharp-fade.barber.test/')->assertSee('http://sharp-fade.barber.test/login', false);
+        $this->get('http://sharp-fade.barber.test/my-bookings')->assertRedirect('http://sharp-fade.barber.test/login');
+        $this->get('http://sharp-fade.barber.test/login')->assertOk()->assertSee('shop-site template-', false)->assertSee('Sharp Fade Barbers');
+
+        Volt::test('public.shop-login', ['shop' => $this->shop])
+            ->set('email', 'pat@example.com')->set('password', 'wrong')->call('login')->assertHasErrors('email')
+            ->set('password', 'secret-pass')->call('login')
+            ->assertRedirect('http://sharp-fade.barber.test/my-bookings');
+        $this->assertAuthenticatedAs($user);
+
+        // The guest booking isn't theirs until they open its private link while logged in.
+        $this->get('http://sharp-fade.barber.test/my-bookings')->assertOk()->assertDontSee('Skin fade');
+        $this->get($booking->manageUrl())->assertOk()->assertSee('All my bookings');
+        $this->get('http://sharp-fade.barber.test/my-bookings')->assertOk()->assertSee('Skin fade')->assertSee($booking->manageUrl(), false);
+    }
+
+    public function test_someone_elses_booking_is_not_added_to_your_account(): void
+    {
+        $booking = $this->booking($this->shop);   // pat@example.com
+        $other = User::factory()->create(['email' => 'sam@example.com']);
+
+        $this->actingAs($other)->get($booking->manageUrl())->assertOk();
+        $this->assertNull($booking->customer->fresh()->user_id);
+
+        // Booking while logged in, but typing someone else's email, doesn't link their history either.
+        app(\App\Services\BookingService::class)->book($this->shop, $booking->service, $booking->staff,
+            \Carbon\CarbonImmutable::parse('2027-01-06 12:00', 'Europe/London'), ['name' => 'Pat', 'email' => 'pat@example.com'], $other);
+        $this->assertNull($booking->customer->fresh()->user_id);
+        $this->get('http://sharp-fade.barber.test/my-bookings')->assertDontSee('Skin fade');
+    }
+
+    public function test_clients_can_create_an_account_on_the_shop_site(): void
+    {
+        Volt::test('public.shop-login', ['shop' => $this->shop])
+            ->set('creating', true)
+            ->set('name', 'New Client')->set('email', 'new@example.com')
+            ->set('password', 'a-good-password')->set('password_confirmation', 'a-good-password')
+            ->call('register')
+            ->assertHasNoErrors()
+            ->assertRedirect('http://sharp-fade.barber.test/my-bookings');
+
+        $this->assertAuthenticated();
+        $this->assertDatabaseHas('users', ['email' => 'new@example.com', 'is_admin' => false]);
+    }
+
+    public function test_after_logging_in_you_go_back_to_where_you_were_but_only_on_this_site(): void
+    {
+        $user = User::factory()->create(['password' => bcrypt('secret-pass')]);
+
+        $this->get('http://sharp-fade.barber.test/login?return=/booking/abc')->assertOk();
+        Volt::test('public.shop-login', ['shop' => $this->shop])->set('return', '/booking/abc')
+            ->set('email', $user->email)->set('password', 'secret-pass')->call('login')
+            ->assertRedirect('http://sharp-fade.barber.test/booking/abc');
+
+        auth()->logout();
+        Volt::test('public.shop-login', ['shop' => $this->shop])->set('return', '//evil.example')
+            ->set('email', $user->email)->set('password', 'secret-pass')->call('login')
+            ->assertRedirect('http://sharp-fade.barber.test/my-bookings');
+    }
+
+    public function test_clients_can_cancel_from_my_bookings(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+        $this->shop->update(['cancellation_notice_hours' => 24]);
+        $booking = $this->booking($this->shop);   // tomorrow 10:00, 26 hours away
+        $user = User::factory()->create(['email' => 'pat@example.com']);
+        $booking->customer->forceFill(['user_id' => $user->id])->save();
+        $this->actingAs($user);
+
+        Volt::test('public.shop-bookings', ['shop' => $this->shop])
+            ->assertSee('Cancel booking')
+            ->call('cancel', $booking->id)
+            ->assertSee('booking is cancelled');
+
+        $this->assertSame(\App\Enums\BookingStatus::Cancelled, $booking->fresh()->status);
+    }
+
+    public function test_you_cannot_cancel_someone_elses_booking_or_too_late(): void
+    {
+        $this->shop->update(['cancellation_notice_hours' => 24]);
+        $booking = $this->booking($this->shop);
+        $owner = User::factory()->create(['email' => 'pat@example.com']);
+        $booking->customer->forceFill(['user_id' => $owner->id])->save();
+
+        $this->actingAs(User::factory()->create());
+        Volt::test('public.shop-bookings', ['shop' => $this->shop])->call('cancel', $booking->id)->assertNotFound();
+
+        // Inside the 24-hour notice period: offered a phone number instead.
+        $this->travelTo($booking->starts_at->copy()->subHours(5));
+        $this->actingAs($owner);
+        Volt::test('public.shop-bookings', ['shop' => $this->shop])
+            ->assertSee('Too close to cancel online')->assertDontSee('Cancel booking')
+            ->call('cancel', $booking->id)->assertForbidden();
+
+        $this->assertTrue($booking->fresh()->isActive());
     }
 
     public function test_web_address_errors_are_friendly(): void

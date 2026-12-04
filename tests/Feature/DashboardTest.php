@@ -30,6 +30,16 @@ class DashboardTest extends TestCase
         $this->get(route('shop.create'))->assertOk();
     }
 
+    public function test_copy_booking_link_button_copies_the_shops_link(): void
+    {
+        $this->createShop();
+
+        $this->actingAs($this->owner)->get(route('dashboard'))->assertOk()
+            ->assertSee('Copy booking link')
+            ->assertSee('x-on:click="copy('.e(\Illuminate\Support\Js::from($this->shop->bookingUrl())).')"', false)
+            ->assertSee('document.execCommand', false);   // works on plain http too
+    }
+
     public function test_owner_can_view_every_dashboard_page(): void
     {
         $this->createShop();
@@ -98,6 +108,36 @@ class DashboardTest extends TestCase
         $this->assertSame(1, $shop->staff()->count());
         $this->assertGreaterThan(0, $shop->services()->count());
         $this->assertSame($shop->services()->count(), $shop->staff()->first()->services()->count());
+    }
+
+    public function test_nail_salons_get_a_nail_menu_and_a_matching_website(): void
+    {
+        $user = User::factory()->create(['name' => 'Nia Lee']);
+        $this->actingAs($user);
+
+        Volt::test('onboarding.create-shop')
+            ->assertSee('Nail salon')
+            ->set('name', 'Polished Nails')
+            ->set('business_type', 'nail_salon')
+            ->assertSet('template', 'nail_salon')   // menu suggested from the type
+            ->call('create')
+            ->assertHasNoErrors();
+
+        $shop = Shop::where('owner_id', $user->id)->sole();
+        $this->assertSame('nail_salon', $shop->business_type);
+        $this->assertSame(['Extensions & art', 'Manicures', 'Pedicures'], $shop->serviceCategories()->pluck('name')->sort()->values()->all());
+        $this->assertTrue($shop->services()->where('name', 'Gel manicure')->exists());
+        $this->assertSame('Nail technician', $shop->staff()->first()->title);
+
+        // Their website starts on the pink Blush design, and talks about nail technicians.
+        $this->assertSame('blush', $shop->site()->template);
+        $shop->update(['is_published' => true]);
+        $service = $shop->services()->first();
+        Volt::test('public.shop', ['shop' => $shop])->call('selectService', $service->id)
+            ->set('step', 'details')->assertSee('Notes for your nail technician');
+
+        // And clients can find them.
+        $this->get(route('explore', ['type' => 'nail_salon']))->assertSee('Polished Nails');
     }
 
     public function test_owner_can_add_a_booking_from_the_calendar(): void

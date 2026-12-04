@@ -14,22 +14,35 @@ use Stripe\Webhook;
 use UnexpectedValueException;
 
 /**
- * Point both a platform webhook and a Connect webhook at this URL.
+ * Point both a platform webhook and a Connect webhook at this URL, each with its own
+ * signing secret (STRIPE_WEBHOOK_SECRET / STRIPE_CONNECT_WEBHOOK_SECRET).
  *   Platform: checkout.session.completed, checkout.session.async_payment_succeeded,
- *             checkout.session.expired, customer.subscription.created,
- *             customer.subscription.updated, customer.subscription.deleted
- *   Connect:  account.updated
+ *             checkout.session.expired, customer.subscription.created/updated/deleted/
+ *             paused/resumed, invoice.paid
+ *   Connect:  account.updated, plus the three checkout.session events (deposits are
+ *             taken on the shop's own account, so their events arrive here)
  */
 class StripeWebhookController extends Controller
 {
     public function __invoke(Request $request, BookingService $bookings, BillingService $billing): Response
     {
-        $secret = config('services.stripe.webhook_secret');
-        abort_unless($secret, 404);
+        // Each Stripe endpoint has its own signing secret: accept an event signed with either.
+        $secrets = array_filter([config('services.stripe.webhook_secret'), config('services.stripe.connect_webhook_secret')]);
+        abort_unless($secrets, 404);
 
-        try {
-            $event = Webhook::constructEvent($request->getContent(), (string) $request->header('Stripe-Signature'), $secret);
-        } catch (UnexpectedValueException|SignatureVerificationException) {
+        $event = null;
+        foreach ($secrets as $secret) {
+            try {
+                $event = Webhook::constructEvent($request->getContent(), (string) $request->header('Stripe-Signature'), $secret);
+                break;
+            } catch (SignatureVerificationException) {
+                continue;
+            } catch (UnexpectedValueException) {
+                return response('Invalid payload', 400);
+            }
+        }
+
+        if (! $event) {
             return response('Invalid signature', 400);
         }
 
@@ -65,6 +78,11 @@ class StripeWebhookController extends Controller
             case 'customer.subscription.paused':
             case 'customer.subscription.resumed':
                 $billing->syncSubscription($object);
+                break;
+
+            case 'invoice.paid':
+                // Platform income, for the admin Insights page.
+                $billing->recordInvoice($object);
                 break;
 
             case 'account.updated':

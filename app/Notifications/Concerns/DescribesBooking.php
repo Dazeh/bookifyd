@@ -9,10 +9,10 @@ trait DescribesBooking
 {
     protected function bookingLines(MailMessage $mail, Booking $booking): MailMessage
     {
-        $booking->loadMissing('shop', 'service', 'staff');
+        $booking->loadMissing('shop', 'service', 'extras', 'staff');
         $shop = $booking->shop;
 
-        $mail->line('**'.$booking->service->name.'** with '.$booking->staff->name)
+        $mail->line('**'.$booking->serviceSummary().'** with '.$booking->staff->name)
             ->line($booking->localStart()->format('l j F Y').' at '.$booking->localStart()->format('H:i'))
             ->line($shop->name.($shop->fullAddress() ? ', '.$shop->fullAddress() : ''))
             ->line('Booking reference: '.$booking->reference);

@@ -144,7 +144,7 @@ new #[Title('Settings')] class extends Component {
     public function saveRules(): void
     {
         $this->validate([
-            'slot_interval' => ['required', 'integer', Rule::in([5, 10, 15, 20, 30, 60])],
+            'slot_interval' => ['required', 'integer', Rule::in(Shop::SLOT_INTERVALS)],
             'min_notice_minutes' => ['required', 'integer', 'min:0', 'max:20160'],
             'max_advance_days' => ['required', 'integer', 'min:1', 'max:365'],
             'cancellation_notice_hours' => ['required', 'integer', 'min:0', 'max:336'],
@@ -276,8 +276,8 @@ new #[Title('Settings')] class extends Component {
 
         <div class="grid gap-5 sm:grid-cols-2">
             <flux:select wire:model="slot_interval" label="Show a start time every">
-                @foreach ([5, 10, 15, 20, 30, 60] as $m)
-                    <flux:select.option :value="$m">{{ $m }} minutes</flux:select.option>
+                @foreach (Shop::SLOT_INTERVALS as $m)
+                    <flux:select.option :value="$m">{{ $m === 60 ? '1 hour' : $m.' minutes' }}</flux:select.option>
                 @endforeach
             </flux:select>
             <flux:select wire:model="min_notice_minutes" label="Minimum notice">

@@ -11,8 +11,9 @@
                 </a>
 
                 <nav class="ml-6 hidden items-center gap-5 text-sm font-medium text-zinc-600 sm:flex dark:text-zinc-300">
-                    <a href="{{ \App\Support\MainSite::route('explore') }}" class="hover:text-zinc-900 dark:hover:text-white" wire:navigate>Find a barber</a>
+                    <a href="{{ \App\Support\MainSite::route('explore') }}" class="hover:text-zinc-900 dark:hover:text-white" wire:navigate>Find a salon</a>
                     <a href="{{ \App\Support\MainSite::url('/#for-business') }}" class="hover:text-zinc-900 dark:hover:text-white">For business</a>
+                    <a href="{{ \App\Support\MainSite::url('/#pricing') }}" class="hover:text-zinc-900 dark:hover:text-white">Pricing</a>
                 </nav>
 
                 <div class="ml-auto flex items-center gap-2">
@@ -33,13 +34,30 @@
             {{ $slot }}
         </main>
 
-        <footer class="border-t border-zinc-200 py-8 text-sm text-zinc-500 dark:border-zinc-800">
-            <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4">
-                <span>&copy; {{ date('Y') }} {{ config('app.name') }}</span>
-                <div class="flex gap-4">
-                    <a href="{{ \App\Support\MainSite::route('explore') }}" wire:navigate>Find a barber</a>
-                    <a href="{{ auth()->check() ? \App\Support\MainSite::route('shop.create') : \App\Support\MainSite::route('register', ['type' => 'business']) }}" wire:navigate>List your business</a>
+        <footer class="border-t border-zinc-200 bg-white text-sm dark:border-zinc-800 dark:bg-zinc-950">
+            <div class="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:grid-cols-[2fr_1fr_1fr]">
+                <div>
+                    <x-app-logo />
+                    <p class="mt-4 max-w-xs text-zinc-500">Online booking for barbers, hair salons and the people who love a fresh cut.</p>
                 </div>
+                <div>
+                    <div class="font-semibold">Book</div>
+                    <ul class="mt-4 space-y-2.5 text-zinc-500">
+                        <li><a href="{{ \App\Support\MainSite::route('explore') }}" class="hover:text-zinc-900 dark:hover:text-white" wire:navigate>Find a salon</a></li>
+                        <li><a href="{{ \App\Support\MainSite::route('my-bookings') }}" class="hover:text-zinc-900 dark:hover:text-white">My bookings</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <div class="font-semibold">For business</div>
+                    <ul class="mt-4 space-y-2.5 text-zinc-500">
+                        <li><a href="{{ auth()->check() ? \App\Support\MainSite::route('shop.create') : \App\Support\MainSite::route('register', ['type' => 'business']) }}" class="hover:text-zinc-900 dark:hover:text-white">List your business</a></li>
+                        <li><a href="{{ \App\Support\MainSite::url('/#pricing') }}" class="hover:text-zinc-900 dark:hover:text-white">Pricing</a></li>
+                        <li><a href="{{ \App\Support\MainSite::route('login') }}" class="hover:text-zinc-900 dark:hover:text-white">Business log in</a></li>
+                    </ul>
+                </div>
+            </div>
+            <div class="border-t border-zinc-200 dark:border-zinc-800">
+                <div class="mx-auto max-w-6xl px-4 py-6 text-zinc-500">&copy; {{ date('Y') }} {{ config('app.name') }}</div>
             </div>
         </footer>
 

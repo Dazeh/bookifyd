@@ -30,7 +30,7 @@ new #[Title('Overview')] class extends Component {
                 ['Revenue this month', $shop->formatMoney((int) $range($monthStart, $monthStart->endOfMonth())->sum('price')), 'booked value'],
                 ['New clients', $shop->customers()->where('created_at', '>=', $monthStart->utc())->count(), 'this month'],
             ],
-            'upcoming' => Booking::with('customer', 'service', 'staff')
+            'upcoming' => Booking::with('customer', 'service', 'extras', 'staff')
                 ->where('shop_id', $shop->id)
                 ->whereIn('status', [BookingStatus::Confirmed, BookingStatus::PendingPayment])
                 ->where('starts_at', '>=', now())
@@ -60,9 +60,7 @@ new #[Title('Overview')] class extends Component {
             <flux:subheading>{{ now($shop->timezone)->format('l j F') }}</flux:subheading>
         </div>
         <div class="flex gap-2">
-            <flux:button icon="link" x-data x-on:click="navigator.clipboard.writeText('{{ $shop->bookingUrl() }}'); $el.querySelector('span').innerText = 'Copied!'">
-                <span>Copy booking link</span>
-            </flux:button>
+            <x-copy-button icon="link" :text="$shop->bookingUrl()" label="Copy booking link" />
             <flux:button variant="primary" icon="calendar-days" :href="route('dashboard.calendar')" wire:navigate>Open calendar</flux:button>
         </div>
     </div>
@@ -112,7 +110,7 @@ new #[Title('Overview')] class extends Component {
                     <span class="size-2.5 shrink-0 rounded-full" style="background: {{ $booking->staff->color }}"></span>
                     <div class="min-w-0 flex-1">
                         <a href="{{ route('dashboard.customers.show', $booking->customer) }}" class="font-medium hover:underline" wire:navigate>{{ $booking->customer->name }}</a>
-                        <div class="text-sm text-zinc-500">{{ $booking->service->name }} · {{ $booking->staff->name }}</div>
+                        <div class="text-sm text-zinc-500">{{ $booking->serviceSummary() }} · {{ $booking->staff->name }}</div>
                     </div>
                     <flux:badge size="sm" :color="$booking->status->color()">{{ $booking->status->label() }}</flux:badge>
                 </div>

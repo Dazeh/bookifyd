@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\PriceChange;
 use App\Models\Shop;
+use App\Models\SubscriptionPayment;
 use App\Models\User;
 use App\Notifications\SubscriptionPriceChanging;
 use App\Support\PlatformSettings;
@@ -167,6 +168,40 @@ class BillingService
     }
 
     /* ---------------------------------------------------------------- keeping in sync */
+
+    /**
+     * Record a paid invoice (invoice.paid webhook, or billing:import-invoices) as platform income.
+     * Only invoices from one of our shops' billing customers count; zero-value invoices (trials) are skipped.
+     */
+    public function recordInvoice(object $invoice): ?SubscriptionPayment
+    {
+        if (($invoice->status ?? null) !== 'paid' || (int) ($invoice->amount_paid ?? 0) <= 0 || ! ($invoice->customer ?? null)) {
+            return null;
+        }
+
+        $shop = Shop::where('billing_customer_id', $invoice->customer)->first();
+        if (! $shop) {
+            return null;
+        }
+
+        $paidAt = $invoice->status_transitions->paid_at ?? $invoice->created ?? time();
+
+        return SubscriptionPayment::updateOrCreate(['stripe_invoice_id' => $invoice->id], [
+            'shop_id' => $shop->id,
+            'amount' => (int) $invoice->amount_paid,
+            'currency' => strtolower((string) $invoice->currency),
+            'paid_at' => Carbon::createFromTimestamp($paidAt),
+        ]);
+    }
+
+    /** Monthly recurring revenue: every paying shop at the prices it's on, in minor units. */
+    public function monthlyRecurringRevenue(): ?int
+    {
+        $prices = rescue(fn () => $this->prices(), report: true);
+
+        return $prices ? (int) Shop::inBillingState('active')->get(['id', 'billed_extra_barbers', 'plan_base_amount', 'plan_extra_amount'])
+            ->sum(fn ($shop) => ($shop->plan_base_amount ?? $prices['base']) + $shop->billed_extra_barbers * ($shop->plan_extra_amount ?? $prices['extra'])) : null;
+    }
 
     /** Mirror a Stripe subscription onto its shop (checkout return and webhooks). */
     public function syncSubscription(Subscription|string $subscription): ?Shop

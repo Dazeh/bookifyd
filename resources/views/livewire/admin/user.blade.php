@@ -72,7 +72,7 @@ new #[Layout('components.layouts.admin'), Title('User')] class extends Component
         return [
             'owned' => $this->user->ownedShops()->orderBy('name')->get(),
             'memberships' => $this->user->staffMemberships()->with('shop')->get(),
-            'bookings' => $this->user->bookings()->with('shop', 'service')->latest('starts_at')->take(10)->get(),
+            'bookings' => $this->user->bookings()->with('shop', 'service', 'extras')->latest('starts_at')->take(10)->get(),
         ];
     }
 }; ?>
@@ -151,7 +151,7 @@ new #[Layout('components.layouts.admin'), Title('User')] class extends Component
             @forelse ($bookings as $booking)
                 <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm" wire:key="booking-{{ $booking->id }}">
                     <span>
-                        <span class="font-medium">{{ $booking->service->name }}</span> at {{ $booking->shop->name }}
+                        <span class="font-medium">{{ $booking->serviceSummary() }}</span> at {{ $booking->shop->name }}
                         <span class="block text-xs text-zinc-500">{{ $booking->localStart()->format('D j M Y, H:i') }} · {{ $booking->reference }}</span>
                     </span>
                     <flux:badge size="sm" :color="$booking->status->color()">{{ $booking->status->label() }}</flux:badge>

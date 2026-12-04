@@ -45,14 +45,14 @@
         @endunless
 
         <header class="sticky top-0 z-30 border-b border-(--site-border) bg-(--site-bg)">
-            <div class="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4">
+            <div class="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:gap-4">
                 <a href="{{ $home }}" class="flex min-w-0 items-center gap-3">
                     @if ($shop->logoUrl())
                         <img src="{{ $shop->logoUrl() }}" alt="" class="size-9 rounded-(--site-radius) object-cover" />
                     @else
                         <span class="flex size-9 shrink-0 items-center justify-center rounded-(--site-radius) bg-(--brand) text-sm font-bold text-(--brand-fg)">{{ $shop->initials() }}</span>
                     @endif
-                    <span class="site-heading truncate text-lg font-semibold">{{ $shop->name }}</span>
+                    <span class="site-heading truncate text-base font-semibold sm:text-lg">{{ $shop->name }}</span>
                 </a>
 
                 <nav class="ml-6 hidden items-center gap-6 text-sm font-medium text-(--site-muted) md:flex">
@@ -61,13 +61,24 @@
                     @endforeach
                 </nav>
 
-                <div class="ml-auto flex items-center gap-4">
+                <div class="ml-auto flex shrink-0 items-center gap-3 sm:gap-4">
+                    @unless ($preview)
+                        @auth
+                            <a href="{{ $shop->myBookingsUrl() }}" aria-label="My bookings" class="flex items-center gap-1.5 whitespace-nowrap text-sm font-medium text-(--site-muted) hover:text-(--site-text)">
+                                <flux:icon.user-circle class="size-5" /> <span class="max-sm:hidden">My bookings</span>
+                            </a>
+                        @else
+                            <a href="{{ $shop->loginUrl() }}" aria-label="Log in" class="flex items-center gap-1.5 whitespace-nowrap text-sm font-medium text-(--site-muted) hover:text-(--site-text)">
+                                <flux:icon.user-circle class="size-5 sm:hidden" /> <span class="max-sm:hidden">Log in</span>
+                            </a>
+                        @endauth
+                    @endunless
                     @if ($shop->phone)
                         <a href="tel:{{ $shop->phone }}" class="flex items-center gap-1.5 text-sm font-medium text-(--site-muted) hover:text-(--site-text) max-sm:hidden">
                             <flux:icon.phone class="size-4" /> {{ $shop->phone }}
                         </a>
                     @endif
-                    <a href="{{ $home }}#services" class="rounded-(--site-radius) bg-(--brand) px-4 py-2 text-sm font-semibold text-(--brand-fg) hover:opacity-90">Book now</a>
+                    <a href="{{ $home }}#services" class="whitespace-nowrap rounded-(--site-radius) bg-(--brand) px-3 py-2 text-sm font-semibold text-(--brand-fg) hover:opacity-90 sm:px-4">Book now</a>
                 </div>
             </div>
         </header>
@@ -115,9 +126,9 @@
                 <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-5 text-xs text-(--site-muted)">
                     <span>&copy; {{ date('Y') }} {{ $shop->name }}</span>
                     <span class="flex flex-wrap items-center gap-4">
-                        <a href="{{ \App\Support\MainSite::route('my-bookings') }}" class="hover:text-(--site-text)">My bookings</a>
-                        <a href="{{ \App\Support\MainSite::url() }}" target="_blank" rel="noopener" class="hover:text-(--site-text)">
-                            Powered by <span class="font-semibold">{{ config('app.name') }}</span>
+                        <a href="{{ $shop->myBookingsUrl() }}" class="hover:text-(--site-text)">My bookings</a>
+                        <a href="{{ \App\Support\MainSite::url() }}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 hover:text-(--site-text)">
+                            Powered by <x-brand-logo class="h-3.5" />
                         </a>
                     </span>
                 </div>

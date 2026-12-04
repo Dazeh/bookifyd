@@ -12,7 +12,7 @@
         <flux:sidebar sticky stashable class="border-r border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900">
             <flux:sidebar.toggle class="lg:hidden" icon="x-mark" />
 
-            <a href="{{ $currentShop ? route('dashboard') : route('home') }}" class="mr-5 flex items-center space-x-2" wire:navigate>
+            <a href="{{ $currentShop ? route('dashboard') : route('home') }}" class="flex justify-center py-1" wire:navigate>
                 <x-app-logo />
             </a>
 
@@ -46,6 +46,7 @@
 
                     @if ($canManage)
                         <flux:navlist.group heading="Business" class="grid">
+                            <flux:navlist.item icon="chart-bar" :href="route('dashboard.insights')" :current="request()->routeIs('dashboard.insights')" wire:navigate>Insights</flux:navlist.item>
                             <flux:navlist.item icon="scissors" :href="route('dashboard.services')" :current="request()->routeIs('dashboard.services')" wire:navigate>Services</flux:navlist.item>
                             <flux:navlist.item icon="user-group" :href="route('dashboard.staff')" :current="request()->routeIs('dashboard.staff*')" wire:navigate>Team</flux:navlist.item>
                             <flux:navlist.item icon="clock" :href="route('dashboard.hours')" :current="request()->routeIs('dashboard.hours')" wire:navigate>Opening hours</flux:navlist.item>
@@ -61,7 +62,7 @@
                 <flux:navlist variant="outline">
                     <flux:navlist.group heading="Account" class="grid">
                         <flux:navlist.item icon="calendar" :href="route('my-bookings')" :current="request()->routeIs('my-bookings')" wire:navigate>My bookings</flux:navlist.item>
-                        <flux:navlist.item icon="magnifying-glass" :href="route('explore')" wire:navigate>Find a barber</flux:navlist.item>
+                        <flux:navlist.item icon="magnifying-glass" :href="route('explore')" wire:navigate>Find a salon</flux:navlist.item>
                         <flux:navlist.item icon="building-storefront" :href="route('shop.create')" :current="request()->routeIs('shop.create')" wire:navigate>List your business</flux:navlist.item>
                     </flux:navlist.group>
                 </flux:navlist>

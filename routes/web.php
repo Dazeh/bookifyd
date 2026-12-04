@@ -2,9 +2,11 @@
 
 use App\Http\Controllers\BillingController;
 use App\Http\Controllers\BookingPaymentController;
+use App\Http\Controllers\HomeController;
 use App\Http\Controllers\StripeConnectController;
 use App\Http\Controllers\StripeWebhookController;
 use App\Http\Controllers\SwitchShopController;
+use App\Models\Booking;
 use App\Models\Shop;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -23,6 +25,9 @@ use Livewire\Volt\Volt;
 if ($shopDomain = config('booking.shop_domain')) {
     Route::domain('{shop}.'.$shopDomain)->group(function () {
         Volt::route('/', 'public.shop')->name('shop.site');
+        Volt::route('booking/{booking}', 'public.booking')->name('shop.booking');
+        Volt::route('login', 'public.shop-login')->name('shop.login');
+        Volt::route('my-bookings', 'public.shop-bookings')->name('shop.my-bookings');
     });
 }
 
@@ -32,11 +37,7 @@ if ($shopDomain = config('booking.shop_domain')) {
 |--------------------------------------------------------------------------
 */
 
-Route::get('/', function () {
-    return view('welcome', [
-        'featured' => Shop::published()->latest()->take(6)->get(),
-    ]);
-})->name('home');
+Route::get('/', HomeController::class)->name('home');
 
 Volt::route('explore', 'public.explore')->name('explore');
 if ($shopDomain) {
@@ -47,8 +48,13 @@ if ($shopDomain) {
     Volt::route('book/{shop}', 'public.shop')->name('shop.show');
 }
 
-// Guests manage their booking via the unguessable UUID link emailed to them.
-Volt::route('booking/{booking}', 'public.booking')->name('booking.show');
+// Guests manage their booking via the unguessable UUID link emailed to them. It lives on the
+// shop's own website; this main-site address forwards there (older emails link to it).
+if ($shopDomain) {
+    Route::get('booking/{booking}', fn (Booking $booking) => redirect()->away($booking->manageUrl(), 301))->name('booking.show');
+} else {
+    Volt::route('booking/{booking}', 'public.booking')->name('booking.show');
+}
 Route::get('booking/{booking}/pay', [BookingPaymentController::class, 'pay'])->name('booking.pay');
 Route::get('booking/{booking}/paid', [BookingPaymentController::class, 'paid'])->name('booking.paid');
 
@@ -94,6 +100,7 @@ Route::middleware(['auth', 'shop', 'subscribed'])->prefix('dashboard')->group(fu
     Volt::route('customers/{customer}', 'dashboard.customer')->name('dashboard.customers.show');
 
     Route::middleware('shop.manager')->group(function () {
+        Volt::route('insights', 'dashboard.insights')->name('dashboard.insights');
         Volt::route('services', 'dashboard.services')->name('dashboard.services');
         Volt::route('team', 'dashboard.staff')->name('dashboard.staff');
         Volt::route('team/{staff}', 'dashboard.staff-edit')->name('dashboard.staff.edit');
@@ -115,6 +122,7 @@ Route::middleware(['auth', 'shop', 'subscribed'])->prefix('dashboard')->group(fu
 
 Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Volt::route('/', 'admin.overview')->name('admin.overview');
+    Volt::route('insights', 'admin.insights')->name('admin.insights');
     Volt::route('shops', 'admin.shops')->name('admin.shops');
     Volt::route('shops/{shop:id}', 'admin.shop')->name('admin.shops.show');
     Volt::route('users', 'admin.users')->name('admin.users');

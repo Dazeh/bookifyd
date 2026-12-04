@@ -18,6 +18,7 @@ class Service extends Model
         return [
             'is_active' => 'boolean',
             'price_from' => 'boolean',
+            'is_add_on_only' => 'boolean',
         ];
     }
 
@@ -34,6 +35,19 @@ class Service extends Model
     public function staff(): BelongsToMany
     {
         return $this->belongsToMany(Staff::class);
+    }
+
+    /** Extras suggested when this service is booked, in the shop's order. */
+    public function addOns(): BelongsToMany
+    {
+        return $this->belongsToMany(Service::class, 'service_add_ons', 'service_id', 'add_on_id')
+            ->withPivot('sort_order')->orderByPivot('sort_order');
+    }
+
+    /** Services clients can book on their own (not "add-on only"). */
+    public function scopeBookableAlone($query)
+    {
+        return $query->where('is_add_on_only', false);
     }
 
     public function scopeActive($query)

@@ -21,6 +21,9 @@ new #[Title('Services')] class extends Component {
     public bool $priceFrom = false;
     public bool $active = true;
     public array $staffIds = [];
+    /** Services suggested as extras when this one is booked. */
+    public array $addOnIds = [];
+    public bool $addOnOnly = false;
 
     public bool $showCategory = false;
     public ?int $editingCategoryId = null;
@@ -35,13 +38,13 @@ new #[Title('Services')] class extends Component {
     #[Computed]
     public function categories()
     {
-        return $this->shop->serviceCategories()->with(['services' => fn ($q) => $q->withCount('staff')])->get();
+        return $this->shop->serviceCategories()->with(['services' => fn ($q) => $q->withCount(['staff', 'addOns'])])->get();
     }
 
     #[Computed]
     public function uncategorised()
     {
-        return $this->shop->services()->whereNull('service_category_id')->withCount('staff')->get();
+        return $this->shop->services()->whereNull('service_category_id')->withCount(['staff', 'addOns'])->get();
     }
 
     #[Computed]
@@ -50,10 +53,20 @@ new #[Title('Services')] class extends Component {
         return $this->shop->staff()->where('is_active', true)->get();
     }
 
+    /** Every other service in the shop, which can be suggested as an extra. */
+    #[Computed]
+    public function addOnChoices()
+    {
+        return $this->shop->services()->orderBy('name')->get()
+            ->reject(fn (Service $service) => $service->id === $this->editingId)
+            ->values();
+    }
+
     public function create(?int $categoryId = null): void
     {
         $this->resetErrorBag();
-        $this->reset('editingId', 'name', 'description', 'buffer', 'price', 'priceFrom');
+        $this->reset('editingId', 'name', 'description', 'buffer', 'price', 'priceFrom', 'addOnIds', 'addOnOnly');
+        unset($this->addOnChoices);
         $this->duration = 30;
         $this->active = true;
         $this->categoryId = $categoryId;
@@ -75,6 +88,9 @@ new #[Title('Services')] class extends Component {
         $this->priceFrom = $service->price_from;
         $this->active = $service->is_active;
         $this->staffIds = $service->staff()->pluck('staff.id')->map(fn ($id) => (string) $id)->all();
+        $this->addOnIds = $service->addOns()->pluck('services.id')->map(fn ($id) => (string) $id)->all();
+        $this->addOnOnly = $service->is_add_on_only;
+        unset($this->addOnChoices);
         $this->showForm = true;
     }
 
@@ -88,6 +104,7 @@ new #[Title('Services')] class extends Component {
             'buffer' => ['required', 'integer', 'min:0', 'max:240'],
             'price' => ['required', 'regex:/^\d+(\.\d{1,2})?$/'],
             'staffIds' => ['array'],
+            'addOnIds' => ['array'],
         ], ['price.regex' => 'Enter a price like 15 or 15.50.']);
 
         $categoryId = $this->categoryId && $this->categories->contains('id', $this->categoryId) ? $this->categoryId : null;
@@ -101,6 +118,7 @@ new #[Title('Services')] class extends Component {
             'price' => Money::toMinor($this->price),
             'price_from' => $this->priceFrom,
             'is_active' => $this->active,
+            'is_add_on_only' => $this->addOnOnly,
         ];
 
         $service = $this->editingId
@@ -109,6 +127,12 @@ new #[Title('Services')] class extends Component {
 
         // Only allow staff from this shop.
         $service->staff()->sync($this->staff->pluck('id')->intersect(array_map('intval', $this->staffIds))->all());
+
+        // Suggested extras: other services from this shop, in the order they were ticked.
+        $allowed = $this->shop->services()->whereKeyNot($service->id)->pluck('id')->all();
+        $addOns = collect($this->addOnIds)->map(fn ($id) => (int) $id)->unique()
+            ->filter(fn ($id) => in_array($id, $allowed, true))->values();
+        $service->addOns()->sync($addOns->mapWithKeys(fn ($id, $i) => [$id => ['sort_order' => $i]])->all());
 
         $this->showForm = false;
         unset($this->categories, $this->uncategorised);
@@ -201,12 +225,15 @@ new #[Title('Services')] class extends Component {
                             <div class="text-sm text-zinc-500">
                                 {{ $service->formattedDuration() }}{{ $service->buffer_minutes ? ' + '.$service->buffer_minutes.'min buffer' : '' }}
                                 · {{ $service->staff_count }} {{ Str::plural('team member', $service->staff_count) }}
+                                @if ($service->add_ons_count) · suggests {{ $service->add_ons_count }} {{ Str::plural('extra', $service->add_ons_count) }} @endif
                             </div>
                         </div>
                         @if ($service->staff_count === 0)
                             <flux:badge size="sm" color="amber">Not bookable – no team</flux:badge>
                         @elseif (! $service->is_active)
                             <flux:badge size="sm">Hidden</flux:badge>
+                        @elseif ($service->is_add_on_only)
+                            <flux:badge size="sm" color="sky">Add-on only</flux:badge>
                         @endif
                         <div class="font-semibold tabular-nums">{{ $service->formattedPrice() }}</div>
                     </button>
@@ -264,7 +291,16 @@ new #[Title('Services')] class extends Component {
                 @endforelse
             </flux:checkbox.group>
 
+            <flux:checkbox.group wire:model="addOnIds" label="Suggest with this service" description="After choosing this service, clients are offered these as optional extras.">
+                @forelse ($this->addOnChoices as $choice)
+                    <flux:checkbox :value="(string) $choice->id" :label="$choice->name.' · +'.$choice->formattedPrice()" wire:key="addon-{{ $choice->id }}" />
+                @empty
+                    <flux:text>Add another service first.</flux:text>
+                @endforelse
+            </flux:checkbox.group>
+
             <flux:switch wire:model="active" label="Bookable online" />
+            <flux:checkbox wire:model="addOnOnly" label="Only offer as an add-on" description="Hide it from the menu: clients can only add it to another service (e.g. a beard tidy or nail art)." />
 
             <div class="flex items-center justify-between gap-2">
                 @if ($editingId)

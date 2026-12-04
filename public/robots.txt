@@ -1,2 +1,4 @@
+# Keep all crawlers out while the site is being built.
+# To open the site up later, change "Disallow: /" to "Disallow:".
 User-agent: *
-Disallow:
+Disallow: /

@@ -7,7 +7,7 @@
             <a href="{{ route('explore') }}" wire:navigate class="rounded-xl border border-zinc-200 p-6 hover:border-zinc-400 dark:border-zinc-700">
                 <flux:icon.magnifying-glass class="size-8 text-violet-500" />
                 <h2 class="mt-4 text-lg font-semibold">Book an appointment</h2>
-                <p class="mt-1 text-sm text-zinc-500">Find a barber or salon and book a time that suits you.</p>
+                <p class="mt-1 text-sm text-zinc-500">Find a barber, hair or nail salon and book a time that suits you.</p>
             </a>
             <a href="{{ route('shop.create') }}" wire:navigate class="rounded-xl border border-zinc-200 p-6 hover:border-zinc-400 dark:border-zinc-700">
                 <flux:icon.building-storefront class="size-8 text-violet-500" />

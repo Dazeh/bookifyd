@@ -35,7 +35,7 @@ new #[Title('Bookings')] class extends Component {
         $today = CarbonImmutable::now($shop->timezone)->startOfDay();
         $term = trim($this->search);
 
-        $query = Booking::with('customer', 'service', 'staff')
+        $query = Booking::with('customer', 'service', 'extras', 'staff')
             ->where('shop_id', $shop->id)
             ->when($this->when === 'upcoming', fn ($q) => $q->where('starts_at', '>=', now())->orderBy('starts_at'))
             ->when($this->when === 'today', fn ($q) => $q->whereBetween('starts_at', [$today->utc(), $today->endOfDay()->utc()])->orderBy('starts_at'))
@@ -103,7 +103,7 @@ new #[Title('Bookings')] class extends Component {
                             <a href="{{ route('dashboard.customers.show', $booking->customer) }}" class="font-medium hover:underline" wire:navigate>{{ $booking->customer->name }}</a>
                             <div class="text-xs text-zinc-500">{{ $booking->customer->phone }}</div>
                         </td>
-                        <td class="px-4 py-3">{{ $booking->service->name }}</td>
+                        <td class="px-4 py-3">{{ $booking->serviceSummary() }}</td>
                         <td class="px-4 py-3">{{ $booking->staff->name }}</td>
                         <td class="whitespace-nowrap px-4 py-3 text-right tabular-nums">
                             {{ $shop->formatMoney($booking->price) }}

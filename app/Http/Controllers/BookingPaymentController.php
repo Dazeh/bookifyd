@@ -17,7 +17,7 @@ class BookingPaymentController extends Controller
     public function pay(Booking $booking, StripeService $stripe): RedirectResponse
     {
         if ($booking->status !== BookingStatus::PendingPayment || $booking->hold_expires_at?->isPast()) {
-            return redirect()->route('booking.show', $booking);
+            return redirect()->away($booking->manageUrl());
         }
 
         try {
@@ -32,7 +32,7 @@ class BookingPaymentController extends Controller
         } catch (Throwable $e) {
             Log::error('Stripe checkout failed', ['booking' => $booking->id, 'error' => $e->getMessage()]);
 
-            return redirect()->route('booking.show', $booking)
+            return redirect()->away($booking->manageUrl())
                 ->with('error', 'We couldn\'t start the payment. Please try again in a moment.');
         }
     }
@@ -54,6 +54,6 @@ class BookingPaymentController extends Controller
             }
         }
 
-        return redirect()->route('booking.show', $booking);
+        return redirect()->away($booking->manageUrl());
     }
 }

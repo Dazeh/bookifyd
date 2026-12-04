@@ -28,6 +28,6 @@ class BookingConfirmed extends Notification
 
         return $this->bookingLines($mail, $this->booking)
             ->action('View or manage booking', $this->booking->manageUrl())
-            ->line("Need to cancel? Please give at least {$shop->cancellation_notice_hours} hours' notice.");
+            ->line("Need to cancel? Open the link above and log in (or create an account) with this email address. Please give at least {$shop->cancellation_notice_hours} hours' notice.");
     }
 }
