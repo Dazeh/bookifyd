@@ -118,6 +118,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Volt::route('shops', 'admin.shops')->name('admin.shops');
     Volt::route('shops/{shop:id}', 'admin.shop')->name('admin.shops.show');
     Volt::route('users', 'admin.users')->name('admin.users');
+    Volt::route('users/{user}', 'admin.user')->name('admin.users.show');
+    Volt::route('pricing', 'admin.pricing')->name('admin.pricing');
 });
 
 require __DIR__.'/auth.php';

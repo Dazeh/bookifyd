@@ -22,6 +22,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Prices and plan settings changed in the admin area override .env.
+        \App\Support\PlatformSettings::applyToConfig();
+
         // Re-check shop access on every Livewire request, not just the first page load.
         Livewire::addPersistentMiddleware([
             EnsureShopMember::class,

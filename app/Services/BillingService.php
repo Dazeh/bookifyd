@@ -2,7 +2,11 @@
 
 namespace App\Services;
 
+use App\Models\PriceChange;
 use App\Models\Shop;
+use App\Models\User;
+use App\Notifications\SubscriptionPriceChanging;
+use App\Support\PlatformSettings;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Stripe\StripeClient;
@@ -66,10 +70,32 @@ class BillingService
         });
     }
 
+    /**
+     * The prices a shop pays: its own subscription's (it may be on older prices),
+     * or the current ones if it isn't subscribed.
+     *
+     * @return array{base: int, extra: int, currency: string}|null
+     */
+    public function pricesFor(Shop $shop): ?array
+    {
+        $current = $this->prices();
+
+        if (! $current || ! $this->hasLiveSubscription($shop) || $shop->plan_base_amount === null) {
+            return $current;
+        }
+
+        return ['base' => $shop->plan_base_amount, 'extra' => $shop->plan_extra_amount ?? $current['extra'], 'currency' => $current['currency']];
+    }
+
+    public function hasLiveSubscription(Shop $shop): bool
+    {
+        return $shop->subscription_id && ! in_array($shop->subscription_status, ['canceled', 'incomplete_expired'], true);
+    }
+
     /** What the shop will pay per month at its current team size, in minor units. */
     public function monthlyTotal(Shop $shop): ?int
     {
-        $prices = $this->prices();
+        $prices = $this->pricesFor($shop);
 
         return $prices ? $prices['base'] + $this->extraBarbers($shop) * $prices['extra'] : null;
     }
@@ -163,6 +189,7 @@ class BillingService
         }
 
         $failing = in_array($subscription->status, ['past_due', 'unpaid'], true);
+        [$baseItem, $extraItem] = [$this->baseItemOn($subscription), $this->extraItemOn($subscription)];
         $periodEnd = $subscription->items->data[0]->current_period_end ?? $subscription->current_period_end ?? null;
 
         $shop->forceFill([
@@ -173,6 +200,9 @@ class BillingService
             // The grace period starts at the first failure and ends when they pay.
             'payment_failed_at' => $failing ? ($shop->payment_failed_at ?? now()) : null,
             'billed_extra_barbers' => $this->extraQuantityOn($subscription),
+            'plan_base_amount' => $baseItem?->price->unit_amount,
+            'plan_extra_amount' => $extraItem?->price->unit_amount
+                ?? ($baseItem ? PriceChange::where('base_price_id', $baseItem->price->id)->value('extra_amount') : null),
         ])->save();
 
         // The team may have changed while they were in Checkout.
@@ -207,7 +237,7 @@ class BillingService
         } elseif ($wanted > 0) {
             $this->client()->subscriptionItems->create([
                 'subscription' => $subscription->id,
-                'price' => config('billing.extra_barber_price'),
+                'price' => $this->extraPriceFor($subscription),
                 'quantity' => $wanted,
             ] + $prorate);
         }
@@ -227,8 +257,175 @@ class BillingService
         return null;
     }
 
+    /** The plan line: whichever item isn't the extra-barber line. */
+    public function baseItemOn(Subscription $subscription): ?object
+    {
+        $extra = $this->extraItemOn($subscription);
+
+        return collect($subscription->items->data)->first(fn ($item) => ! $extra || $item->id !== $extra->id);
+    }
+
+    /**
+     * The extra-barber price that goes with this subscription's plan price, so a shop
+     * kept on older prices also gets the older per-barber price.
+     */
+    private function extraPriceFor(Subscription $subscription): string
+    {
+        $base = $this->baseItemOn($subscription)?->price->id;
+
+        return ($base ? PriceChange::where('base_price_id', $base)->value('extra_price_id') : null)
+            ?? config('billing.extra_barber_price');
+    }
+
     private function extraQuantityOn(Subscription $subscription): int
     {
         return (int) ($this->extraItemOn($subscription)?->quantity ?? 0);
+    }
+
+    /* ---------------------------------------------------------------- changing prices */
+
+    /**
+     * Change the subscription prices. Stripe prices can't be edited, so this creates new
+     * ones and makes them current: every new sign-up gets them straight away.
+     *
+     * With $appliesTo 'everyone', current subscribers are emailed now and moved onto the
+     * new prices after $noticeDays (from their next bill after that; nothing is charged
+     * at the moment of the switch). With 0 days' notice they're moved immediately.
+     *
+     * @param  int  $base  amounts in minor units
+     */
+    public function changePrices(int $base, int $extra, string $appliesTo = 'new', int $noticeDays = 30, ?User $by = null, string $currency = 'gbp'): PriceChange
+    {
+        abort_unless($this->stripe->enabled(), 500, 'Stripe is not configured.');
+        abort_unless(in_array($appliesTo, ['new', 'everyone'], true), 500, 'Invalid audience.');
+
+        $client = $this->client();
+        $previous = rescue(fn () => $this->prices(), report: true);
+        $currency = $previous['currency'] ?? strtolower($currency);
+
+        // Keep every price under one Stripe product so invoices and reports stay together.
+        $product = config('billing.base_price')
+            ? $client->prices->retrieve(config('billing.base_price'))->product
+            : $client->products->create(['name' => config('app.name').' subscription'])->id;
+
+        $basePrice = $this->createPrice($product, $base, $currency, 'base', 'Monthly plan');
+        $extraPrice = $this->createPrice($product, $extra, $currency, 'extra_barber', 'Extra barber');
+
+        PlatformSettings::set(['billing.base_price' => $basePrice, 'billing.extra_barber_price' => $extraPrice]);
+
+        $change = PriceChange::create([
+            'created_by' => $by?->id,
+            'base_price_id' => $basePrice,
+            'extra_price_id' => $extraPrice,
+            'base_amount' => $base,
+            'extra_amount' => $extra,
+            'previous_base_amount' => $previous['base'] ?? null,
+            'previous_extra_amount' => $previous['extra'] ?? null,
+            'currency' => $currency,
+            'applies_to' => $appliesTo,
+            'effective_at' => $appliesTo === 'everyone' ? now()->addDays($noticeDays) : null,
+        ]);
+
+        if ($appliesTo === 'everyone') {
+            $notified = [];
+
+            foreach ($this->subscribersToMove() as $shop) {
+                try {
+                    $subscription = $client->subscriptions->retrieve($shop->subscription_id);
+                    [$now, $then] = [$this->subscriptionTotal($subscription), $this->subscriptionTotal($subscription, $base, $extra)];
+
+                    if ($this->itemsToMove($subscription, $basePrice, $extraPrice)) {
+                        $notified[] = $shop->id;
+                        $shop->owner->notify(new SubscriptionPriceChanging($shop, $change, $now, $then));
+                    }
+                } catch (\Throwable $e) {
+                    report($e);   // they stay on their current price; the admin can make another change later
+                }
+            }
+
+            $change->update(['notified_shop_ids' => $notified]);
+
+            if ($noticeDays === 0) {
+                $this->applyPriceChange($change);
+            }
+        }
+
+        return $change;
+    }
+
+    /** Move the shops told about a change onto its prices, from their next bill. */
+    public function applyPriceChange(PriceChange $change): int
+    {
+        $moved = 0;
+
+        Shop::whereKey($change->notified_shop_ids ?? [])
+            ->whereNotNull('subscription_id')
+            ->whereNotIn('subscription_status', ['canceled', 'incomplete_expired'])
+            ->each(function (Shop $shop) use ($change, &$moved) {
+                try {
+                    $subscription = $this->client()->subscriptions->retrieve($shop->subscription_id);
+
+                    if ($items = $this->itemsToMove($subscription, $change->base_price_id, $change->extra_price_id)) {
+                        $this->syncSubscription($this->client()->subscriptions->update($subscription->id, ['items' => $items, 'proration_behavior' => 'none']));
+                        $moved++;
+                    }
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            });
+
+        $change->update(['applied_at' => now(), 'moved_count' => $moved]);
+
+        return $moved;
+    }
+
+    /** Subscribers who'd be moved by a change for everyone (free accounts are left alone). */
+    public function subscribersToMove()
+    {
+        return Shop::with('owner')
+            ->whereNotNull('subscription_id')
+            ->whereNotIn('subscription_status', ['canceled', 'incomplete_expired'])
+            ->where('billing_exempt', false)
+            ->get();
+    }
+
+    private function createPrice(string $product, int $amount, string $currency, string $role, string $name): string
+    {
+        return $this->client()->prices->create([
+            'product' => $product,
+            'currency' => $currency,
+            'unit_amount' => $amount,
+            'recurring' => ['interval' => 'month'],
+            'nickname' => $name,
+            // extraItemOn() finds the "extra barber" line by this role, whatever the price ID.
+            'metadata' => ['role' => $role],
+        ])->id;
+    }
+
+    /** The item swaps that put a subscription on the given prices (empty if it's already on them). */
+    private function itemsToMove(Subscription $subscription, string $basePrice, string $extraPrice): array
+    {
+        $extraItem = $this->extraItemOn($subscription);
+
+        return collect($subscription->items->data)
+            ->map(function ($item) use ($extraItem, $basePrice, $extraPrice) {
+                $target = $extraItem && $item->id === $extraItem->id ? $extraPrice : $basePrice;
+
+                return $item->price->id === $target ? null : ['id' => $item->id, 'price' => $target];
+            })
+            ->filter()->values()->all();
+    }
+
+    /** What a subscription costs per month, now or at the given prices (minor units). */
+    private function subscriptionTotal(Subscription $subscription, ?int $base = null, ?int $extra = null): int
+    {
+        $extraItem = $this->extraItemOn($subscription);
+
+        return (int) collect($subscription->items->data)->sum(function ($item) use ($extraItem, $base, $extra) {
+            $isExtra = $extraItem && $item->id === $extraItem->id;
+            $unit = $isExtra ? ($extra ?? $item->price->unit_amount) : ($base ?? $item->price->unit_amount);
+
+            return $unit * $item->quantity;
+        });
     }
 }

@@ -27,6 +27,7 @@ class Shop extends Model
         'subscription_renews_at', 'payment_failed_at', 'billed_extra_barbers',
         // Platform admin controls.
         'billing_exempt', 'suspended_at', 'suspension_reason',
+        'plan_base_amount', 'plan_extra_amount',
     ];
 
     // Mirror the column defaults so a freshly created shop has them before it is reloaded.

@@ -17,7 +17,8 @@
                 <flux:navlist.group heading="Platform" class="grid">
                     <flux:navlist.item icon="chart-bar" :href="route('admin.overview')" :current="request()->routeIs('admin.overview')" wire:navigate>Overview</flux:navlist.item>
                     <flux:navlist.item icon="building-storefront" :href="route('admin.shops')" :current="request()->routeIs('admin.shops*')" wire:navigate>Shops</flux:navlist.item>
-                    <flux:navlist.item icon="users" :href="route('admin.users')" :current="request()->routeIs('admin.users')" wire:navigate>Users</flux:navlist.item>
+                    <flux:navlist.item icon="users" :href="route('admin.users')" :current="request()->routeIs('admin.users*')" wire:navigate>Users</flux:navlist.item>
+                    <flux:navlist.item icon="currency-pound" :href="route('admin.pricing')" :current="request()->routeIs('admin.pricing')" wire:navigate>Plans & pricing</flux:navlist.item>
                 </flux:navlist.group>
             </flux:navlist>
 

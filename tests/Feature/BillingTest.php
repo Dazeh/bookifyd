@@ -2,10 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Models\Shop;
 use App\Models\Staff;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use App\Notifications\SubscriptionPriceChanging;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Notification;
+use Livewire\Volt\Volt;
 use Tests\Concerns\CreatesShop;
 use Tests\Fakes\FakeStripe;
 use Tests\TestCase;
@@ -77,7 +81,7 @@ class BillingTest extends TestCase
         return [
             'id' => $id, 'object' => 'subscription_item', 'quantity' => $quantity,
             'current_period_end' => now()->addMonth()->timestamp,
-            'price' => ['id' => $price, 'object' => 'price', 'metadata' => ['role' => $role]],
+            'price' => ['id' => $price, 'object' => 'price', 'unit_amount' => $role === 'base' ? 2900 : 1000, 'metadata' => ['role' => $role]],
         ];
     }
 
@@ -306,20 +310,47 @@ class BillingTest extends TestCase
 
     /* ------------------------------------------------------------ prices */
 
-    public function test_prices_can_be_changed_and_existing_subscribers_moved(): void
+    /** Let the fake Stripe create prices (price_new_1, price_new_2, ...) and update the subscription. */
+    private function fakePriceChanges(): void
     {
-        $this->subscribe('active');
-        $this->barber();   // the subscription now has an extra-barber line too
-
-        $created = 0;
+        $created = [];
         $this->stripe
             ->on('post', '/v1/prices', function ($params) use (&$created) {
-                return ['id' => 'price_new_'.(++$created), 'object' => 'price'] + $params;
-            })
-            ->on('get', '/v1/prices/price_base', ['id' => 'price_base', 'object' => 'price', 'product' => 'prod_1', 'unit_amount' => 2900, 'currency' => 'gbp'])
-            ->on('post', '/v1/subscriptions/sub_123', fn () => $this->sub);
+                $id = 'price_new_'.(count($created) + 1);
 
-        $this->artisan('billing:prices', ['--base' => '35', '--extra' => '12.50', '--move-existing' => true])
+                return $created[$id] = ['id' => $id, 'object' => 'price', 'unit_amount' => (int) $params['unit_amount'], 'currency' => $params['currency'], 'metadata' => $params['metadata']];
+            })
+            ->on('get', '/v1/prices/(price_new_\d+)', fn ($params, $m) => $created[$m[1]])
+            ->on('get', '/v1/prices/price_base', ['id' => 'price_base', 'object' => 'price', 'product' => 'prod_1', 'unit_amount' => 2900, 'currency' => 'gbp', 'metadata' => ['role' => 'base']])
+            ->on('post', '/v1/subscriptions/sub_123', function ($params) {
+                foreach ($params['items'] as $change) {
+                    foreach ($this->sub['items']['data'] as &$item) {
+                        if ($item['id'] === $change['id']) {
+                            $item['price']['id'] = $change['price'];
+                        }
+                    }
+                }
+
+                return $this->sub;
+            });
+    }
+
+    private function admin(): User
+    {
+        $admin = User::factory()->create();
+        $admin->forceFill(['is_admin' => true])->save();
+
+        return $admin;
+    }
+
+    public function test_prices_can_be_changed_from_the_terminal_and_existing_subscribers_moved(): void
+    {
+        Notification::fake();
+        $this->subscribe('active');
+        $this->barber();   // the subscription now has an extra-barber line too
+        $this->fakePriceChanges();
+
+        $this->artisan('billing:prices', ['--base' => '35', '--extra' => '12.50', '--move-existing' => true, '--notice' => 0])
             ->expectsOutput('STRIPE_PRICE_BASE=price_new_1')
             ->expectsOutput('STRIPE_PRICE_EXTRA_BARBER=price_new_2')
             ->assertSuccessful();
@@ -327,11 +358,124 @@ class BillingTest extends TestCase
         [$base, $extra] = $this->stripe->sent('post', '/v1/prices');
         $this->assertSame([3500, 'base', 'prod_1', 'month'], [$base['unit_amount'], $base['metadata']['role'], $base['product'], $base['recurring']['interval']]);
         $this->assertSame([1250, 'extra_barber'], [$extra['unit_amount'], $extra['metadata']['role']]);
+        $this->assertSame('price_new_1', config('billing.base_price'));
 
-        // Existing subscriber moved from their next bill, nothing charged now.
+        // Existing subscriber emailed and moved from their next bill, nothing charged now.
+        Notification::assertSentTo($this->owner, SubscriptionPriceChanging::class);
         $update = $this->stripe->sent('post', '/v1/subscriptions/sub_123')[0];
         $this->assertSame('none', $update['proration_behavior']);
         $this->assertEquals([['id' => 'si_base', 'price' => 'price_new_1'], ['id' => 'si_extra', 'price' => 'price_new_2']], $update['items']);
+    }
+
+    public function test_admin_changes_prices_for_new_sign_ups_only(): void
+    {
+        Notification::fake();
+        $this->subscribe('active');
+        $this->fakePriceChanges();
+
+        $this->actingAs($this->admin())->get(route('admin.pricing'))->assertOk()->assertSee('£29');
+
+        Volt::test('admin.pricing')
+            ->set('base', '29')->set('extra', '10')->call('review')->assertHasErrors('base')   // unchanged
+            ->set('base', '35')->set('extra', '12')->call('review')->assertHasNoErrors()
+            ->call('changePrices');
+
+        // Saved, so the new prices survive into later requests.
+        config(['billing.base_price' => 'price_base']);
+        \Illuminate\Support\Facades\Cache::flush();
+        \App\Support\PlatformSettings::applyToConfig();
+        $this->assertSame(['price_new_1', 'price_new_2'], [config('billing.base_price'), config('billing.extra_barber_price')]);
+
+        // Current subscribers untouched; new checkouts use the new prices.
+        Notification::assertNothingSent();
+        $this->assertSame([], $this->stripe->sent('post', '/v1/subscriptions/sub_123'));
+        $this->assertDatabaseHas('price_changes', ['base_amount' => 3500, 'extra_amount' => 1200, 'previous_base_amount' => 2900, 'applies_to' => 'new']);
+
+        $other = Shop::factory()->create(['owner_id' => User::factory()->create()->id]);
+        app(\App\Services\BillingService::class)->checkoutUrl($other);
+        $this->assertSame('price_new_1', last($this->stripe->sent('post', '/v1/checkout/sessions'))['line_items'][0]['price']);
+    }
+
+    public function test_a_price_rise_for_everyone_gives_notice_then_moves_them(): void
+    {
+        Notification::fake();
+        $this->subscribe('active');
+        $this->barber();   // 2 barbers: £29 + £10 now
+        $this->fakePriceChanges();
+
+        $this->actingAs($this->admin());
+        Volt::test('admin.pricing')
+            ->set('base', '35')->set('extra', '12')->set('appliesTo', 'everyone')->set('notice', 30)
+            ->call('review')->call('changePrices');
+
+        // Told now, with their own new total...
+        Notification::assertSentTo($this->owner, SubscriptionPriceChanging::class, function ($n) {
+            $mail = $n->toMail($this->owner);
+            $text = implode(' ', $mail->introLines);
+
+            return $n->current === 3900 && $n->new === 4700
+                && str_contains($text, '£39') && str_contains($text, '£47') && str_contains($text, now()->addDays(30)->format('j F Y'));
+        });
+        $this->assertSame([], $this->stripe->sent('post', '/v1/subscriptions/sub_123'));
+        $this->actingAs($this->owner)->get(route('dashboard.billing'))->assertSee('Prices change on '.now()->addDays(30)->format('j F Y'));
+
+        // ...nothing happens before the date...
+        $this->travel(29)->days();
+        $this->artisan('billing:apply-price-changes')->assertSuccessful();
+        $this->assertSame([], $this->stripe->sent('post', '/v1/subscriptions/sub_123'));
+
+        // ...then they move, from their next bill.
+        $this->travel(2)->days();
+        $this->artisan('billing:apply-price-changes')->assertSuccessful();
+        $update = $this->stripe->sent('post', '/v1/subscriptions/sub_123')[0];
+        $this->assertSame('none', $update['proration_behavior']);
+        $this->assertNotNull(\App\Models\PriceChange::first()->applied_at);
+
+        // Running again does nothing more.
+        $this->artisan('billing:apply-price-changes');
+        $this->assertCount(1, $this->stripe->sent('post', '/v1/subscriptions/sub_123'));
+    }
+
+    public function test_free_accounts_are_not_emailed_or_moved(): void
+    {
+        Notification::fake();
+        $this->subscribe('active');
+        $this->shop->forceFill(['billing_exempt' => true])->save();
+        $this->fakePriceChanges();
+
+        app(\App\Services\BillingService::class)->changePrices(3500, 1200, 'everyone', 0);
+
+        Notification::assertNothingSent();
+        $this->assertSame([], $this->stripe->sent('post', '/v1/subscriptions/sub_123'));
+    }
+
+    public function test_shops_on_older_prices_keep_them_when_adding_barbers(): void
+    {
+        $this->fakePriceChanges();
+        // The prices this shop signed up on came from an earlier change.
+        \App\Models\PriceChange::create(['base_price_id' => 'price_base', 'extra_price_id' => 'price_extra', 'base_amount' => 2900, 'extra_amount' => 1000, 'currency' => 'gbp', 'applies_to' => 'new']);
+        $this->subscribe('active');
+
+        app(\App\Services\BillingService::class)->changePrices(3500, 1200, 'new');
+        $this->barber();
+
+        $this->assertSame('price_extra', $this->stripe->sent('post', '/v1/subscription_items')[0]['price']);
+    }
+
+    public function test_plan_settings_can_be_changed(): void
+    {
+        $this->actingAs($this->admin());
+        Volt::test('admin.pricing')->set('trialDays', 30)->set('graceDays', 7)->call('saveSettings')->assertHasNoErrors();
+
+        config(['billing.trial_days' => 14, 'billing.grace_days' => 14]);
+        \Illuminate\Support\Facades\Cache::flush();
+        \App\Support\PlatformSettings::applyToConfig();
+        $this->assertSame([30, 7], [config('billing.trial_days'), config('billing.grace_days')]);
+    }
+
+    public function test_only_admins_can_change_prices(): void
+    {
+        $this->actingAs($this->owner)->get(route('admin.pricing'))->assertNotFound();
     }
 
     public function test_billing_is_off_without_prices(): void

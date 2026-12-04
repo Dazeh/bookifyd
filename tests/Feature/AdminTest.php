@@ -62,6 +62,38 @@ class AdminTest extends TestCase
         $this->actingAs($this->admin)->get(route('my-bookings'))->assertSee('Platform admin');
     }
 
+    public function test_admin_can_edit_a_user(): void
+    {
+        $customer = User::factory()->create(['name' => 'Old Name', 'email' => 'old@example.com', 'email_verified_at' => null]);
+        User::factory()->create(['email' => 'taken@example.com']);
+
+        $this->actingAs($this->owner)->get(route('admin.users.show', $customer))->assertNotFound();
+
+        $this->actingAs($this->admin)->get(route('admin.users.show', $customer))->assertOk()->assertSee('Old Name');
+
+        Volt::test('admin.user', ['user' => $customer])
+            ->set('email', 'taken@example.com')->call('save')->assertHasErrors('email')
+            ->set('name', 'New Name')->set('email', 'new@example.com')->set('phone', '07700 900123')->set('verified', true)
+            ->call('save')->assertHasNoErrors();
+
+        $customer->refresh();
+        $this->assertSame('New Name', $customer->name);
+        $this->assertSame('new@example.com', $customer->email);
+        $this->assertSame('07700 900123', $customer->phone);
+        $this->assertNotNull($customer->email_verified_at);
+        $this->assertFalse($customer->is_admin);
+    }
+
+    public function test_admin_can_send_a_password_reset(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+
+        $this->actingAs($this->admin);
+        Volt::test('admin.user', ['user' => $this->owner])->call('sendPasswordReset');
+
+        \Illuminate\Support\Facades\Notification::assertSentTo($this->owner, \Illuminate\Auth\Notifications\ResetPassword::class);
+    }
+
     public function test_admin_grant_command(): void
     {
         $this->artisan('admin:grant', ['email' => $this->owner->email])->assertSuccessful();

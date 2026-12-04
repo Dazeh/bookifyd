@@ -80,7 +80,7 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
     public function with(BillingService $billing): array
     {
         $shop = $this->shop;
-        $prices = rescue(fn () => $billing->prices(), report: true);
+        $prices = rescue(fn () => $billing->pricesFor($shop), report: true);
         $stripe = 'https://dashboard.stripe.com/'.(str_starts_with((string) config('services.stripe.secret'), 'sk_live') ? '' : 'test/');
 
         return [
@@ -154,8 +154,11 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
         <section class="rounded-xl border border-zinc-200 p-5 dark:border-zinc-700">
             <flux:heading size="lg">Details</flux:heading>
             <dl class="mt-4 space-y-2 text-sm">
+                <div class="flex justify-between gap-4">
+                    <dt class="text-zinc-500">Owner</dt>
+                    <dd class="text-right"><flux:link :href="route('admin.users.show', $shop->owner)" wire:navigate>{{ $shop->owner->name }}</flux:link> ({{ $shop->owner->email }})</dd>
+                </div>
                 @foreach ([
-                    'Owner' => $shop->owner->name.' ('.$shop->owner->email.')',
                     'Web address' => $shop->bookingUrl(),
                     'Phone' => $shop->phone,
                     'Email' => $shop->email,
@@ -248,7 +251,11 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
                 <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm" wire:key="staff-{{ $member->id }}">
                     <span>
                         <span class="font-medium">{{ $member->name }}</span>
-                        <span class="block text-xs text-zinc-500">{{ $member->user?->email ?? 'No login' }}</span>
+                        @if ($member->user)
+                            <flux:link class="block text-xs" :href="route('admin.users.show', $member->user)" wire:navigate>{{ $member->user->email }}</flux:link>
+                        @else
+                            <span class="block text-xs text-zinc-500">No login</span>
+                        @endif
                     </span>
                     <span class="flex flex-wrap gap-1">
                         <flux:badge size="sm">{{ $member->isManager() ? 'Manager' : 'Staff' }}</flux:badge>

@@ -53,13 +53,14 @@ new #[Layout('components.layouts.admin'), Title('Users')] class extends Componen
                     <th class="px-4 py-3">Owns</th>
                     <th class="px-4 py-3 text-right">Works at</th>
                     <th class="px-4 py-3">Joined</th>
+                    <th class="px-4 py-3"></th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-zinc-200 dark:divide-zinc-700">
                 @forelse ($users as $user)
                     <tr wire:key="user-{{ $user->id }}">
                         <td class="px-4 py-3">
-                            <span class="font-medium">{{ $user->name }}</span>
+                            <a href="{{ route('admin.users.show', $user) }}" class="font-medium hover:underline" wire:navigate>{{ $user->name }}</a>
                             @if ($user->is_admin)
                                 <flux:badge size="sm" color="red" class="ml-1">Admin</flux:badge>
                             @endif
@@ -77,9 +78,12 @@ new #[Layout('components.layouts.admin'), Title('Users')] class extends Componen
                         </td>
                         <td class="px-4 py-3 text-right tabular-nums">{{ $user->works_at_count ?: '—' }}</td>
                         <td class="whitespace-nowrap px-4 py-3">{{ $user->created_at->format('j M Y') }}</td>
+                        <td class="px-4 py-3 text-right">
+                            <flux:button size="xs" variant="ghost" :href="route('admin.users.show', $user)" wire:navigate>Edit</flux:button>
+                        </td>
                     </tr>
                 @empty
-                    <tr><td colspan="4" class="px-4 py-10 text-center text-zinc-500">No users match.</td></tr>
+                    <tr><td colspan="5" class="px-4 py-10 text-center text-zinc-500">No users match.</td></tr>
                 @endforelse
             </tbody>
         </table>

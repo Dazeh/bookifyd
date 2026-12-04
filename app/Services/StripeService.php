@@ -95,23 +95,41 @@ class StripeService
         );
     }
 
-    /** Start (or resume) Stripe Connect Express onboarding; returns the URL to send the owner to. */
+    /**
+     * Start (or resume) Stripe Connect onboarding; returns the URL to send the owner to.
+     *
+     * The shop gets its own connected account (created with Accounts v2, which Stripe
+     * requires for new platforms): the shop is the seller and pays Stripe's fees,
+     * Stripe covers losses such as unpaid disputes, and the owner gets the simple
+     * Express dashboard. Onboarding itself is Stripe-hosted.
+     */
     public function connectOnboardingUrl(Shop $shop): string
     {
         $client = $this->client();
 
         if (! $shop->stripe_account_id) {
-            $account = $client->accounts->create([
-                'type' => 'express',
-                'country' => $shop->country,
-                'email' => $shop->email ?: $shop->owner->email,
-                'business_profile' => ['name' => $shop->name, 'url' => $shop->bookingUrl()],
-                'capabilities' => ['card_payments' => ['requested' => true], 'transfers' => ['requested' => true]],
+            $country = strtolower($shop->country ?: 'gb');
+
+            $account = $client->v2->core->accounts->create([
+                'contact_email' => $shop->email ?: $shop->owner->email,
+                'display_name' => $shop->name,
+                'dashboard' => 'express',
+                'identity' => ['country' => $country],
+                'configuration' => [
+                    'merchant' => ['capabilities' => ['card_payments' => ['requested' => true]]],
+                ],
+                'defaults' => [
+                    'currency' => strtolower($shop->currency ?: 'gbp'),
+                    'locales' => [self::LOCALES[$country] ?? 'en-GB'],
+                    'responsibilities' => ['fees_collector' => 'stripe', 'losses_collector' => 'stripe'],
+                ],
+                'metadata' => ['shop_id' => (string) $shop->id],
             ]);
 
             $shop->forceFill(['stripe_account_id' => $account->id])->save();
         }
 
+        // v1 Account Links work for v2 accounts and give the familiar hosted onboarding.
         return $client->accountLinks->create([
             'account' => $shop->stripe_account_id,
             'refresh_url' => route('dashboard.stripe.connect'),
@@ -119,6 +137,8 @@ class StripeService
             'type' => 'account_onboarding',
         ])->url;
     }
+
+    private const LOCALES = ['gb' => 'en-GB', 'ie' => 'en-IE', 'us' => 'en-US', 'ca' => 'en-CA', 'au' => 'en-AU', 'nz' => 'en-NZ'];
 
     public function refreshAccountStatus(Shop $shop): void
     {

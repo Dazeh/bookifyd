@@ -18,7 +18,7 @@ new #[Title('Billing')] class extends Component {
     public function with(BillingService $billing): array
     {
         $shop = $this->shop;
-        $prices = rescue(fn () => $billing->prices(), report: true);   // page still works if Stripe is unreachable
+        $prices = rescue(fn () => $billing->pricesFor($shop), report: true);   // page still works if Stripe is unreachable
 
         return [
             'enabled' => $billing->enabled(),
@@ -31,6 +31,7 @@ new #[Title('Billing')] class extends Component {
             'total' => $prices ? $prices['base'] + $billing->extraBarbers($shop) * $prices['extra'] : null,
             'money' => fn (int $minor) => Money::format($minor, $prices['currency'] ?? 'gbp'),
             'trialAvailable' => ! $shop->trial_ends_at && config('billing.trial_days') > 0,
+            'priceChange' => \App\Models\PriceChange::pendingFor($shop),
         ];
     }
 }; ?>
@@ -102,6 +103,15 @@ new #[Title('Billing')] class extends Component {
                 </flux:callout>
                 @break
         @endswitch
+
+        @if ($priceChange)
+            <flux:callout icon="megaphone" variant="secondary" heading="Prices change on {{ $priceChange->effective_at->format('j F Y') }}">
+                <flux:callout.text>
+                    From your first payment after that date the plan is {{ $priceChange->money($priceChange->base_amount) }} a month,
+                    plus {{ $priceChange->money($priceChange->extra_amount) }} for each extra barber.
+                </flux:callout.text>
+            </flux:callout>
+        @endif
 
         {{-- The plan --}}
         @if ($prices)

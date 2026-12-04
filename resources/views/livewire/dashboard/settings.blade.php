@@ -324,15 +324,6 @@ new #[Title('Settings')] class extends Component {
 
     {{-- Stripe Connect --}}
     @if ($stripeEnabled)
-        <section class="space-y-3 rounded-xl border border-zinc-200 p-5 dark:border-zinc-700">
-            <flux:heading size="lg">Payouts</flux:heading>
-            @if ($this->shop->stripe_charges_enabled)
-                <flux:text>Stripe is connected. Deposits are paid straight into your Stripe account.</flux:text>
-                <flux:button icon="arrow-top-right-on-square" :href="route('dashboard.stripe.dashboard')">Open Stripe dashboard</flux:button>
-            @else
-                <flux:text>Connect a Stripe account so deposits are paid directly to you. Until you do, deposits are collected by {{ config('app.name') }} on your behalf.</flux:text>
-                <flux:button variant="primary" icon="banknotes" :href="route('dashboard.stripe.connect')">{{ $this->shop->stripe_account_id ? 'Continue Stripe setup' : 'Connect Stripe' }}</flux:button>
-            @endif
-        </section>
+        <livewire:dashboard.payouts />
     @endif
 </div>

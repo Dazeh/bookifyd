@@ -125,6 +125,18 @@ class ShopSubdomainTest extends TestCase
         $this->assertSame('fresh-cuts', $this->shop->fresh()->slug);
     }
 
+    public function test_web_address_errors_are_friendly(): void
+    {
+        Shop::factory()->create(['slug' => 'taken-cuts', 'owner_id' => User::factory()->create()->id]);
+        $this->actingAs($this->shop->owner);
+
+        Volt::test('dashboard.settings')->set('slug', 'taken-cuts')->call('saveProfile')
+            ->assertSee('Sorry, &quot;taken-cuts&quot; is already taken by another business. Try adding your town or area, like taken-cuts-belfast.', false);
+
+        Volt::test('dashboard.settings')->set('slug', 'www')->call('saveProfile')
+            ->assertSee('is reserved. Please choose a different web address.');
+    }
+
     public function test_generated_slugs_are_dns_safe(): void
     {
         $slug = Shop::uniqueSlug(str_repeat('Very Long Barbershop Name ', 5));
