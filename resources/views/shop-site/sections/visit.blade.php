@@ -38,4 +38,11 @@
             @endif
         </div>
     </div>
+
+    @if ($section['settings']['map'] && ($map = $site->mapEmbedUrl()))
+        <div class="mx-auto mt-10 max-w-5xl px-4">
+            <iframe src="{{ $map }}" title="Map showing {{ $shop->name }}" loading="lazy" referrerpolicy="no-referrer-when-downgrade"
+                class="h-80 w-full rounded-(--site-radius) border border-(--site-border)"></iframe>
+        </div>
+    @endif
 </section>

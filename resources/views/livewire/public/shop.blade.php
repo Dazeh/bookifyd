@@ -51,8 +51,8 @@ new #[Layout('components.layouts.shop')] class extends Component {
 
     public function mount(Shop $shop): void
     {
-        // The builder's preview link is signed; "t" is its cache-buster, added after signing.
-        $this->preview = request()->query('preview') === 'draft' && request()->hasValidSignatureWhileIgnoring(['t']);
+        // The builder's preview link is signed; "t" (cache-buster) and "y" (scroll position) are added after signing.
+        $this->preview = request()->query('preview') === 'draft' && request()->hasValidSignatureWhileIgnoring(['t', 'y']);
 
         $canPreview = $this->preview || Auth::user()?->canAccessShop($shop);
         abort_unless($shop->is_published || $canPreview, 404);
@@ -80,13 +80,23 @@ new #[Layout('components.layouts.shop')] class extends Component {
     public function rendering($view): void
     {
         $view->layoutData(['shop' => $this->shop, 'site' => $this->site, 'preview' => $this->preview])
-            ->title($this->shop->name.' – '.($this->shop->tagline ?: 'Book online'));
+            ->title($this->site->pageTitle());
     }
 
     #[Computed]
     public function site(): ShopSite
     {
         return $this->shop->site(draft: $this->preview);
+    }
+
+    /** The builder's preview asks for this after a text change, to redraw without a full reload. */
+    #[\Livewire\Attributes\On('preview-refresh')]
+    public function refreshPreview(): void
+    {
+        if ($this->preview) {
+            $this->shop->refresh();
+            unset($this->site, $this->team);
+        }
     }
 
     /** Bookable team members shown on the shop's website. */
@@ -428,14 +438,18 @@ new #[Layout('components.layouts.shop')] class extends Component {
         {{-- The owner's sections, in the order they arranged them in the website builder. --}}
         @foreach ($this->site->visibleSections() as $section)
             @continue(! $this->site->hasContent($section))
-            @include('shop-site.sections.'.$section['type'], [
-                'section' => $section,
-                'site' => $this->site,
-                'anchor' => ShopSite::anchor($section),
-                'categories' => $this->categories,
-                'team' => $this->team,
-                'openingHours' => $this->openingHours,
-            ])
+            {{-- The wrapper carries the section's background choice; in the builder's preview it also makes the section clickable. --}}
+            <div class="site-section" style="{{ $this->site->sectionStyle($section) }}" wire:key="section-{{ $section['id'] }}"
+                @if ($preview) data-site-section="{{ $section['id'] }}" data-site-label="{{ ShopSite::SECTIONS[$section['type']]['label'] }}" @endif>
+                @include('shop-site.sections.'.$section['type'], [
+                    'section' => $section,
+                    'site' => $this->site,
+                    'anchor' => ShopSite::anchor($section),
+                    'categories' => $this->categories,
+                    'team' => $this->team,
+                    'openingHours' => $this->openingHours,
+                ])
+            </div>
         @endforeach
     @else
         {{-- Booking steps. Colours come from the template (see ShopSite::cssVariables), so they suit light and dark templates alike. --}}

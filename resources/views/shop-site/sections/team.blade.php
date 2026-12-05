@@ -21,6 +21,17 @@
                     @if ($member->bio)
                         <p class="mt-2 line-clamp-4 text-sm text-(--site-muted)">{{ $member->bio }}</p>
                     @endif
+                    @if ($links = $member->socialLinks())
+                        <div class="mt-3 flex justify-center gap-1">
+                            @foreach ($links as $label => $url)
+                                <a href="{{ $url }}" target="_blank" rel="noopener nofollow" title="{{ $label }}"
+                                    aria-label="{{ $member->name }} on {{ $label }}"
+                                    class="flex size-9 items-center justify-center rounded-full text-(--site-muted) transition hover:bg-(--site-border) hover:text-(--site-text)">
+                                    <x-social-icon :name="$label" class="size-5" />
+                                </a>
+                            @endforeach
+                        </div>
+                    @endif
                 </div>
             @endforeach
         </div>

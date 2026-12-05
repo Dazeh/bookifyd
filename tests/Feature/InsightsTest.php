@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\BookingStatus;
+use App\Models\Booking;
 use App\Models\Service;
 use App\Models\Shop;
 use App\Models\Staff;
@@ -13,6 +14,7 @@ use App\Services\InsightsService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
 use Livewire\Volt\Volt;
 use Tests\Concerns\CreatesShop;
 use Tests\TestCase;
@@ -124,5 +126,113 @@ class InsightsTest extends TestCase
             ->assertSee($this->shop->name);
 
         $this->actingAs($this->owner)->get(route('admin.insights'))->assertNotFound();
+    }
+
+    public function test_a_custom_date_range_can_be_chosen(): void
+    {
+        // 3-4 Jan only: £48 earned; the 2 days before (1-2 Jan) had just the cancellation.
+        $i = app(InsightsService::class)->forShop($this->shop, 'custom', '2027-01-03', '2027-01-04');
+        $this->assertSame(4800, $i['revenue']);
+        $this->assertCount(2, $i['series']);
+        $this->assertSame('vs the 2 days before', $i['period']['compare']);
+
+        // A range in the past ends on its last day; long ones group by month.
+        $past = app(InsightsService::class)->forShop($this->shop, 'custom', '2026-06-01', '2026-12-31');
+        $this->assertSame('month', $past['period']['bucket']);
+        $this->assertSame(2000, $past['revenue']);   // only the 20 Nov booking
+
+        $this->actingAs($this->owner);
+        Volt::test('dashboard.insights')
+            ->call('startPicking')
+            ->assertSet('picking', true)
+            ->assertSet('from', '2026-12-07')            // pre-filled with the 30 days on screen
+            ->set('from', '2027-01-03')->set('to', '2027-01-04')
+            ->call('applyDates')
+            ->assertHasNoErrors()
+            ->assertSet('range', 'custom')
+            ->assertSee('3 Jan – 4 Jan 2027')
+            ->assertSee('£48')
+            ->call('choosePreset', '7d')
+            ->assertSet('range', '7d')
+            ->assertSet('from', '');
+    }
+
+    public function test_custom_ranges_are_checked(): void
+    {
+        $this->actingAs($this->owner);
+
+        Volt::test('dashboard.insights')->call('startPicking')
+            ->set('from', '2027-01-04')->set('to', '2027-01-01')->call('applyDates')->assertHasErrors('to')
+            ->set('from', '2027-02-01')->set('to', '2027-02-02')->call('applyDates')->assertHasErrors('from')   // future
+            ->set('from', '2020-01-01')->set('to', '2027-01-01')->call('applyDates')->assertHasErrors('to')     // > 3 years
+            ->assertSet('range', '30d');
+
+        // Nonsense in the URL falls back to the last 30 days.
+        Volt::withQueryParams(['range' => 'custom', 'from' => 'bad', 'to' => '2027-01-01'])
+            ->test('dashboard.insights')->assertSee('vs previous 30 days');
+    }
+
+    public function test_admin_can_pick_a_custom_range(): void
+    {
+        $admin = User::factory()->create();
+        $admin->forceFill(['is_admin' => true])->save();
+        $this->actingAs($admin);
+
+        Volt::test('admin.insights')->call('startPicking')
+            ->set('from', '2027-01-03')->set('to', '2027-01-04')->call('applyDates')
+            ->assertHasNoErrors()
+            ->assertSee('vs the 2 days before');
+    }
+
+    public function test_owner_can_export_the_summary_and_bookings_as_csv(): void
+    {
+        $this->actingAs($this->owner);
+        $slug = Str::slug($this->shop->name);
+        $page = Volt::test('dashboard.insights')->call('startPicking')
+            ->set('from', '2027-01-01')->set('to', '2027-01-04')->call('applyDates');
+
+        $page->call('export', 'summary')->assertFileDownloaded("$slug-insights-2027-01-01-to-2027-01-04.csv");
+        $summary = $this->csv($page);
+        $this->assertContains(['Totals', 'Earned', '48.00', ''], $summary);
+        $this->assertContains(['Earnings by service', 'Beard trim', '8.00', '17% of total'], $summary);
+
+        $page->call('export', 'bookings')->assertFileDownloaded("$slug-bookings-2027-01-01-to-2027-01-04.csv");
+        $bookings = $this->csv($page);
+        $this->assertCount(4, $bookings);   // header + 3 bookings, the cancelled one included
+        $this->assertSame(['2027-01-02', 'Cancelled'], [$bookings[1][1], $bookings[1][3]]);
+        $this->assertSame(['Beard trim', '28.00', '8.00'], [$bookings[3][8], $bookings[3][10], $bookings[3][11]]);
+    }
+
+    public function test_csv_cells_cannot_run_as_formulas(): void
+    {
+        Booking::where('shop_id', $this->shop->id)->where('starts_at', '<', now())->latest('starts_at')->first()->customer->update(['name' => '=HYPERLINK("http://evil.test")']);
+        $this->actingAs($this->owner);
+
+        $page = Volt::test('dashboard.insights')->call('export', 'bookings');
+        $this->assertContains('\'=HYPERLINK("http://evil.test")', array_column($this->csv($page), 4));
+    }
+
+    public function test_admin_can_export_platform_figures_and_payments(): void
+    {
+        SubscriptionPayment::create(['shop_id' => $this->shop->id, 'stripe_invoice_id' => 'in_csv', 'amount' => 2900, 'currency' => 'gbp', 'paid_at' => now()->subDay()]);
+        $admin = User::factory()->create();
+        $admin->forceFill(['is_admin' => true])->save();
+        $this->actingAs($admin);
+
+        $page = Volt::test('admin.insights')->call('export', 'summary');
+        $this->assertContains(['Totals', 'Subscription income', '29.00', ''], $this->csv($page));
+
+        $page->call('export', 'payments');
+        $this->assertSame([$this->shop->name, '29.00', 'GBP', 'in_csv'], array_slice($this->csv($page)[1], 1));
+    }
+
+    /** The rows of the file the last Livewire call downloaded. */
+    private function csv($component): array
+    {
+        $content = base64_decode($component->effects['download']['content']);
+        $this->assertStringStartsWith("\xEF\xBB\xBF", $content);
+        $lines = preg_split('/\R/', trim(substr($content, 3)));
+
+        return array_map(fn ($line) => str_getcsv($line, escape: ''), $lines);
     }
 }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Livewire\Concerns\EditsStaffProfile;
 use App\Models\Staff;
 use App\Models\User;
 use App\Support\CurrentShop;
@@ -8,6 +9,8 @@ use Livewire\Attributes\Title;
 use Livewire\Volt\Component;
 
 new #[Title('Team')] class extends Component {
+    use EditsStaffProfile;
+
     public bool $showNew = false;
     public string $name = '';
     public string $email = '';
@@ -28,7 +31,8 @@ new #[Title('Team')] class extends Component {
             'name' => ['required', 'string', 'max:120'],
             'email' => ['nullable', 'email', 'max:255'],
             'title' => ['nullable', 'string', 'max:80'],
-        ]);
+            ...$this->profileRules(),
+        ], $this->profileMessages());
 
         $count = $this->shop->staff()->count();
         $email = $this->email ? strtolower($this->email) : null;
@@ -41,7 +45,12 @@ new #[Title('Team')] class extends Component {
             'sort_order' => $count,
             // If they already have an account, link it so they can log in to the diary.
             'user_id' => $email ? User::where('email', $email)->value('id') : null,
+            ...$this->socialColumns(),
         ]);
+
+        if ($this->photo) {
+            $staff->replaceAvatar($this->photo);
+        }
 
         if ($this->allServices) {
             $staff->services()->sync($this->shop->services()->pluck('id'));
@@ -78,7 +87,11 @@ new #[Title('Team')] class extends Component {
         @forelse ($staff as $member)
             <a href="{{ route('dashboard.staff.edit', $member) }}" wire:navigate wire:key="s-{{ $member->id }}"
                 class="flex items-center gap-4 rounded-xl border border-zinc-200 p-4 hover:border-zinc-400 dark:border-zinc-700 {{ $member->is_active ? '' : 'opacity-50' }}">
-                <span class="flex size-12 shrink-0 items-center justify-center rounded-full font-semibold text-white" style="background: {{ $member->color }}">{{ $member->initials() }}</span>
+                @if ($member->avatarUrl())
+                    <img src="{{ $member->avatarUrl() }}" alt="" class="size-12 shrink-0 rounded-full object-cover" />
+                @else
+                    <span class="flex size-12 shrink-0 items-center justify-center rounded-full font-semibold text-white" style="background: {{ $member->color }}">{{ $member->initials() }}</span>
+                @endif
                 <div class="min-w-0 flex-1">
                     <div class="font-medium">{{ $member->name }}</div>
                     <div class="text-sm text-zinc-500">{{ $member->title ?: 'Team member' }} · {{ $member->services_count }} services</div>
@@ -95,12 +108,14 @@ new #[Title('Team')] class extends Component {
         @endforelse
     </div>
 
-    <flux:modal wire:model.self="showNew" class="w-full max-w-md">
+    <flux:modal wire:model.self="showNew" class="w-full max-w-lg">
         <form wire:submit="create" class="space-y-4">
             <flux:heading size="lg">Add team member</flux:heading>
+            @include('partials.staff-photo-field')
             <flux:input wire:model="name" label="Name" required />
             <flux:input wire:model="title" label="Job title" placeholder="e.g. Senior Barber" />
             <flux:input wire:model="email" label="Email (optional)" type="email" description="If they sign up with this email they can see the diary." />
+            @include('partials.staff-social-fields')
             <flux:checkbox wire:model="allServices" label="Offers all current services" />
             <div class="flex justify-end gap-2">
                 <flux:modal.close><flux:button variant="ghost">Cancel</flux:button></flux:modal.close>

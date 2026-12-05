@@ -27,14 +27,32 @@ class InsightsService
 
     private const LOST = [BookingStatus::Cancelled, BookingStatus::NoShow];
 
+    /** Longest custom range, in days. */
+    public const MAX_CUSTOM_DAYS = 1100;
+
     /**
-     * The range up to now, the same-length range before it, and how to group it.
+     * The range, the same-length range just before it (for the % changes), and how to group it.
+     * A preset runs up to now; 'custom' runs from the start of $from to the end of $to (never past now).
      *
-     * @return array{start: CarbonImmutable, end: CarbonImmutable, prevStart: CarbonImmutable, bucket: string}
+     * @return array{start: CarbonImmutable, end: CarbonImmutable, prevStart: CarbonImmutable, bucket: string, compare: string}
      */
-    public function period(string $range, string $tz): array
+    public function period(string $range, string $tz, ?string $from = null, ?string $to = null): array
     {
         $now = CarbonImmutable::now($tz);
+
+        if ($range === 'custom' && $from && $to) {
+            $start = CarbonImmutable::parse($from, $tz)->startOfDay();
+            $end = CarbonImmutable::parse($to, $tz)->endOfDay()->min($now);
+            $days = (int) $start->diffInDays($end->startOfDay()) + 1;
+
+            return [
+                'start' => $start,
+                'end' => $end,
+                'prevStart' => $start->subDays($days),
+                'bucket' => $days <= 45 ? 'day' : ($days <= 200 ? 'week' : 'month'),
+                'compare' => 'vs the '.$days.' '.str('day')->plural($days).' before',
+            ];
+        }
 
         [$start, $prevStart, $bucket] = match ($range) {
             '7d' => [$now->subDays(6)->startOfDay(), $now->subDays(13)->startOfDay(), 'day'],
@@ -43,15 +61,15 @@ class InsightsService
             default => [$now->subDays(29)->startOfDay(), $now->subDays(59)->startOfDay(), 'day'],
         };
 
-        return ['start' => $start, 'end' => $now, 'prevStart' => $prevStart, 'bucket' => $bucket];
+        return ['start' => $start, 'end' => $now, 'prevStart' => $prevStart, 'bucket' => $bucket, 'compare' => 'vs previous '.(self::RANGES[$range] ?? '30 days')];
     }
 
     /* ------------------------------------------------------------------ a shop */
 
-    public function forShop(Shop $shop, string $range): array
+    public function forShop(Shop $shop, string $range, ?string $from = null, ?string $to = null): array
     {
         $tz = $shop->timezone;
-        $p = $this->period($range, $tz);
+        $p = $this->period($range, $tz, $from, $to);
 
         $current = $this->shopBookings($shop, $p['start'], $p['end']);
         $previous = $this->shopBookings($shop, $p['prevStart'], $p['start']);
@@ -160,10 +178,10 @@ class InsightsService
 
     /* ------------------------------------------------------------------ the platform */
 
-    public function forPlatform(string $range, string $currency = 'gbp', ?int $mrr = null): array
+    public function forPlatform(string $range, string $currency = 'gbp', ?int $mrr = null, ?string $from = null, ?string $to = null): array
     {
         $tz = 'Europe/London';
-        $p = $this->period($range, $tz);
+        $p = $this->period($range, $tz, $from, $to);
         [$from, $to, $before] = [$p['start']->utc(), $p['end']->utc(), $p['prevStart']->utc()];
 
         // Subscription income actually paid to the platform.

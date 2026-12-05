@@ -9,7 +9,9 @@
         @include('partials.head')
     </head>
     <body class="min-h-screen bg-white dark:bg-zinc-800">
-        <flux:sidebar sticky stashable class="border-r border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900">
+        {{-- Trying out a purple sidebar: "dark brand-sidebar" (see app.css). To revert, put back:
+             class="border-r border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900" --}}
+        <flux:sidebar sticky stashable class="dark brand-sidebar border-r">
             <flux:sidebar.toggle class="lg:hidden" icon="x-mark" />
 
             <a href="{{ $currentShop ? route('dashboard') : route('home') }}" class="flex justify-center py-1" wire:navigate>
@@ -18,7 +20,7 @@
 
             @if ($currentShop)
                 <flux:dropdown position="bottom" align="start">
-                    <button type="button" class="flex w-full items-center gap-2 rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-left text-sm dark:border-zinc-700 dark:bg-zinc-800">
+                    <button type="button" class="brand-sidebar-switcher flex w-full items-center gap-2 rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-left text-sm dark:border-zinc-700 dark:bg-zinc-800">
                         <span class="flex size-7 shrink-0 items-center justify-center rounded-md bg-zinc-800 text-xs font-semibold text-white dark:bg-zinc-200 dark:text-zinc-900">{{ $currentShop->initials() }}</span>
                         <span class="flex-1 truncate font-medium">{{ $currentShop->name }}</span>
                         <flux:icon.chevrons-up-down class="size-4 text-zinc-400" />

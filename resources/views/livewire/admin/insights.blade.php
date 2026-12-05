@@ -1,36 +1,56 @@
 <?php
 
 use App\Services\BillingService;
+use App\Services\InsightsExport;
 use App\Services\InsightsService;
 use App\Support\Money;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
-use Livewire\Attributes\Url;
+use App\Livewire\Concerns\PicksInsightsRange;
 use Livewire\Volt\Component;
 
 new #[Layout('components.layouts.admin'), Title('Insights')] class extends Component {
-    #[Url(except: '30d')]
-    public string $range = '30d';
+    use PicksInsightsRange;
 
     public function with(InsightsService $insights, BillingService $billing): array
     {
-        if (! array_key_exists($this->range, InsightsService::RANGES)) {
-            $this->range = '30d';
+        return ['i' => $this->figures($insights, $billing), 'billing' => $billing->enabled()];
+    }
+
+    /** Download the summary on screen, or the subscription payments in the period. */
+    public function export(string $what, InsightsService $insights, BillingService $billing, InsightsExport $export)
+    {
+        if ($what === 'payments') {
+            [$range, $from, $to] = $this->insightsPeriod();
+            $period = $insights->period($range, $this->insightsTimezone(), $from, $to);
+
+            return $export->download($this->exportName('subscription-payments', $period), $export->platformPayments($period));
         }
 
+        $i = $this->figures($insights, $billing);
+
+        return $export->download($this->exportName('platform-insights', $i['period']), $export->platformSummary($i));
+    }
+
+    private function figures(InsightsService $insights, BillingService $billing): array
+    {
+        [$range, $from, $to] = $this->insightsPeriod();
         $currency = rescue(fn () => $billing->prices()['currency'] ?? null, report: false) ?? 'gbp';
 
-        return [
-            'i' => $insights->forPlatform($this->range, $currency, $billing->monthlyRecurringRevenue()),
-            'billing' => $billing->enabled(),
-        ];
+        return $insights->forPlatform($range, $currency, $billing->monthlyRecurringRevenue(), $from, $to);
+    }
+
+    protected function insightsTimezone(): string
+    {
+        return 'Europe/London';
     }
 }; ?>
 
 @php
     $money = fn ($v) => Money::format((int) $v, $i['currency']);
     $compact = fn ($v) => Money::compact((int) $v, $i['currency']);
-    $vs = 'vs previous '.InsightsService::RANGES[$range];
+    $vs = $i['period']['compare'];
+    $through = $i['period']['end']->isToday() ? 'today' : $i['period']['end']->format('j M Y');
     $bucket = $i['period']['bucket'];
 @endphp
 
@@ -38,19 +58,11 @@ new #[Layout('components.layouts.admin'), Title('Insights')] class extends Compo
     <div class="flex flex-wrap items-end justify-between gap-4">
         <div>
             <flux:heading size="xl">Insights</flux:heading>
-            <flux:subheading>Platform earnings and activity, {{ $i['period']['start']->format('j M Y') }} to today.</flux:subheading>
+            <flux:subheading>Platform earnings and activity, {{ $i['period']['start']->format('j M Y') }} to {{ $through }}.</flux:subheading>
         </div>
 
-        <div class="inline-flex rounded-lg border border-zinc-200 p-0.5 dark:border-zinc-700" role="group" aria-label="Period">
-            @foreach (InsightsService::RANGES as $key => $label)
-                <button type="button" wire:click="$set('range', '{{ $key }}')" aria-pressed="{{ $range === $key ? 'true' : 'false' }}"
-                    @class([
-                        'rounded-md px-3 py-1.5 text-sm font-medium transition',
-                        'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900' => $range === $key,
-                        'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/10' => $range !== $key,
-                    ])>{{ $label }}</button>
-            @endforeach
-        </div>
+        {{-- One filter for the whole page --}}
+        @include('partials.insights-range', ['exports' => ['summary' => 'Summary (figures on this page)', 'payments' => 'Subscription payments in this period']])
     </div>
 
     <div class="space-y-8 transition-opacity" wire:loading.class="opacity-50">

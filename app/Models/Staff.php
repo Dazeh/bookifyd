@@ -8,7 +8,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class Staff extends Model
@@ -39,6 +41,7 @@ class Staff extends Model
             }
         });
         static::deleted($sync);
+        static::deleted(fn (Staff $staff) => $staff->avatar_path && Storage::disk('public')->delete($staff->avatar_path));
     }
 
     protected function casts(): array
@@ -91,7 +94,28 @@ class Staff extends Model
 
     public function avatarUrl(): ?string
     {
-        return $this->avatar_path ? \Illuminate\Support\Facades\Storage::disk('public')->url($this->avatar_path) : null;
+        return $this->avatar_path ? Storage::disk('public')->url($this->avatar_path) : null;
+    }
+
+    /** Swap in a new profile picture (or none), tidying away the old file. */
+    public function replaceAvatar(?UploadedFile $file): void
+    {
+        $old = $this->avatar_path;
+        $this->update(['avatar_path' => $file ? \App\Support\ImageUpload::store($file, 'avatars', 800) : null]);
+
+        if ($old && $old !== $this->avatar_path) {
+            Storage::disk('public')->delete($old);
+        }
+    }
+
+    /** Profile links that are filled in: label => url. */
+    public function socialLinks(): array
+    {
+        return array_filter([
+            'Instagram' => $this->instagram_url,
+            'Facebook' => $this->facebook_url,
+            'TikTok' => $this->tiktok_url,
+        ]);
     }
 
     public function initials(): string

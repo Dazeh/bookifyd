@@ -21,7 +21,7 @@
                 </span>
 
                 <h1 class="mt-6 text-4xl font-semibold tracking-tight sm:text-6xl sm:leading-[1.05]">
-                    Your next cut,<br>
+                    Your next look,<br>
                     <span class="bg-gradient-to-r from-violet-300 via-fuchsia-300 to-sky-300 bg-clip-text text-transparent">booked in seconds.</span>
                 </h1>
                 <p class="mt-6 max-w-xl text-lg text-zinc-300">
@@ -36,10 +36,11 @@
                     <button class="rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-500">Search</button>
                 </form>
 
-                <div class="mt-4 flex flex-wrap items-center gap-2 text-sm text-zinc-400">
-                    <span>Browse:</span>
+                {{-- One line: tight enough to fit beside the search on desktop; scrolls sideways on phones. --}}
+                <div class="mt-4 flex items-center gap-1.5 overflow-x-auto text-[13px] whitespace-nowrap text-zinc-400 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    <span class="mr-0.5 shrink-0">Browse:</span>
                     @foreach (\App\Models\Shop::BUSINESS_TYPE_PLURALS as $value => $label)
-                        <a href="{{ route('explore', ['type' => $value]) }}" class="rounded-full bg-white/10 px-3 py-1 text-zinc-200 transition hover:bg-white/20 hover:text-white" wire:navigate>{{ $label }}</a>
+                        <a href="{{ route('explore', ['type' => $value]) }}" class="shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-zinc-200 transition hover:bg-white/20 hover:text-white" wire:navigate>{{ $label }}</a>
                     @endforeach
                 </div>
 

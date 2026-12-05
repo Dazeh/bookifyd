@@ -103,3 +103,37 @@ select:focus[data-flux-control] {
 [x-cloak] {
     display: none !important;
 }
+
+/*
+ * Trial: purple shop dashboard sidebar with white text and logo.
+ * The sidebar has the "dark" class, so Flux draws its contents light-on-dark; these rules set
+ * the colour. To revert: delete this block, and restore the sidebar classes noted in
+ * resources/views/components/layouts/app/sidebar.blade.php (and drop "brand-sidebar-switcher").
+ */
+.brand-sidebar {
+    background-color: #44314c;
+    border-color: rgb(255 255 255 / 0.08);
+    color: #fff;
+}
+.brand-sidebar [data-flux-navlist-item],
+.brand-sidebar [data-flux-navlist] .text-zinc-400,
+.brand-sidebar [data-flux-profile] span {
+    color: #fff;
+}
+.brand-sidebar [data-flux-navlist-item]:hover,
+.brand-sidebar [data-flux-navlist-item][data-current] {
+    background-color: rgb(255 255 255 / 0.12);
+}
+.brand-sidebar .brand-sidebar-switcher {
+    background-color: rgb(255 255 255 / 0.08);
+    border-color: rgb(255 255 255 / 0.15);
+}
+.brand-sidebar .brand-sidebar-switcher .text-zinc-400 {
+    color: rgb(255 255 255 / 0.7);
+}
+
+/* Shop websites: a section's background choice in the builder (see ShopSite::sectionStyle()).
+   Unlayered, so it beats the section's own Tailwind background. */
+.site-section[style*="--section-bg"] > section {
+    background-color: var(--section-bg);
+}

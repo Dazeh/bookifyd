@@ -1,31 +1,52 @@
 <?php
 
+use App\Services\InsightsExport;
 use App\Services\InsightsService;
 use App\Support\CurrentShop;
 use App\Support\Money;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Title;
-use Livewire\Attributes\Url;
+use App\Livewire\Concerns\PicksInsightsRange;
 use Livewire\Volt\Component;
 
 new #[Title('Insights')] class extends Component {
-    #[Url(except: '30d')]
-    public string $range = '30d';
+    use PicksInsightsRange;
 
     public function with(InsightsService $insights): array
     {
-        if (! array_key_exists($this->range, InsightsService::RANGES)) {
-            $this->range = '30d';
-        }
-
+        [$range, $from, $to] = $this->insightsPeriod();
         $shop = CurrentShop::getOrFail();
 
-        return ['shop' => $shop, 'i' => $insights->forShop($shop, $this->range)];
+        return ['shop' => $shop, 'i' => $insights->forShop($shop, $range, $from, $to)];
+    }
+
+    protected function insightsTimezone(): string
+    {
+        return CurrentShop::getOrFail()->timezone;
+    }
+
+    /** Download the summary on screen, or every booking in the period. */
+    public function export(string $what, InsightsService $insights, InsightsExport $export)
+    {
+        [$range, $from, $to] = $this->insightsPeriod();
+        $shop = CurrentShop::getOrFail();
+
+        if ($what === 'bookings') {
+            $period = $insights->period($range, $shop->timezone, $from, $to);
+
+            return $export->download($this->exportName(Str::slug($shop->name).'-bookings', $period), $export->shopBookings($shop, $period));
+        }
+
+        $i = $insights->forShop($shop, $range, $from, $to);
+
+        return $export->download($this->exportName(Str::slug($shop->name).'-insights', $i['period']), $export->shopSummary($shop, $i));
     }
 }; ?>
 
 @php
     $money = fn ($v) => $shop->formatMoney((int) $v);
-    $vs = 'vs previous '.InsightsService::RANGES[$range];
+    $vs = $i['period']['compare'];
+    $through = $i['period']['end']->isToday() ? 'today' : $i['period']['end']->format('j M Y');
 @endphp
 
 <div class="space-y-8">
@@ -33,22 +54,13 @@ new #[Title('Insights')] class extends Component {
         <div>
             <flux:heading size="xl">Insights</flux:heading>
             <flux:subheading>
-                What you've earned from bookings, {{ $i['period']['start']->format('j M Y') }} to today.
+                What you've earned from bookings, {{ $i['period']['start']->format('j M Y') }} to {{ $through }}.
                 Cancellations and no-shows aren't counted.
             </flux:subheading>
         </div>
 
         {{-- One filter for the whole page --}}
-        <div class="inline-flex rounded-lg border border-zinc-200 p-0.5 dark:border-zinc-700" role="group" aria-label="Period">
-            @foreach (InsightsService::RANGES as $key => $label)
-                <button type="button" wire:click="$set('range', '{{ $key }}')" aria-pressed="{{ $range === $key ? 'true' : 'false' }}"
-                    @class([
-                        'rounded-md px-3 py-1.5 text-sm font-medium transition',
-                        'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900' => $range === $key,
-                        'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/10' => $range !== $key,
-                    ])>{{ $label }}</button>
-            @endforeach
-        </div>
+        @include('partials.insights-range', ['exports' => ['summary' => 'Summary (figures on this page)', 'bookings' => 'Every booking in this period']])
     </div>
 
     <div class="space-y-8 transition-opacity" wire:loading.class="opacity-50">

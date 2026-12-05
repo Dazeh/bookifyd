@@ -141,7 +141,7 @@ class WebsiteBuilderTest extends TestCase
         $reviews = $this->sectionId($builder->get('site'), 'reviews');
         $i = collect($builder->get('site')['sections'])->search(fn ($s) => $s['type'] === 'reviews');
 
-        $builder->call('addReview', $reviews)
+        $builder->call('addItem', $reviews, 'items')
             ->set("site.sections.$i.settings.items.0.quote", 'Best fade in Belfast.')
             ->set("site.sections.$i.settings.items.0.name", 'Ciaran')
             ->call('publish');
@@ -255,7 +255,7 @@ class WebsiteBuilderTest extends TestCase
         $this->assertSame(80, strlen($about['settings']['heading']));
         $this->assertArrayNotHasKey('extra', $about['settings']);
         // Only this shop's own uploads are allowed.
-        $this->assertSame(['sites/'.$this->shop->id.'/ok.jpg'], collect($data['sections'])->firstWhere('type', 'gallery')['settings']['images']);
+        $this->assertSame([['path' => 'sites/'.$this->shop->id.'/ok.jpg', 'caption' => '']], collect($data['sections'])->firstWhere('type', 'gallery')['settings']['images']);
     }
 
     public function test_owner_text_is_escaped(): void

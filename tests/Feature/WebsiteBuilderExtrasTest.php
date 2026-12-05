@@ -1,0 +1,291 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\DepositType;
+use App\Models\Service;
+use App\Models\Shop;
+use App\Models\SiteVersion;
+use App\Support\ImageUpload;
+use App\Support\ShopSite;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Volt\Volt;
+use Tests\Concerns\CreatesShop;
+use Tests\TestCase;
+
+/** The website builder's newer tools: extra sections, section options, undo, history, sharing and the preview link-up. */
+class WebsiteBuilderExtrasTest extends TestCase
+{
+    use CreatesShop, RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->createShop(['name' => 'Sharp Fade Barbers', 'city' => 'Belfast', 'address_line1' => '1 High St', 'is_published' => true]);
+        $this->actingAs($this->owner);
+    }
+
+    private function index($builder, string $type): int|false
+    {
+        return collect($builder->get('site')['sections'])->search(fn ($s) => $s['type'] === $type);
+    }
+
+    private function id($builder, string $type): string
+    {
+        return collect($builder->get('site')['sections'])->firstWhere('type', $type)['id'];
+    }
+
+    public function test_an_announcement_goes_at_the_top_and_hides_itself_after_its_end_date(): void
+    {
+        $builder = Volt::test('dashboard.website')->call('add', 'announcement');
+        $this->assertSame(0, $this->index($builder, 'announcement'));
+
+        $builder->set('site.sections.0.settings.text', 'Closed on Boxing Day')
+            ->set('site.sections.0.settings.until', '2027-01-06')
+            ->call('publish');
+
+        $this->get($this->shop->bookingUrl())->assertSee('Closed on Boxing Day');
+
+        $this->travelTo(now()->addDays(2));   // 7 Jan
+        $this->get($this->shop->bookingUrl())->assertDontSee('Closed on Boxing Day');
+    }
+
+    public function test_new_sections_go_below_the_one_being_edited_and_repeatable_ones_can_be_duplicated(): void
+    {
+        $builder = Volt::test('dashboard.website');
+        $builder->call('open', $this->id($builder, 'hero'))->call('add', 'text');
+        $this->assertSame('text', $builder->get('site')['sections'][1]['type']);
+
+        $builder->set('site.sections.1.settings.heading', 'Opening offer')->call('duplicate', $builder->get('site')['sections'][1]['id']);
+        $sections = $builder->get('site')['sections'];
+        $this->assertSame(['text', 'text'], [$sections[1]['type'], $sections[2]['type']]);
+        $this->assertSame('Opening offer', $sections[2]['settings']['heading']);
+        $this->assertNotSame($sections[1]['id'], $sections[2]['id']);
+
+        // One-off sections can't be copied.
+        $builder->call('duplicate', $this->id($builder, 'hero'))->assertForbidden();
+    }
+
+    public function test_sections_move_with_buttons(): void
+    {
+        $builder = Volt::test('dashboard.website');
+        $about = $this->id($builder, 'about');
+        $at = $this->index($builder, 'about');
+
+        $builder->call('move', $about, 1);
+        $this->assertSame($at + 1, $this->index($builder, 'about'));
+        $builder->call('move', $about, -1)->call('move', $about, -1);
+        $this->assertSame($at - 1, $this->index($builder, 'about'));
+    }
+
+    public function test_faq_video_policy_and_featured_services_render(): void
+    {
+        $this->shop->update(['deposit_type' => DepositType::Percent, 'deposit_value' => 20, 'cancellation_notice_hours' => 48]);
+        config(['services.stripe.secret' => 'sk_test_x']);
+        $other = Service::factory()->create(['shop_id' => Shop::factory()->create()->id]);
+
+        $builder = Volt::test('dashboard.website');
+        foreach (['faq', 'video', 'policy', 'offers'] as $type) {
+            $builder->call('add', $type);
+        }
+
+        $faq = $this->index($builder, 'faq');
+        $builder->call('addItem', $this->id($builder, 'faq'), 'items')
+            ->set("site.sections.$faq.settings.items.0.question", 'Do you take walk-ins?')
+            ->set("site.sections.$faq.settings.items.0.answer", 'Yes, when a chair is free.');
+
+        $video = $this->index($builder, 'video');
+        $builder->set("site.sections.$video.settings.url", 'https://youtu.be/dQw4w9WgXcQ');
+
+        $offers = $this->id($builder, 'offers');
+        $builder->call('addOffer', $offers, $this->haircut->id)
+            ->call('addOffer', $offers, $other->id);   // another shop's service is ignored
+        $o = $this->index($builder, 'offers');
+        $builder->set("site.sections.$o.settings.items.0.badge", 'Most popular');
+        $this->assertCount(1, $builder->get('site')['sections'][$o]['settings']['items']);
+
+        $builder->call('publish');
+
+        $this->get($this->shop->bookingUrl())
+            ->assertSee('Do you take walk-ins?')
+            ->assertSee('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ', false)
+            ->assertSee('A 20% deposit is taken when you book online')
+            ->assertSee('at least 2 days before')
+            ->assertSee('Most popular')
+            ->assertSee('£20');
+    }
+
+    public function test_video_links_are_recognised(): void
+    {
+        $this->assertSame('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ', ShopSite::videoEmbedUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10'));
+        $this->assertSame('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ', ShopSite::videoEmbedUrl('youtube.com/shorts/dQw4w9WgXcQ'));
+        $this->assertSame('https://player.vimeo.com/video/123456789', ShopSite::videoEmbedUrl('https://vimeo.com/123456789'));
+        $this->assertNull(ShopSite::videoEmbedUrl('https://evil.test/watch?v=dQw4w9WgXcQ'));
+        $this->assertNull(ShopSite::videoEmbedUrl('javascript:alert(1)'));
+    }
+
+    public function test_backgrounds_menu_entries_fonts_and_map(): void
+    {
+        $builder = Volt::test('dashboard.website');
+        $about = $this->index($builder, 'about');
+        $visit = $this->index($builder, 'visit');
+        $team = $this->id($builder, 'team');
+
+        $builder->set("site.sections.$about.options.background", 'brand')
+            ->set("site.sections.$about.settings.body", 'Family-run.')
+            ->call('setMenu', $this->id($builder, 'about'), true)
+            ->set("site.sections.$about.options.menu_label", 'Our story')
+            ->call('setMenu', $team, false)
+            ->set("site.sections.$visit.settings.map", true)
+            ->set('site.fonts.heading', 'bebas-neue')
+            ->set('site.fonts.body', 'not-a-font')
+            ->call('publish');
+
+        $site = $this->shop->fresh()->site();
+        $this->assertSame('', $site->fonts['body']);   // unknown fonts are dropped
+        // About added and renamed, Team taken out; Reviews has no reviews yet so isn't linked.
+        $this->assertSame(['about' => 'Our story', 'services' => 'Services', 'visit' => 'Visit us'], $site->navLinks());
+
+        $this->get($this->shop->bookingUrl())
+            ->assertSee('--section-bg:', false)
+            ->assertSee('Our story')
+            ->assertSee('fonts.bunny.net/css?family=bebas-neue:400', false)
+            ->assertSee('--font-heading: &#039;Bebas Neue&#039;', false)
+            ->assertSee('maps.google.com/maps?q=', false);
+
+        // A background a section doesn't offer is ignored.
+        $builder->set("site.sections.$visit.options.background", 'brand');
+        $this->assertSame('auto', $builder->get('site')['sections'][$visit]['options']['background']);
+    }
+
+    public function test_undo_and_redo(): void
+    {
+        $builder = Volt::test('dashboard.website')->assertSet('canUndo', false);
+        $about = $this->index($builder, 'about');
+
+        $builder->call('useTemplate', 'bold')->assertSet('site.template', 'bold')
+            ->call('remove', $this->id($builder, 'about'));
+        $this->assertFalse($this->index($builder, 'about'));
+
+        $builder->call('undo');
+        $this->assertSame($about, $this->index($builder, 'about'));
+        $builder->call('undo')->assertSet('site.template', 'modern')
+            ->call('redo')->assertSet('site.template', 'bold');
+        $this->assertSame('bold', $this->shop->fresh()->site(draft: true)->template);
+
+        // Typing in one field is one step, not one per pause.
+        $builder->set("site.sections.$about.settings.heading", 'A')
+            ->set("site.sections.$about.settings.heading", 'Ab')
+            ->set("site.sections.$about.settings.heading", 'Abc')
+            ->call('undo');
+        $this->assertSame('', $builder->get('site')['sections'][$about]['settings']['heading']);
+    }
+
+    public function test_published_versions_can_be_restored(): void
+    {
+        $builder = Volt::test('dashboard.website')->call('useTemplate', 'classic')->call('publish');
+        $builder->call('useTemplate', 'bold')->call('publish');
+
+        $versions = SiteVersion::where('shop_id', $this->shop->id)->latest('id')->get();
+        $this->assertCount(2, $versions);
+        $this->assertSame('classic', $versions[1]->site['template']);
+
+        $builder->call('restoreVersion', $versions[1]->id)->assertSet('site.template', 'classic');
+        $this->assertSame('bold', $this->shop->fresh()->site()->template);   // not live until published
+
+        // Another shop's version can't be restored.
+        $theirs = SiteVersion::record(Shop::factory()->create(), ['template' => 'blush'], null);
+        $builder->call('restoreVersion', $theirs->id)->assertNotFound();
+    }
+
+    public function test_only_the_latest_versions_are_kept(): void
+    {
+        foreach (range(1, SiteVersion::KEEP + 3) as $n) {
+            SiteVersion::record($this->shop, ['n' => $n], null);
+        }
+
+        $this->assertSame(SiteVersion::KEEP, SiteVersion::where('shop_id', $this->shop->id)->count());
+        $this->assertSame(SiteVersion::KEEP + 3, SiteVersion::where('shop_id', $this->shop->id)->latest('id')->first()->site['n']);
+    }
+
+    public function test_search_and_sharing_settings(): void
+    {
+        Volt::test('dashboard.website')
+            ->set('site.seo.title', 'Barber in Belfast | Sharp Fade')
+            ->set('site.seo.description', 'Skin fades and beard trims on the Lisburn Road.')
+            ->call('publish');
+
+        $this->get($this->shop->bookingUrl())
+            ->assertSee('<title>Barber in Belfast | Sharp Fade</title>', false)
+            ->assertSee('<meta name="description" content="Skin fades and beard trims on the Lisburn Road." />', false)
+            ->assertSee('<meta property="og:description" content="Skin fades and beard trims on the Lisburn Road." />', false);
+    }
+
+    public function test_the_preview_can_be_edited_by_clicking_and_keeps_its_scroll_position(): void
+    {
+        $builder = Volt::test('dashboard.website');
+        $about = $this->id($builder, 'about');
+
+        // Clicking a section in the preview opens it.
+        $builder->call('open', $about)->assertSet('editing', $about)->assertDispatched('site-editing', id: $about);
+
+        // Text changes redraw the sections; layout changes reload the page.
+        $i = $this->index($builder, 'about');
+        $builder->set("site.sections.$i.settings.heading", 'Hi')->assertDispatched('site-draft-saved', mode: 'soft');
+        $builder->call('toggle', $about)->assertDispatched('site-draft-saved', mode: 'full');
+
+        // The preview page marks sections and talks to the builder; the scroll position doesn't break the signature.
+        $this->get($this->shop->previewUrl().'&t=1&y=640')
+            ->assertOk()
+            ->assertSee('data-site-section=', false)
+            ->assertSee('bookifyd-preview', false);
+
+        // The public page has none of that.
+        $this->get($this->shop->bookingUrl())->assertDontSee('data-site-section=', false)->assertDontSee('bookifyd-preview', false);
+
+        // Only real sections can be opened.
+        $builder->call('open', 'nope')->assertNotFound();
+    }
+
+    public function test_photos_are_shrunk_and_saved_as_webp(): void
+    {
+        if (! function_exists('imagewebp')) {
+            $this->markTestSkipped('GD with WebP is needed.');
+        }
+        Storage::fake('public');
+
+        $image = imagecreatetruecolor(2400, 800);
+        imagefill($image, 0, 0, imagecolorallocate($image, 200, 50, 50));
+        $path = tempnam(sys_get_temp_dir(), 'img').'.jpg';
+        imagejpeg($image, $path, 95);
+
+        $stored = ImageUpload::store(new UploadedFile($path, 'photo.jpg', 'image/jpeg', null, true), 'sites/1', 2000);
+
+        $this->assertStringEndsWith('.webp', $stored);
+        [$width, $height] = getimagesizefromstring(Storage::disk('public')->get($stored));
+        $this->assertSame([2000, 667], [$width, $height]);
+
+        // Anything GD can't read is stored as it came.
+        $pdf = UploadedFile::fake()->create('menu.pdf', 10, 'application/pdf');
+        $this->assertStringEndsWith('.pdf', ImageUpload::store($pdf, 'sites/1'));
+    }
+
+    public function test_the_hero_focus_point_and_photo_description_are_used(): void
+    {
+        $builder = Volt::test('dashboard.website');
+        $hero = $this->index($builder, 'hero');
+        $path = 'sites/'.$this->shop->id.'/hero.jpg';
+
+        $builder->set("site.sections.$hero.settings.image", $path)
+            ->set("site.sections.$hero.settings.focus", '20,80')
+            ->set("site.sections.$hero.settings.image_alt", 'Our shop front')
+            ->call('publish');
+
+        $this->get($this->shop->bookingUrl())->assertSee('alt="Our shop front" style="object-position: 20% 80%"', false);
+
+        $builder->set("site.sections.$hero.settings.focus", '500,-1');
+        $this->assertSame('50,50', $builder->get('site')['sections'][$hero]['settings']['focus']);
+    }
+}

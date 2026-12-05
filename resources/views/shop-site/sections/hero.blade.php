@@ -4,6 +4,8 @@
     $heading = $site->setting($section, 'heading');
     $subheading = $site->setting($section, 'subheading');
     $button = $site->setting($section, 'button');
+    $alt = $section['settings']['image_alt'] ?? '';
+    $focus = \App\Support\ShopSite::focusPosition($section);
     $eyebrow = (\App\Models\Shop::BUSINESS_TYPES[$shop->business_type] ?? 'Barbershop').($shop->city ? ' · '.$shop->city : '');
 @endphp
 
@@ -24,7 +26,7 @@
                 </div>
             </div>
             @if ($image)
-                <img src="{{ $image }}" alt="" class="aspect-[4/3] w-full rounded-(--site-radius) object-cover" />
+                <img src="{{ $image }}" alt="{{ $alt }}" style="object-position: {{ $focus }}" class="aspect-[4/3] w-full rounded-(--site-radius) object-cover" />
             @else
                 <div class="flex aspect-[4/3] w-full items-center justify-center rounded-(--site-radius) bg-(--brand) text-(--brand-fg)">
                     @if ($shop->logoUrl())
@@ -50,7 +52,7 @@
 @else
     <section id="{{ $anchor }}" class="relative isolate scroll-mt-16 overflow-hidden bg-zinc-900 text-white">
         @if ($image)
-            <img src="{{ $image }}" alt="" class="absolute inset-0 -z-10 size-full object-cover" />
+            <img src="{{ $image }}" alt="{{ $alt }}" style="object-position: {{ $focus }}" class="absolute inset-0 -z-10 size-full object-cover" />
             <div class="absolute inset-0 -z-10 bg-linear-to-t from-black/85 via-black/55 to-black/30"></div>
         @else
             <div class="absolute inset-0 -z-10 bg-(--brand)"></div>

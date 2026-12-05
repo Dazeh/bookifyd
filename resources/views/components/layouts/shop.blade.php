@@ -7,27 +7,31 @@
     $template = $site->templateConfig();
     // In the builder's preview, links must keep showing the draft.
     $home = $preview ? $shop->previewUrl() : $shop->bookingUrl();
-    $shareImage = $site->heroImageUrl() ?? $shop->logoUrl();
+    $shareImage = $site->shareImageUrl();
+    $description = $site->pageDescription();
 @endphp
 
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" @class(['scroll-smooth', 'dark' => $site->isDark()])>
     <head>
-        @include('partials.head', ['fullTitle' => $title ?? $shop->name, 'appearance' => false, 'dark' => $site->isDark()])
-        @if ($template['font_url'])
-            <link href="{{ $template['font_url'] }}" rel="stylesheet" />
-        @endif
+        @include('partials.head', ['fullTitle' => $title ?? $site->pageTitle(), 'appearance' => false, 'dark' => $site->isDark()])
+        @foreach ($site->fontUrls() as $fontUrl)
+            <link href="{{ $fontUrl }}" rel="stylesheet" />
+        @endforeach
 
-        <meta name="description" content="{{ $shop->tagline ?: \Illuminate\Support\Str::limit((string) $shop->description, 155) ?: 'Book online with '.$shop->name.'.' }}" />
+        <meta name="description" content="{{ $description }}" />
         <meta property="og:type" content="website" />
         <meta property="og:site_name" content="{{ $shop->name }}" />
-        <meta property="og:title" content="{{ $title ?? $shop->name }}" />
+        <meta property="og:title" content="{{ $title ?? $site->pageTitle() }}" />
+        <meta property="og:description" content="{{ $description }}" />
         <meta property="og:url" content="{{ $shop->bookingUrl() }}" />
         @if ($shareImage)
             <meta property="og:image" content="{{ $shareImage }}" />
+            <meta name="twitter:card" content="summary_large_image" />
         @endif
         @if ($shop->logoUrl())
             <link rel="icon" href="{{ $shop->logoUrl() }}" />
+            <link rel="apple-touch-icon" href="{{ $shop->logoUrl() }}" />
         @endif
         @if ($preview)
             <meta name="robots" content="noindex" />
@@ -113,9 +117,12 @@
                     <a href="{{ $home }}#services" class="mt-4 inline-block rounded-(--site-radius) bg-(--brand) px-4 py-2 text-sm font-semibold text-(--brand-fg) hover:opacity-90">Book an appointment</a>
 
                     @if ($socials)
-                        <div class="mt-6 flex flex-wrap gap-4 text-sm font-medium">
+                        <div class="-ml-2 mt-5 flex gap-1">
                             @foreach ($socials as $label => $url)
-                                <a href="{{ $url }}" target="_blank" rel="noopener" class="hover:underline">{{ $label }}</a>
+                                <a href="{{ $url }}" target="_blank" rel="noopener" title="{{ $label }}" aria-label="{{ $shop->name }} on {{ $label }}"
+                                    class="flex size-10 items-center justify-center rounded-full text-(--site-muted) transition hover:bg-(--site-border) hover:text-(--site-text)">
+                                    <x-social-icon :name="$label" class="size-5" />
+                                </a>
                             @endforeach
                         </div>
                     @endif
@@ -136,5 +143,8 @@
         </footer>
 
         @fluxScripts
+        @if ($preview)
+            @include('shop-site.preview-bridge')
+        @endif
     </body>
 </html>

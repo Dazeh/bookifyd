@@ -97,12 +97,24 @@ class ShopSite
     /**
      * Section types. `fields` are what the owner can edit; an empty value falls back to
      * `default` (or to the shop's own details, see setting()).
-     *   multiple:  can be added more than once
-     *   required:  can't be hidden or removed (the booking menu)
+     *   multiple:    can be added more than once
+     *   required:    can't be hidden or removed (the booking menu)
+     *   backgrounds: which background choices it offers (see BACKGROUNDS); [] = its own look
+     *   menu:        label in the header menu, when shown there by default (null = not by default)
      */
     public const SECTIONS = [
+        'announcement' => [
+            'label' => 'Announcement bar', 'icon' => 'bell-alert', 'multiple' => false, 'required' => false,
+            'backgrounds' => [], 'menu' => null,
+            'description' => 'A strip at the top for news: holiday closures, new opening hours, a special offer.',
+            'fields' => [
+                'text' => ['type' => 'text', 'label' => 'Message', 'max' => 160, 'placeholder' => 'Closed 25–26 December. Merry Christmas!'],
+                'until' => ['type' => 'date', 'label' => 'Hide it automatically after', 'description' => 'Optional. Leave empty to keep it up until you hide it.'],
+            ],
+        ],
         'hero' => [
             'label' => 'Header banner', 'icon' => 'photo', 'multiple' => false, 'required' => false,
+            'backgrounds' => [], 'menu' => null,
             'description' => 'The big banner at the top with your name and a booking button.',
             'fields' => [
                 'layout' => ['type' => 'select', 'label' => 'Style', 'options' => ['banner' => 'Full-width photo', 'split' => 'Text beside photo', 'centered' => 'Centred text, no photo']],
@@ -110,10 +122,13 @@ class ShopSite
                 'subheading' => ['type' => 'text', 'label' => 'Subheading', 'max' => 160, 'placeholder' => 'Your tagline'],
                 'button' => ['type' => 'text', 'label' => 'Button text', 'max' => 30, 'default' => 'Book an appointment'],
                 'image' => ['type' => 'image', 'label' => 'Photo'],
+                'focus' => ['type' => 'focus', 'label' => 'Focus point'],
+                'image_alt' => ['type' => 'text', 'label' => 'Describe the photo', 'max' => 120, 'placeholder' => 'e.g. Our shop on Main Street', 'description' => 'Read out by screen readers and used by Google.'],
             ],
         ],
         'about' => [
             'label' => 'About', 'icon' => 'information-circle', 'multiple' => false, 'required' => false,
+            'backgrounds' => ['plain', 'tinted', 'brand'], 'menu' => 'About',
             'description' => 'Tell clients your story.',
             'fields' => [
                 'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'About us'],
@@ -122,14 +137,26 @@ class ShopSite
         ],
         'services' => [
             'label' => 'Services & booking', 'icon' => 'scissors', 'multiple' => false, 'required' => true,
+            'backgrounds' => ['plain', 'tinted'], 'menu' => 'Services',
             'description' => 'Your price list. Clients pick a service here to book.',
             'fields' => [
                 'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'Services & prices'],
                 'intro' => ['type' => 'text', 'label' => 'Intro', 'max' => 200, 'default' => 'Choose a service to see available times.'],
             ],
         ],
+        'offers' => [
+            'label' => 'Featured services', 'icon' => 'tag', 'multiple' => false, 'required' => false,
+            'backgrounds' => ['plain', 'tinted'], 'menu' => null,
+            'description' => 'Spotlight a few services or offers. Prices come from your service list, so they\'re always right.',
+            'fields' => [
+                'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'Popular right now'],
+                'intro' => ['type' => 'text', 'label' => 'Intro', 'max' => 200],
+                'items' => ['type' => 'offers', 'label' => 'Services', 'max' => 6],
+            ],
+        ],
         'team' => [
             'label' => 'Team', 'icon' => 'user-group', 'multiple' => false, 'required' => false,
+            'backgrounds' => ['plain', 'tinted', 'brand'], 'menu' => 'Team',
             'description' => 'Your barbers, with their photos and bios from the Team page.',
             'fields' => [
                 'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'Meet the team'],
@@ -138,29 +165,70 @@ class ShopSite
         ],
         'gallery' => [
             'label' => 'Gallery', 'icon' => 'squares-2x2', 'multiple' => false, 'required' => false,
-            'description' => 'Show off your best cuts.',
+            'backgrounds' => ['plain', 'tinted', 'brand'], 'menu' => 'Gallery',
+            'description' => 'Show off your best work.',
             'fields' => [
                 'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'Our work'],
-                'images' => ['type' => 'images', 'label' => 'Photos', 'max' => 12],
+                'images' => ['type' => 'gallery', 'label' => 'Photos', 'max' => 12],
+            ],
+        ],
+        'beforeafter' => [
+            'label' => 'Before & after', 'icon' => 'arrows-right-left', 'multiple' => false, 'required' => false,
+            'backgrounds' => ['plain', 'tinted', 'brand'], 'menu' => null,
+            'description' => 'Side-by-side transformations that visitors slide to compare.',
+            'fields' => [
+                'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'Before & after'],
+                'items' => ['type' => 'pairs', 'label' => 'Transformations', 'max' => 6],
+            ],
+        ],
+        'video' => [
+            'label' => 'Video', 'icon' => 'play-circle', 'multiple' => true, 'required' => false,
+            'backgrounds' => ['plain', 'tinted', 'brand'], 'menu' => null,
+            'description' => 'A YouTube or Vimeo video: a tour of the shop, a tutorial, a showreel.',
+            'fields' => [
+                'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80],
+                'url' => ['type' => 'video', 'label' => 'Video link', 'placeholder' => 'https://www.youtube.com/watch?v=…'],
             ],
         ],
         'reviews' => [
             'label' => 'Reviews', 'icon' => 'chat-bubble-left-right', 'multiple' => false, 'required' => false,
+            'backgrounds' => ['plain', 'tinted'], 'menu' => 'Reviews',
             'description' => 'Quotes from happy clients.',
             'fields' => [
                 'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'What our clients say'],
                 'items' => ['type' => 'reviews', 'label' => 'Reviews', 'max' => 6],
             ],
         ],
+        'faq' => [
+            'label' => 'Questions & answers', 'icon' => 'question-mark-circle', 'multiple' => false, 'required' => false,
+            'backgrounds' => ['plain', 'tinted', 'brand'], 'menu' => 'FAQ',
+            'description' => 'Answer the things people always ask: parking, walk-ins, kids\' cuts.',
+            'fields' => [
+                'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'Good to know'],
+                'items' => ['type' => 'faq', 'label' => 'Questions', 'max' => 12],
+            ],
+        ],
+        'policy' => [
+            'label' => 'Booking policy', 'icon' => 'shield-check', 'multiple' => false, 'required' => false,
+            'backgrounds' => ['plain', 'tinted', 'brand'], 'menu' => null,
+            'description' => 'Your deposit and cancellation rules, written for you from your settings.',
+            'fields' => [
+                'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'Booking policy'],
+                'body' => ['type' => 'textarea', 'label' => 'Anything else to add', 'max' => 1000, 'placeholder' => 'e.g. Please arrive 5 minutes early. Late arrivals may need to be rebooked.'],
+            ],
+        ],
         'visit' => [
             'label' => 'Location & hours', 'icon' => 'map-pin', 'multiple' => false, 'required' => false,
+            'backgrounds' => ['plain', 'tinted'], 'menu' => 'Visit us',
             'description' => 'Address, directions, contact details and opening hours.',
             'fields' => [
                 'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'Visit us'],
+                'map' => ['type' => 'toggle', 'label' => 'Show a map', 'description' => 'A Google map of your address.'],
             ],
         ],
         'cta' => [
             'label' => 'Booking banner', 'icon' => 'megaphone', 'multiple' => false, 'required' => false,
+            'backgrounds' => [], 'menu' => null,
             'description' => 'A coloured strip that nudges visitors to book.',
             'fields' => [
                 'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'Ready for your next appointment?'],
@@ -169,6 +237,7 @@ class ShopSite
         ],
         'text' => [
             'label' => 'Text block', 'icon' => 'document-text', 'multiple' => true, 'required' => false,
+            'backgrounds' => ['plain', 'tinted', 'brand'], 'menu' => null,
             'description' => 'A heading and paragraph for anything else: offers, policies, news.',
             'fields' => [
                 'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80],
@@ -177,17 +246,46 @@ class ShopSite
         ],
     ];
 
-    /** Header menu labels for sections worth linking to. */
-    private const NAV_LABELS = ['services' => 'Services', 'team' => 'Team', 'gallery' => 'Gallery', 'reviews' => 'Reviews', 'visit' => 'Visit us'];
+    /** Section background choices ('auto' = the template's own). */
+    public const BACKGROUNDS = ['auto' => 'Template default', 'plain' => 'Plain', 'tinted' => 'Tinted', 'brand' => 'Brand colour'];
+
+    /**
+     * Fonts the owner can swap in for the template's. Loaded from Bunny Fonts (GDPR-friendly).
+     * key => [name, bunny family slug and weights (null = already loaded by the app), kind]
+     */
+    public const FONTS = [
+        'instrument-sans' => ['Instrument Sans', null, 'Sans'],
+        'inter' => ['Inter', 'inter:400,500,600,700', 'Sans'],
+        'montserrat' => ['Montserrat', 'montserrat:400,500,600,700', 'Sans'],
+        'poppins' => ['Poppins', 'poppins:400,500,600,700', 'Sans'],
+        'space-grotesk' => ['Space Grotesk', 'space-grotesk:400,500,600,700', 'Sans'],
+        'oswald' => ['Oswald', 'oswald:400,500,600,700', 'Condensed'],
+        'bebas-neue' => ['Bebas Neue', 'bebas-neue:400', 'Condensed'],
+        'playfair-display' => ['Playfair Display', 'playfair-display:400,600,700', 'Serif'],
+        'cormorant-garamond' => ['Cormorant Garamond', 'cormorant-garamond:400,500,600,700', 'Serif'],
+        'dm-serif-display' => ['DM Serif Display', 'dm-serif-display:400', 'Serif'],
+        'fraunces' => ['Fraunces', 'fraunces:400,600,700', 'Serif'],
+        'lora' => ['Lora', 'lora:400,500,600,700', 'Serif'],
+    ];
+
+    public const SEO_TITLE_MAX = 70;
+
+    public const SEO_DESCRIPTION_MAX = 160;
 
     public const MAX_SECTIONS = 20;
 
-    /** @param  array<int, array{id: string, type: string, enabled: bool, settings: array}>  $sections */
+    /**
+     * @param  array<int, array{id: string, type: string, enabled: bool, settings: array, options: array}>  $sections
+     * @param  array{heading: string, body: string}  $fonts  font keys ('' = the template's)
+     * @param  array{title: string, description: string, image: ?string}  $seo
+     */
     private function __construct(
         public readonly Shop $shop,
         public readonly string $template,
         public readonly string $brandColor,
         public readonly array $sections,
+        public readonly array $fonts = ['heading' => '', 'body' => ''],
+        public readonly array $seo = ['title' => '', 'description' => '', 'image' => null],
     ) {}
 
     /** Build a clean site from stored JSON; anything missing or invalid falls back to defaults. */
@@ -221,6 +319,7 @@ class ShopSite
                 'type' => $type,
                 'enabled' => self::SECTIONS[$type]['required'] || (bool) ($raw['enabled'] ?? true),
                 'settings' => static::cleanSettings($type, is_array($raw['settings'] ?? null) ? $raw['settings'] : [], $shop),
+                'options' => static::cleanOptions($type, is_array($raw['options'] ?? null) ? $raw['options'] : []),
             ];
             $seenTypes[$type] = true;
             $seenIds[$id] = true;
@@ -228,11 +327,24 @@ class ShopSite
 
         // The booking menu always exists: without it nobody can book.
         if (! isset($seenTypes['services'])) {
-            $at = isset($sections[0]) && $sections[0]['type'] === 'hero' ? 1 : 0;
+            $at = isset($sections[0]) && in_array($sections[0]['type'], ['hero', 'announcement'], true) ? 1 : 0;
             array_splice($sections, $at, 0, [static::newSection('services', $shop)]);
         }
 
-        return new self($shop, $template, $brand, array_values($sections));
+        $fonts = is_array($data['fonts'] ?? null) ? $data['fonts'] : [];
+        $seo = is_array($data['seo'] ?? null) ? $data['seo'] : [];
+
+        return new self($shop, $template, $brand, array_values($sections),
+            [
+                'heading' => static::cleanFont($fonts['heading'] ?? null),
+                'body' => static::cleanFont($fonts['body'] ?? null),
+            ],
+            [
+                'title' => static::cleanText($seo['title'] ?? null, self::SEO_TITLE_MAX),
+                'description' => static::cleanText($seo['description'] ?? null, self::SEO_DESCRIPTION_MAX),
+                'image' => static::cleanImagePath($seo['image'] ?? null, $shop),
+            ],
+        );
     }
 
     /** What a shop gets before it has used the builder: the chosen template's sections. */
@@ -254,7 +366,13 @@ class ShopSite
             $settings['image'] = $shop->cover_path;
         }
 
-        return ['id' => static::newId(), 'type' => $type, 'enabled' => true, 'settings' => static::cleanSettings($type, $settings, $shop)];
+        return [
+            'id' => static::newId(),
+            'type' => $type,
+            'enabled' => true,
+            'settings' => static::cleanSettings($type, $settings, $shop),
+            'options' => static::cleanOptions($type, []),
+        ];
     }
 
     public static function newId(): string
@@ -264,7 +382,13 @@ class ShopSite
 
     public function toArray(): array
     {
-        return ['template' => $this->template, 'brand_color' => $this->brandColor, 'sections' => $this->sections];
+        return [
+            'template' => $this->template,
+            'brand_color' => $this->brandColor,
+            'fonts' => $this->fonts,
+            'seo' => $this->seo,
+            'sections' => $this->sections,
+        ];
     }
 
     public function withTemplate(string $template): self
@@ -324,13 +448,27 @@ class ShopSite
         return self::SECTIONS[$section['type']]['multiple'] ? 'section-'.$section['id'] : $section['type'];
     }
 
+    /** Whether a section is in the header menu: the owner's choice, else the type's default. */
+    public static function inMenu(array $section): bool
+    {
+        return $section['options']['menu'] ?? (self::SECTIONS[$section['type']]['menu'] !== null);
+    }
+
+    /** The section's name in the header menu. */
+    public static function menuLabel(array $section): string
+    {
+        return $section['options']['menu_label']
+            ?: self::SECTIONS[$section['type']]['menu']
+            ?? (filled($section['settings']['heading'] ?? null) ? Str::limit($section['settings']['heading'], 30, '') : self::SECTIONS[$section['type']]['label']);
+    }
+
     /** @return array<string, string> anchor => label, for the site's header menu. */
     public function navLinks(): array
     {
         $links = [];
         foreach ($this->visibleSections() as $section) {
-            if (isset(self::NAV_LABELS[$section['type']]) && $this->hasContent($section)) {
-                $links[static::anchor($section)] = self::NAV_LABELS[$section['type']];
+            if (static::inMenu($section) && $this->hasContent($section)) {
+                $links[static::anchor($section)] = static::menuLabel($section);
             }
         }
 
@@ -340,13 +478,133 @@ class ShopSite
     /** Sections with nothing to show (an empty gallery, say) are skipped rather than rendered blank. */
     public function hasContent(array $section): bool
     {
+        $s = $section['settings'];
+
         return match ($section['type']) {
+            'announcement' => filled($s['text']) && ! $this->announcementExpired($section),
             'about' => filled($this->setting($section, 'body')),
-            'gallery' => ! empty($section['settings']['images']),
-            'reviews' => ! empty($section['settings']['items']),
+            'gallery' => ! empty($s['images']),
+            'reviews' => collect($s['items'])->contains(fn ($r) => filled($r['quote'])),
+            'faq' => collect($s['items'])->contains(fn ($f) => filled($f['question']) && filled($f['answer'])),
+            'offers' => $this->offerServices($section)->isNotEmpty(),
+            'beforeafter' => collect($s['items'])->contains(fn ($p) => $p['before'] && $p['after']),
+            'video' => static::videoEmbedUrl($s['url']) !== null,
             'team' => $this->shop->staff()->bookable()->exists(),
-            'text' => filled($section['settings']['heading'] ?? null) || filled($section['settings']['body'] ?? null),
+            'text' => filled($s['heading'] ?? null) || filled($s['body'] ?? null),
             default => true,
+        };
+    }
+
+    /** An announcement with an end date stops showing the day after it, in the shop's timezone. */
+    public function announcementExpired(array $section): bool
+    {
+        $until = $section['settings']['until'] ?? '';
+
+        return $until !== '' && now($this->shop->timezone)->toDateString() > $until;
+    }
+
+    /** The featured services that can still be booked, in the owner's order, with their badges. */
+    public function offerServices(array $section): \Illuminate\Support\Collection
+    {
+        $items = collect($section['settings']['items'] ?? []);
+        if ($items->isEmpty()) {
+            return collect();
+        }
+
+        $services = $this->shop->services()->active()->bookableAlone()->whereIn('id', $items->pluck('service'))->get()->keyBy('id');
+
+        return $items->filter(fn ($item) => $services->has($item['service']))
+            ->map(fn ($item) => ['service' => $services[$item['service']], 'badge' => $item['badge']])
+            ->values();
+    }
+
+    /** Deposit and cancellation rules in plain words, from the shop's settings. */
+    public function policyLines(): array
+    {
+        $shop = $this->shop;
+        $lines = [];
+
+        if ($shop->canTakePayments() && $shop->deposit_type !== \App\Enums\DepositType::None) {
+            $lines[] = match ($shop->deposit_type) {
+                \App\Enums\DepositType::Fixed => 'A deposit of '.$shop->formatMoney($shop->deposit_value).' is taken when you book online, and comes off your bill.',
+                \App\Enums\DepositType::Percent => 'A '.min($shop->deposit_value, 100).'% deposit is taken when you book online, and comes off your bill.',
+                \App\Enums\DepositType::Full => 'Online bookings are paid in full when you book.',
+            };
+        }
+
+        $hours = (int) $shop->cancellation_notice_hours;
+        $lines[] = $hours > 0
+            ? 'Need to cancel or move your appointment? Please do it at least '.static::hoursPhrase($hours).' before, using the link in your confirmation email.'
+            : 'You can cancel or move your appointment any time before it starts, using the link in your confirmation email.';
+
+        if ($shop->max_advance_days) {
+            $lines[] = 'You can book up to '.$shop->max_advance_days.' '.Str::plural('day', $shop->max_advance_days).' ahead.';
+        }
+
+        return $lines;
+    }
+
+    private static function hoursPhrase(int $hours): string
+    {
+        return $hours % 24 === 0 && $hours >= 24
+            ? ($hours / 24).' '.Str::plural('day', $hours / 24)
+            : $hours.' '.Str::plural('hour', $hours);
+    }
+
+    /** A YouTube or Vimeo link as an embeddable player URL (privacy-enhanced YouTube); null if not recognised. */
+    public static function videoEmbedUrl(?string $url): ?string
+    {
+        $url = trim((string) $url);
+        if ($url === '') {
+            return null;
+        }
+
+        if (preg_match('~^(?:https?://)?(?:www\.|m\.)?(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|embed/|live/)|youtu\.be/)([A-Za-z0-9_-]{11})~', $url, $m)) {
+            return 'https://www.youtube-nocookie.com/embed/'.$m[1];
+        }
+        if (preg_match('~^(?:https?://)?(?:www\.|player\.)?vimeo\.com/(?:video/)?(\d{5,12})~', $url, $m)) {
+            return 'https://player.vimeo.com/video/'.$m[1];
+        }
+
+        return null;
+    }
+
+    /** Google map of the shop's address (no API key needed). */
+    public function mapEmbedUrl(): ?string
+    {
+        $address = $this->shop->fullAddress();
+
+        return $address ? 'https://maps.google.com/maps?q='.urlencode($this->shop->name.', '.$address).'&output=embed' : null;
+    }
+
+    /** "50% 30%": where to anchor the hero photo when it's cropped. */
+    public static function focusPosition(array $section): string
+    {
+        [$x, $y] = explode(',', $section['settings']['focus'] ?? '50,50') + [50, 50];
+
+        return ((int) $x).'% '.((int) $y).'%';
+    }
+
+    /**
+     * Attributes for the wrapper around each section: the chosen background as CSS variables.
+     * The brand background recolours the section's text, borders and buttons to suit it.
+     */
+    public function sectionStyle(array $section): string
+    {
+        $p = $this->templateConfig()['palette'];
+
+        return match ($section['options']['background']) {
+            'plain' => "--section-bg: {$p['bg']};",
+            'tinted' => "--section-bg: {$p['alt']};",
+            'brand' => (function () {
+                $bg = $this->accentColor();
+                $fg = Color::readableOn($bg);
+
+                return "--section-bg: $bg; color: $fg; --site-text: $fg; --site-muted: color-mix(in srgb, $fg 78%, $bg);"
+                    ." --site-border: color-mix(in srgb, $fg 22%, $bg); --site-surface: color-mix(in srgb, $fg 8%, $bg);"
+                    ." --site-alt: color-mix(in srgb, $fg 8%, $bg); --brand: $fg; --brand-fg: $bg;";
+            })(),
+            default => '',
         };
     }
 
@@ -366,6 +624,52 @@ class ShopSite
         return $path ? \Illuminate\Support\Facades\Storage::disk('public')->url($path) : null;
     }
 
+    /* ---------------------------------------------------------------- search & sharing */
+
+    /** The browser tab and Google result title. */
+    public function pageTitle(): string
+    {
+        return $this->seo['title'] ?: $this->shop->name.' – '.($this->shop->tagline ?: 'Book online');
+    }
+
+    /** The snippet under the title in Google, and in link previews. */
+    public function pageDescription(): string
+    {
+        return $this->seo['description']
+            ?: ($this->shop->tagline ?: Str::limit((string) $this->shop->description, self::SEO_DESCRIPTION_MAX - 5) ?: 'Book online with '.$this->shop->name.'.');
+    }
+
+    /** The picture shown when the link is shared on WhatsApp, Facebook and so on. */
+    public function shareImageUrl(): ?string
+    {
+        return static::imageUrl($this->seo['image']) ?? $this->heroImageUrl() ?? $this->shop->logoUrl();
+    }
+
+    /* ---------------------------------------------------------------- style */
+
+    /** Font stylesheets to load: the template's, plus any the owner swapped in. */
+    public function fontUrls(): array
+    {
+        $families = [];
+        foreach (['heading', 'body'] as $role) {
+            if (($key = $this->fonts[$role]) && (self::FONTS[$key][1] ?? null)) {
+                $families[] = self::FONTS[$key][1];
+            }
+        }
+
+        $urls = $this->templateConfig()['font_url'] ? [$this->templateConfig()['font_url']] : [];
+        if ($families) {
+            $urls[] = 'https://fonts.bunny.net/css?family='.implode('|', array_unique($families));
+        }
+
+        return $urls;
+    }
+
+    public function fontName(string $role): string
+    {
+        return $this->fonts[$role] ? self::FONTS[$this->fonts[$role]][0] : $this->templateConfig()['fonts'][$role];
+    }
+
     /** CSS custom properties for the template and brand colour. */
     public function cssVariables(): string
     {
@@ -383,8 +687,8 @@ class ShopSite
             '--site-muted' => $p['muted'],
             '--site-border' => $p['border'],
             '--site-radius' => $t['radius'],
-            '--font-heading' => "'{$t['fonts']['heading']}', ui-sans-serif, system-ui, sans-serif",
-            '--font-body' => "'{$t['fonts']['body']}', ui-sans-serif, system-ui, sans-serif",
+            '--font-heading' => "'{$this->fontName('heading')}', ui-sans-serif, system-ui, sans-serif",
+            '--font-body' => "'{$this->fontName('body')}', ui-sans-serif, system-ui, sans-serif",
             '--heading-transform' => $t['heading_transform'],
             '--heading-tracking' => $t['heading_tracking'],
             // Flux buttons follow the brand colour.
@@ -414,20 +718,85 @@ class ShopSite
         $clean = [];
         foreach (self::SECTIONS[$type]['fields'] as $key => $field) {
             $value = $raw[$key] ?? null;
+            $items = is_array($value) ? array_values(array_filter($value, 'is_array')) : [];
 
             $clean[$key] = match ($field['type']) {
-                'text', 'textarea' => is_scalar($value) ? Str::limit(trim((string) $value), $field['max'], '') : '',
+                'text', 'textarea' => static::cleanText($value, $field['max']),
                 'select' => is_string($value) && isset($field['options'][$value]) ? $value : array_key_first($field['options']),
+                'toggle' => (bool) $value,
+                'date' => is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) && strtotime($value) ? $value : '',
+                'focus' => is_string($value) && preg_match('/^(\d{1,3}),(\d{1,3})$/', $value, $m) && $m[1] <= 100 && $m[2] <= 100 ? "{$m[1]},{$m[2]}" : '50,50',
+                // Kept as typed (so a half-pasted link isn't wiped); only a recognised link is ever embedded.
+                'video' => static::cleanText($value, 255),
                 'image' => static::cleanImagePath($value, $shop),
-                'images' => array_values(array_slice(array_filter(array_map(fn ($p) => static::cleanImagePath($p, $shop), is_array($value) ? $value : [])), 0, $field['max'])),
-                'reviews' => array_values(array_slice(array_map(fn ($r) => [
-                    'quote' => Str::limit(trim((string) (is_array($r) ? ($r['quote'] ?? '') : '')), 400, ''),
-                    'name' => Str::limit(trim((string) (is_array($r) ? ($r['name'] ?? '') : '')), 60, ''),
-                ], is_array($value) ? array_filter($value, 'is_array') : []), 0, $field['max'])),
+                // Photos with captions. Older drafts stored bare paths.
+                'gallery' => array_values(array_slice(array_filter(array_map(fn ($img) => ($path = static::cleanImagePath(is_array($img) ? ($img['path'] ?? null) : $img, $shop))
+                    ? ['path' => $path, 'caption' => static::cleanText(is_array($img) ? ($img['caption'] ?? null) : null, 120)]
+                    : null, is_array($value) ? $value : [])), 0, $field['max'])),
+                'reviews' => array_slice(array_map(fn ($r) => [
+                    'quote' => static::cleanText($r['quote'] ?? null, 400),
+                    'name' => static::cleanText($r['name'] ?? null, 60),
+                ], $items), 0, $field['max']),
+                'faq' => array_slice(array_map(fn ($f) => [
+                    'question' => static::cleanText($f['question'] ?? null, 160),
+                    'answer' => static::cleanText($f['answer'] ?? null, 1000),
+                ], $items), 0, $field['max']),
+                'offers' => static::cleanOffers($items, $shop, $field['max']),
+                'pairs' => array_slice(array_map(fn ($pair) => [
+                    'before' => static::cleanImagePath($pair['before'] ?? null, $shop),
+                    'after' => static::cleanImagePath($pair['after'] ?? null, $shop),
+                    'caption' => static::cleanText($pair['caption'] ?? null, 120),
+                ], $items), 0, $field['max']),
             };
         }
 
         return $clean;
+    }
+
+    /** Featured services: only this shop's, each once. */
+    private static function cleanOffers(array $items, Shop $shop, int $max): array
+    {
+        if (! $items) {
+            return [];
+        }
+
+        $ids = $shop->services()->pluck('id')->all();
+        $seen = [];
+        $clean = [];
+        foreach ($items as $item) {
+            $id = (int) ($item['service'] ?? 0);
+            if (! in_array($id, $ids, true) || isset($seen[$id])) {
+                continue;
+            }
+            $seen[$id] = true;
+            $clean[] = ['service' => $id, 'badge' => static::cleanText($item['badge'] ?? null, 24)];
+        }
+
+        return array_slice($clean, 0, $max);
+    }
+
+    /** Per-section choices shared by every type: background and header-menu entry. */
+    private static function cleanOptions(string $type, array $raw): array
+    {
+        $backgrounds = self::SECTIONS[$type]['backgrounds'];
+        $background = $raw['background'] ?? 'auto';
+        $menu = $raw['menu'] ?? null;
+
+        return [
+            'background' => in_array($background, $backgrounds, true) ? $background : 'auto',
+            'menu' => is_bool($menu) ? $menu : null,
+            'menu_label' => static::cleanText($raw['menu_label'] ?? null, 24),
+        ];
+    }
+
+    private static function cleanText(mixed $value, int $max): string
+    {
+        return is_scalar($value) ? Str::limit(trim((string) $value), $max, '') : '';
+    }
+
+    private static function cleanFont(mixed $key): string
+    {
+        return is_string($key) && isset(self::FONTS[$key]) ? $key : '';
     }
 
     /** Only images this shop uploaded (its own folder, or its legacy cover photo) are allowed. */

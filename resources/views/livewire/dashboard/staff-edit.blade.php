@@ -1,5 +1,6 @@
 <?php
 
+use App\Livewire\Concerns\EditsStaffProfile;
 use App\Models\Staff;
 use App\Models\User;
 use App\Support\CurrentShop;
@@ -7,6 +8,8 @@ use Flux\Flux;
 use Livewire\Volt\Component;
 
 new class extends Component {
+    use EditsStaffProfile;
+
     public Staff $staff;
 
     public string $name = '';
@@ -32,6 +35,9 @@ new class extends Component {
         $this->role = $staff->role;
         $this->is_active = $staff->is_active;
         $this->is_bookable = $staff->is_bookable;
+        $this->instagram = (string) $staff->instagram_url;
+        $this->tiktok = (string) $staff->tiktok_url;
+        $this->facebook = (string) $staff->facebook_url;
         $this->serviceIds = $staff->services()->pluck('services.id')->map(fn ($id) => (string) $id)->all();
     }
 
@@ -52,7 +58,8 @@ new class extends Component {
             'bio' => ['nullable', 'string', 'max:1000'],
             'color' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'role' => ['required', 'in:staff,manager'],
-        ]);
+            ...$this->profileRules(),
+        ], $this->profileMessages());
 
         $email = $this->email ? strtolower($this->email) : null;
         $isOwner = $this->staff->user_id && $this->staff->user_id === $shop->owner_id;
@@ -69,13 +76,33 @@ new class extends Component {
             'user_id' => $isOwner
                 ? $this->staff->user_id
                 : ($email ? User::where('email', $email)->value('id') : null),
+            ...$this->socialColumns(),
         ]);
+
+        if ($this->photo) {
+            $this->staff->replaceAvatar($this->photo);
+            $this->photo = null;
+        }
+
+        // Show links the way they were saved (a handle becomes a full link).
+        $this->instagram = (string) $this->staff->instagram_url;
+        $this->tiktok = (string) $this->staff->tiktok_url;
+        $this->facebook = (string) $this->staff->facebook_url;
 
         $this->staff->services()->sync(
             $shop->services()->whereIn('id', array_map('intval', $this->serviceIds))->pluck('id')
         );
 
         Flux::toast(variant: 'success', text: 'Saved.');
+    }
+
+    public function removePhoto(): void
+    {
+        abort_unless($this->staff->shop_id === CurrentShop::getOrFail()->id, 404);
+
+        $this->staff->replaceAvatar(null);
+        $this->photo = null;
+        Flux::toast(text: 'Picture removed.');
     }
 
     public function with(): array
@@ -91,7 +118,11 @@ new class extends Component {
     <div>
         <flux:link :href="route('dashboard.staff')" wire:navigate class="text-sm">← Team</flux:link>
         <div class="mt-2 flex items-center gap-3">
-            <span class="flex size-12 items-center justify-center rounded-full font-semibold text-white" style="background: {{ $color }}">{{ $staff->initials() }}</span>
+            @if ($staff->avatarUrl())
+                <img src="{{ $staff->avatarUrl() }}" alt="" class="size-12 rounded-full object-cover" />
+            @else
+                <span class="flex size-12 items-center justify-center rounded-full font-semibold text-white" style="background: {{ $color }}">{{ $staff->initials() }}</span>
+            @endif
             <flux:heading size="xl">{{ $staff->name }}</flux:heading>
         </div>
     </div>
@@ -99,9 +130,11 @@ new class extends Component {
     <div class="grid gap-10 xl:grid-cols-2">
         <form wire:submit="save" class="space-y-5">
             <flux:heading size="lg">Profile</flux:heading>
+            @include('partials.staff-photo-field', ['currentUrl' => $staff->avatarUrl(), 'initials' => $staff->initials(), 'color' => $color, 'canRemove' => true])
             <flux:input wire:model="name" label="Name" required />
             <flux:input wire:model="title" label="Job title" />
             <flux:textarea wire:model="bio" label="Bio (shown on your website)" rows="2" />
+            @include('partials.staff-social-fields')
             <div class="grid grid-cols-2 gap-4">
                 <flux:input wire:model.live="color" type="color" label="Calendar colour" class="h-10" />
                 <flux:select wire:model="role" label="Access" :disabled="$isOwner">
