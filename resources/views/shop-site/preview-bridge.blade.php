@@ -24,6 +24,11 @@
         opacity: 0; transition: opacity .15s;
     }
     [data-site-section]:hover::before, [data-site-section][data-editing]::before { opacity: 1; }
+    /* Straight after a click, while the builder opens the section's settings. */
+    [data-site-section][data-opening]::before {
+        content: 'Opening ' attr(data-site-label) '…'; opacity: 1; padding-left: 26px;
+        background: #7c3aed url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='9' fill='none' stroke='%23fff' stroke-opacity='.35' stroke-width='3'/%3E%3Cpath d='M21 12a9 9 0 0 0-9-9' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round'%3E%3CanimateTransform attributeName='transform' type='rotate' from='0 12 12' to='360 12 12' dur='.8s' repeatCount='indefinite'/%3E%3C/path%3E%3C/svg%3E") no-repeat 7px center / 13px;
+    }
 </style>
 
 <script>
@@ -55,13 +60,21 @@
             if (!section) return;
             event.preventDefault();
             event.stopPropagation();
-            send({ type: 'edit', id: section.dataset.siteSection });
+
+            // Show it straight away; the builder confirms with "highlight" once the settings are open.
+            editing = section.dataset.siteSection;
+            mark();
+            document.querySelectorAll('[data-opening]').forEach((el) => el.removeAttribute('data-opening'));
+            section.setAttribute('data-opening', '');
+
+            send({ type: 'edit', id: editing });
         }, true);
 
         addEventListener('message', (event) => {
             if (event.origin !== builder || event.data?.source !== 'bookifyd-builder') return;
 
             if (event.data.type === 'highlight') {
+                document.querySelectorAll('[data-opening]').forEach((el) => el.removeAttribute('data-opening'));
                 editing = event.data.id;
                 mark();
                 if (editing && event.data.scroll) {

@@ -187,7 +187,7 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
                     'Trial ends' => $shop->trial_ends_at?->format('j M Y'),
                     'Next payment' => $shop->subscription_renews_at?->format('j M Y'),
                     'Payment failed' => $shop->payment_failed_at?->format('j M Y').($shop->payment_failed_at ? ' (grace ends '.$shop->graceEndsAt()->format('j M').')' : ''),
-                    'Extra barbers billed' => $shop->subscription_id ? $shop->billed_extra_barbers : null,
+                    'Extra team members billed' => $shop->subscription_id ? $shop->billed_extra_barbers : null,
                     'Monthly price' => $monthly,
                 ] as $label => $value)
                     <div class="flex justify-between gap-4">

@@ -3,6 +3,7 @@
 use App\Models\Shop;
 use App\Models\SiteVersion;
 use App\Support\CurrentShop;
+use App\Support\Geocoder;
 use App\Support\ImageUpload;
 use App\Support\ShopSite;
 use Flux\Flux;
@@ -69,6 +70,55 @@ new #[Title('Website')] class extends Component {
         // header, colours or fonts reloads the preview.
         $soft = preg_match('/^site\.sections\.\d+\.(settings\.|options\.background)/', $property);
         $this->saveDraft($soft ? 'soft' : 'full', coalesce: $property);
+
+        // Turning the map on: put the pin on the shop's address to start with.
+        if (preg_match('/^site\.sections\.(\d+)\.settings\.map$/', $property, $m)
+            && ($section = $this->site['sections'][$m[1]] ?? null) && $section['settings']['map'] && ! $section['settings']['pin']) {
+            $this->findPin($section['id']);
+        }
+    }
+
+    /** Drop the map pin on the shop's address. */
+    public function findPin(string $id): void
+    {
+        $i = $this->indexOf($id);
+        $this->resetErrorBag("site.sections.$i.settings.pin");
+
+        if (! $this->shop->fullAddress()) {
+            $this->addError("site.sections.$i.settings.pin", 'Add your address in Settings first, or tap the map where your shop is.');
+
+            return;
+        }
+
+        if (! $found = Geocoder::forShop($this->shop)) {
+            $this->addError("site.sections.$i.settings.pin", "We couldn't find your address on the map. Tap the map where your shop is instead.");
+
+            return;
+        }
+
+        $this->setPin($id, implode(',', $found));
+    }
+
+    /** Called by the map picker when the pin is dragged or the map tapped; '' removes the pin. */
+    public function setPin(string $id, string $pin): void
+    {
+        $i = $this->indexOf($id);
+        $this->site['sections'][$i]['settings']['pin'] = $pin;
+        $this->saveDraft('soft', coalesce: "pin.$id");   // dragging the pin about is one undo step
+
+        if ($this->site['sections'][$i]['settings']['pin']) {
+            $this->resetErrorBag("site.sections.$i.settings.pin");
+        }
+    }
+
+    /** The map picker isn't redrawn by Livewire, so tell it where the pin is now (after undo, restore and so on). */
+    private function syncPins(): void
+    {
+        foreach ($this->site['sections'] as $section) {
+            if ($section['type'] === 'visit') {
+                $this->dispatch('site-pin', id: $section['id'], pin: ShopSite::pin($section));
+            }
+        }
     }
 
     /** wire:sort callback: $id was dropped at $position. */
@@ -408,6 +458,7 @@ new #[Title('Website')] class extends Component {
         $this->site = $this->shop->site()->toArray();
         $this->editing = null;
         $this->dispatch('site-draft-saved', mode: 'full');
+        $this->syncPins();
         Flux::toast(text: 'Changes discarded. Use Undo if you change your mind.');
     }
 
@@ -437,6 +488,7 @@ new #[Title('Website')] class extends Component {
         unset($this->shop, $this->hasChanges, $this->canUndo, $this->canRedo);
 
         $this->dispatch('site-draft-saved', mode: $mode);
+        $this->syncPins();
     }
 
     private function remember(array $state, ?string $coalesce = null): void
@@ -550,7 +602,9 @@ new #[Title('Website')] class extends Component {
         <div class="mr-auto">
             <flux:heading size="lg">Website</flux:heading>
             <flux:text class="text-xs">
-                @if ($this->hasChanges)
+                @if (! $this->shop->is_published)
+                    <span class="text-amber-600 dark:text-amber-400">Not live yet</span>, only you and your team can see your site.
+                @elseif ($this->hasChanges)
                     <span class="text-amber-600 dark:text-amber-400">Unpublished changes</span>, visitors still see the last published version.
                 @else
                     Everything is published.
@@ -562,7 +616,13 @@ new #[Title('Website')] class extends Component {
             <flux:button size="sm" variant="ghost" icon="arrow-uturn-right" wire:click="redo" :disabled="! $this->canRedo" aria-label="Redo" title="Redo" />
         </div>
         <flux:button size="sm" variant="ghost" icon="clock" wire:click="$set('showHistory', true)">History</flux:button>
-        <flux:button size="sm" variant="ghost" icon="arrow-top-right-on-square" :href="$this->shop->bookingUrl()" target="_blank">View live site</flux:button>
+        @if ($this->shop->is_published)
+            <flux:button size="sm" variant="ghost" icon="arrow-top-right-on-square" :href="$this->shop->bookingUrl()" target="_blank">View live site</flux:button>
+        @else
+            {{-- Hidden sites open for the team only, showing the last published version. --}}
+            <flux:button size="sm" variant="ghost" icon="eye" :href="$this->shop->bookingUrl()" target="_blank"
+                title="Only you and your team can see it until you make it live in Settings">View site (not live yet)</flux:button>
+        @endif
         @if ($this->hasChanges)
             <flux:button size="sm" variant="ghost" wire:click="discard" wire:confirm="Throw away your unpublished changes?">Discard</flux:button>
         @endif
@@ -594,22 +654,27 @@ new #[Title('Website')] class extends Component {
             @if ($tab === 'sections')
                 <flux:text class="text-sm">Drag to reorder, or click a section here or in the preview to edit it.</flux:text>
 
-                <div wire:sort="reorder" class="space-y-2">
+                {{-- Sections only move by their own grip, so the gallery's photo list inside an open section can be dragged too. --}}
+                <div wire:sort="reorder" wire:sort:config="{ handle: '[data-section-handle]' }" class="space-y-2">
                     @foreach ($site['sections'] as $i => $section)
                         @php($type = ShopSite::SECTIONS[$section['type']])
                         <div wire:sort:item="{{ $section['id'] }}" wire:key="section-{{ $section['id'] }}"
+                            x-data="{ opening: false }"
+                            x-on:site-opening.window="opening = $event.detail.id === '{{ $section['id'] }}'"
+                            x-on:site-editing.window="opening = false"
                             @class([
                                 'rounded-lg border bg-white dark:bg-zinc-900',
                                 'border-violet-500 ring-1 ring-violet-500' => $editing === $section['id'],
                                 'border-zinc-200 dark:border-zinc-700' => $editing !== $section['id'],
                             ])>
                             <div class="flex items-center gap-1 p-2">
-                                <button type="button" wire:sort:handle class="cursor-grab rounded p-1 text-zinc-400 hover:text-zinc-700 active:cursor-grabbing dark:hover:text-zinc-200" aria-label="Drag to reorder">
+                                <button type="button" wire:sort:handle data-section-handle class="cursor-grab rounded p-1 text-zinc-400 hover:text-zinc-700 active:cursor-grabbing dark:hover:text-zinc-200" aria-label="Drag to reorder">
                                     <flux:icon.bars-3 class="size-4" />
                                 </button>
-                                <button type="button" wire:click="edit('{{ $section['id'] }}')" @class(['flex min-w-0 flex-1 items-center gap-2 text-left', 'opacity-50' => ! $section['enabled']])
+                                <button type="button" wire:click="edit('{{ $section['id'] }}')" x-on:click="opening = true" @class(['flex min-w-0 flex-1 items-center gap-2 text-left', 'opacity-50' => ! $section['enabled']])
                                     aria-expanded="{{ $editing === $section['id'] ? 'true' : 'false' }}">
-                                    <flux:icon :name="$type['icon']" class="size-4 shrink-0 text-zinc-500" />
+                                    <flux:icon :name="$type['icon']" class="size-4 shrink-0 text-zinc-500" x-show="! opening" />
+                                    <flux:icon.loading class="size-4 shrink-0 text-violet-600 dark:text-violet-400" x-show="opening" x-cloak />
                                     <span class="truncate text-sm font-medium">
                                         {{ $type['label'] }}
                                         @if ($type['multiple'] && $section['settings']['heading'])
@@ -633,7 +698,16 @@ new #[Title('Website')] class extends Component {
 
                             @if ($editing === $section['id'])
                                 @php($base = "site.sections.$i")
-                                <div class="space-y-4 border-t border-zinc-200 p-4 dark:border-zinc-700" wire:sort:ignore>
+                                {{-- Below xl the list sits far from the preview, so the settings slide up as a sheet instead. --}}
+                                <div class="fixed inset-0 z-40 bg-black/40 xl:hidden" wire:click="open(null)" aria-hidden="true"></div>
+                                <div data-section-sheet role="dialog" aria-label="Edit {{ $type['label'] }}"
+                                    class="fixed inset-x-0 bottom-0 z-50 max-h-[75vh] overflow-y-auto overscroll-contain rounded-t-2xl bg-white shadow-2xl dark:bg-zinc-900 xl:static xl:z-auto xl:max-h-none xl:overflow-visible xl:rounded-none xl:bg-transparent xl:shadow-none dark:xl:bg-transparent">
+                                <div class="sticky top-0 z-10 flex items-center gap-2 border-b border-zinc-200 bg-white px-4 py-3 dark:border-zinc-700 dark:bg-zinc-900 xl:hidden">
+                                    <flux:icon :name="$type['icon']" class="size-4 text-zinc-500" />
+                                    <flux:heading class="flex-1">{{ $type['label'] }}</flux:heading>
+                                    <flux:button size="sm" variant="primary" wire:click="open(null)">Done</flux:button>
+                                </div>
+                                <div class="space-y-4 border-zinc-200 p-4 dark:border-zinc-700 xl:border-t">
                                     <flux:text class="text-sm">{{ $type['description'] }}</flux:text>
 
                                     @foreach ($type['fields'] as $key => $field)
@@ -709,6 +783,41 @@ new #[Title('Website')] class extends Component {
                                                 @break
 
                                             @case('focus')
+                                                @break
+
+                                            @case('pin')
+                                                @if ($section['settings']['map'])
+                                                {{-- Leaflet draws the map; it's left alone by Livewire and told about changes with "site-pin". --}}
+                                                <div class="space-y-2">
+                                                    <flux:label>{{ $field['label'] }}</flux:label>
+                                                    <div wire:ignore
+                                                        x-data="{
+                                                            picker: null,
+                                                            async init() {
+                                                                this.picker = await window.siteMap(this.$refs.map, {
+                                                                    pin: {{ json_encode(ShopSite::pin($section)) }},
+                                                                    picker: true,
+                                                                    onPick: (pin) => $wire.setPin('{{ $section['id'] }}', pin),
+                                                                });
+                                                            },
+                                                        }"
+                                                        x-on:site-pin.window="$event.detail.id === '{{ $section['id'] }}' && picker?.setPin($event.detail.pin)">
+                                                        <div x-ref="map" class="relative z-0 h-64 overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700"></div>
+                                                    </div>
+                                                    <flux:error name="{{ $model }}" />
+                                                    <div class="flex flex-wrap items-center gap-2">
+                                                        <flux:button size="sm" icon="map-pin" wire:click="findPin('{{ $section['id'] }}')" wire:target="findPin" wire:loading.attr="disabled">Put it on my address</flux:button>
+                                                        @if ($value)
+                                                            <flux:button size="sm" variant="ghost" wire:click="setPin('{{ $section['id'] }}', '')">Remove pin</flux:button>
+                                                        @endif
+                                                    </div>
+                                                    @if ($value)
+                                                        <flux:description>Drag the pin, or tap the map, to put it right on your door.</flux:description>
+                                                    @else
+                                                        <flux:text class="text-sm text-amber-600 dark:text-amber-400">Tap the map where your shop is. The map shows on your site once there's a pin.</flux:text>
+                                                    @endif
+                                                </div>
+                                                @endif
                                                 @break
 
                                             @case('gallery')
@@ -789,7 +898,7 @@ new #[Title('Website')] class extends Component {
                                                         </div>
                                                     @endforeach
                                                     @if (count($value) < $field['max'] && ($left = $serviceChoices->whereNotIn('id', $chosen))->isNotEmpty())
-                                                        <flux:select x-data x-on:change="$wire.addOffer(@js($section['id']), $event.target.value); $event.target.value = ''" placeholder="Add a service…">
+                                                        <flux:select x-data x-on:change="$wire.addOffer('{{ $section['id'] }}', $event.target.value); $event.target.value = ''" placeholder="Add a service…">
                                                             @foreach ($left as $choice)
                                                                 <flux:select.option :value="$choice->id">{{ $choice->name }} · {{ $this->shop->formatMoney($choice->price) }}</flux:select.option>
                                                             @endforeach
@@ -884,6 +993,7 @@ new #[Title('Website')] class extends Component {
                                             <flux:button size="sm" variant="ghost" icon="trash" wire:click="remove('{{ $section['id'] }}')" wire:confirm="Remove this section? You can undo it.">Remove section</flux:button>
                                         @endunless
                                     </div>
+                                </div>
                                 </div>
                             @endif
                         </div>
@@ -992,7 +1102,7 @@ new #[Title('Website')] class extends Component {
                         <flux:text class="text-sm">How your site appears in search results. Leave blank to use your business name and tagline.</flux:text>
                     </div>
                     <flux:input wire:model.live.debounce.600ms="site.seo.title" label="Page title" :placeholder="$this->shop->name.' – '.($this->shop->tagline ?: 'Book online')"
-                        maxlength="{{ ShopSite::SEO_TITLE_MAX }}" :description="mb_strlen($site['seo']['title']).'/'.ShopSite::SEO_TITLE_MAX.' · Include your town, e.g. Barber in Cookstown'" />
+                        maxlength="{{ ShopSite::SEO_TITLE_MAX }}" :description="mb_strlen($site['seo']['title']).'/'.ShopSite::SEO_TITLE_MAX.' · Include your town, e.g. Hair salon in Cookstown'" />
                     <flux:textarea wire:model.live.debounce.600ms="site.seo.description" label="Description" rows="3" :placeholder="$draft->pageDescription()"
                         maxlength="{{ ShopSite::SEO_DESCRIPTION_MAX }}" :description="mb_strlen($site['seo']['description']).'/'.ShopSite::SEO_DESCRIPTION_MAX" />
 
@@ -1051,6 +1161,18 @@ new #[Title('Website')] class extends Component {
         <div wire:ignore
             x-data="{
                 device: 'desktop',
+                // The page is drawn at the device's real width and shrunk to fit the pane, so Desktop
+                // shows the desktop layout even in a narrow pane or on a phone.
+                stage: { width: 0, height: 0 },
+                get frame() {
+                    const real = this.device === 'mobile' ? 390 : Math.max(1280, this.stage.width);
+                    const scale = this.stage.width ? Math.min(1, this.stage.width / real) : 1;
+                    return { real, scale, left: Math.max(0, (this.stage.width - real * scale) / 2) };
+                },
+                get frameStyle() {
+                    const { real, scale, left } = this.frame;
+                    return `width: ${real}px; height: ${this.stage.height / scale}px; left: ${left}px; transform: scale(${scale});`;
+                },
                 base: @js($previewUrl),
                 origin: @js($previewOrigin),
                 src: @js($previewUrl),
@@ -1058,10 +1180,14 @@ new #[Title('Website')] class extends Component {
                 editing: @js($editing),
                 timer: null,
                 init() {
+                    new ResizeObserver(([entry]) => this.stage = { width: entry.contentRect.width, height: entry.contentRect.height }).observe(this.$refs.stage);
                     window.addEventListener('message', (event) => {
                         if (event.origin !== this.origin || event.data?.source !== 'bookifyd-preview') return;
                         if (event.data.type === 'scroll') this.y = event.data.y;
-                        if (event.data.type === 'edit') $wire.open(event.data.id);
+                        if (event.data.type === 'edit') {
+                            window.dispatchEvent(new CustomEvent('site-opening', { detail: { id: event.data.id } }));
+                            $wire.open(event.data.id);
+                        }
                         if (event.data.type === 'ready') this.post({ type: 'highlight', id: this.editing, scroll: false });
                     });
                 },
@@ -1084,14 +1210,15 @@ new #[Title('Website')] class extends Component {
             class="xl:sticky xl:top-20 xl:self-start">
             <div class="mb-2 flex items-center justify-between">
                 <flux:text class="text-sm">Preview of your unpublished changes. Click a section to edit it.</flux:text>
-                <div class="flex gap-1">
+                <div class="flex items-center gap-1">
+                    <span class="mr-1 text-xs text-zinc-500 tabular-nums" x-show="frame.scale < 1" x-text="Math.round(frame.scale * 100) + '%'" x-cloak></span>
                     <flux:button size="xs" icon="computer-desktop" x-on:click="device = 'desktop'" x-bind:class="device === 'desktop' && 'bg-zinc-100 dark:bg-zinc-700'" variant="ghost" aria-label="Desktop preview" />
                     <flux:button size="xs" icon="device-phone-mobile" x-on:click="device = 'mobile'" x-bind:class="device === 'mobile' && 'bg-zinc-100 dark:bg-zinc-700'" variant="ghost" aria-label="Mobile preview" />
                 </div>
             </div>
-            <div class="flex justify-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900">
-                <iframe x-ref="frame" x-bind:src="src" title="Website preview" class="h-[calc(100vh-11rem)] min-h-[480px] bg-white transition-all"
-                    x-bind:class="device === 'mobile' ? 'w-[390px]' : 'w-full'"></iframe>
+            <div x-ref="stage" class="relative h-[calc(100vh-11rem)] min-h-[480px] overflow-hidden rounded-xl border border-zinc-200 bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900">
+                <iframe x-ref="frame" x-bind:src="src" title="Website preview" class="absolute top-0 origin-top-left bg-white"
+                    x-bind:style="frameStyle" style="width: 100%; height: 100%"></iframe>
             </div>
         </div>
     </div>

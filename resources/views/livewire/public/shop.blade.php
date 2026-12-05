@@ -242,8 +242,24 @@ new #[Layout('components.layouts.shop')] class extends Component {
         return $this->shop->openingHours->groupBy('day_of_week');
     }
 
+    /** The shop asks clients to log in before booking (not in the builder's preview). */
+    #[Computed]
+    public function mustLogIn(): bool
+    {
+        return $this->shop->require_login && ! Auth::check() && ! $this->preview;
+    }
+
     public function selectService(int $id): void
     {
+        // Logging in first: they come back to this service afterwards.
+        if ($this->mustLogIn) {
+            abort_unless($this->shop->services()->active()->bookableAlone()->whereKey($id)->exists(), 404);
+            $this->serviceId = $id;
+            $this->login();
+
+            return;
+        }
+
         $this->serviceId = $id;
         $this->extraIds = [];
         $this->forgetChoices();
@@ -359,6 +375,12 @@ new #[Layout('components.layouts.shop')] class extends Component {
 
     public function book(BookingService $bookings): void
     {
+        if ($this->mustLogIn) {
+            $this->login();
+
+            return;
+        }
+
         $this->validate([
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:255'],
@@ -592,13 +614,13 @@ new #[Layout('components.layouts.shop')] class extends Component {
                 @if ($step === 'details')
                     <h2 class="site-heading mb-4 text-xl font-semibold">Your details</h2>
 
-                    @guest
+                    @if (! $this->mustLogIn && Auth::guest())
                         <flux:callout icon="user" class="mb-6">
                             <flux:callout.text>
                                 Have an account? <flux:link wire:click="login" class="cursor-pointer">Log in</flux:link> to manage all your bookings in one place. Otherwise just fill in your details.
                             </flux:callout.text>
                         </flux:callout>
-                    @endguest
+                    @endif
 
                     <form wire:submit="book" class="space-y-5">
                         <flux:input wire:model="name" label="Full name" autocomplete="name" required />

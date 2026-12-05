@@ -19,7 +19,8 @@ new class extends Component {
 
     public function mount(Shop $shop): void
     {
-        abort_unless($shop->is_published, 404);
+        // Like the site itself: public once published, and the shop's own team can use it before then.
+        abort_unless($shop->is_published || Auth::user()?->canAccessShop($shop), 404);
         $this->shop = $shop;
 
         if (! Auth::check()) {

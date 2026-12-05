@@ -14,8 +14,8 @@
         <div class="absolute inset-0 -z-10 [background:radial-gradient(60rem_30rem_at_15%_-10%,rgb(139_92_246/0.35),transparent),radial-gradient(40rem_30rem_at_95%_40%,rgb(56_189_248/0.18),transparent)]"></div>
         <div class="absolute inset-0 -z-10 opacity-[0.07] [background-image:linear-gradient(white_1px,transparent_1px),linear-gradient(90deg,white_1px,transparent_1px)] [background-size:48px_48px] [mask-image:radial-gradient(ellipse_at_center,black,transparent_75%)]"></div>
 
-        <div class="mx-auto grid max-w-6xl items-center gap-14 px-4 py-20 sm:py-24 lg:grid-cols-[1.1fr_0.9fr] lg:py-28">
-            <div>
+        <div class="mx-auto grid max-w-6xl grid-cols-1 items-center gap-14 px-4 py-20 sm:py-24 lg:grid-cols-[1.1fr_0.9fr] lg:py-28">
+            <div class="min-w-0">
                 <span class="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-zinc-300">
                     <span class="size-1.5 rounded-full bg-emerald-400"></span> Barbers · Hair · Nails · Beauty
                 </span>
@@ -113,7 +113,7 @@
         <div class="mt-10 grid gap-6 md:grid-cols-3">
             @foreach ([
                 ['magnifying-glass', 'Find your salon', 'Search by name, town or treatment and see each shop’s services, prices and team.'],
-                ['clock', 'Pick a time that suits', 'Live availability for every barber, so the time you choose is really free.'],
+                ['clock', 'Pick a time that suits', 'Live availability for everyone on the team, so the time you choose is really free.'],
                 ['check-badge', 'You’re booked', 'Instant confirmation by email, a reminder before you go, and easy changes online.'],
             ] as $i => [$icon, $title, $text])
                 <div class="relative rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
@@ -209,7 +209,7 @@
             <div class="mt-20 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
                 @foreach ([
                     ['paint-brush', 'Your own website', 'Pick a design, add your photos and colours, and drag sections into place.'],
-                    ['calendar-days', 'Online booking 24/7', 'Live availability for every barber on the team, on any device.'],
+                    ['calendar-days', 'Online booking 24/7', 'Live availability for everyone on your team, on any device.'],
                     ['banknotes', 'Deposits that stop no-shows', 'A fixed, percentage or full deposit by card, paid straight to you with Stripe.'],
                     ['bell-alert', 'Automatic reminders', 'Confirmation and reminder emails go out on their own, so clients turn up.'],
                     ['user-group', 'Team & rota', 'Working hours, holidays and the services each person offers.'],
@@ -245,7 +245,7 @@
                         <span class="text-zinc-500">/ month</span>
                     </div>
                     <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-                        Includes {{ $included }} {{ Str::plural('barber', $included) }}. Each extra barber is {{ $money($prices['extra']) }} a month.
+                        Includes {{ $included }} {{ Str::plural('team member', $included) }}. Each extra team member is {{ $money($prices['extra']) }} a month.
                     </p>
                 @else
                     <div class="text-5xl font-semibold tracking-tight">Free</div>

@@ -41,6 +41,7 @@ class Shop extends Model
         return [
             'is_published' => 'boolean',
             'allow_staff_selection' => 'boolean',
+            'require_login' => 'boolean',
             'stripe_charges_enabled' => 'boolean',
             'deposit_type' => DepositType::class,
             'site' => 'array',

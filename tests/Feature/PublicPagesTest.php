@@ -36,7 +36,7 @@ class PublicPagesTest extends TestCase
             ->on('get', '/v1/prices/price_base', ['id' => 'price_base', 'object' => 'price', 'unit_amount' => 2900, 'currency' => 'gbp'])
             ->on('get', '/v1/prices/price_extra', ['id' => 'price_extra', 'object' => 'price', 'unit_amount' => 1000, 'currency' => 'gbp']);
 
-        $this->get('/')->assertOk()->assertSee('£29')->assertSee('Each extra barber is £10 a month')->assertSee('Start your 14-day free trial');
+        $this->get('/')->assertOk()->assertSee('£29')->assertSee('Each extra team member is £10 a month')->assertSee('Start your 14-day free trial');
 
         \Tests\Fakes\FakeStripe::uninstall();
     }

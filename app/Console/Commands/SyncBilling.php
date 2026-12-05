@@ -6,12 +6,12 @@ use App\Models\Shop;
 use App\Services\BillingService;
 use Illuminate\Console\Command;
 
-/** Nightly safety net: re-read each subscription from Stripe and re-check the barber count. */
+/** Nightly safety net: re-read each subscription from Stripe and re-check the team size. */
 class SyncBilling extends Command
 {
     protected $signature = 'billing:sync';
 
-    protected $description = 'Refresh shop subscriptions from Stripe and bill the current number of barbers';
+    protected $description = 'Refresh shop subscriptions from Stripe and bill the current number of team members';
 
     public function handle(BillingService $billing): int
     {

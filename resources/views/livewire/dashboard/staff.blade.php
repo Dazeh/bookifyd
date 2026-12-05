@@ -75,7 +75,7 @@ new #[Title('Team')] class extends Component {
             @if (\App\Support\CurrentShop::getOrFail()->billingState() !== 'free'
                 && ($billingPrices = rescue(fn () => app(\App\Services\BillingService::class)->pricesFor(\App\Support\CurrentShop::getOrFail()), report: true)))
                 <flux:text class="mt-2 text-sm">
-                    Your plan includes {{ config('billing.included_barbers') }} bookable {{ Str::plural('barber', config('billing.included_barbers')) }}.
+                    Your plan includes {{ config('billing.included_barbers') }} bookable {{ Str::plural('team member', config('billing.included_barbers')) }}.
                     Each extra one is {{ \App\Support\Money::format($billingPrices['extra'], $billingPrices['currency']) }}/month, charged only for the days they're on the team.
                 </flux:text>
             @endif

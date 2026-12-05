@@ -10,6 +10,7 @@ use App\Support\ImageUpload;
 use App\Support\ShopSite;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Volt\Volt;
 use Tests\Concerns\CreatesShop;
@@ -25,6 +26,12 @@ class WebsiteBuilderExtrasTest extends TestCase
         parent::setUp();
         $this->createShop(['name' => 'Sharp Fade Barbers', 'city' => 'Belfast', 'address_line1' => '1 High St', 'is_published' => true]);
         $this->actingAs($this->owner);
+
+        // OpenStreetMap's address search: finds "1 High St, Belfast".
+        Http::preventStrayRequests();
+        Http::fake(['nominatim.openstreetmap.org/*' => fn ($request) => Http::response(
+            str_contains($request['q'], 'High St') ? [['lat' => '54.5973', 'lon' => '-5.9301']] : []
+        )]);
     }
 
     private function index($builder, string $type): int|false
@@ -117,6 +124,15 @@ class WebsiteBuilderExtrasTest extends TestCase
             ->assertSee('£20');
     }
 
+    public function test_the_add_a_service_menu_calls_the_builder_with_the_section(): void
+    {
+        $builder = Volt::test('dashboard.website')->call('add', 'offers');
+        $offers = $this->id($builder, 'offers');
+
+        // Blade directives don't run inside component attributes, so check the real id is there.
+        $builder->assertSeeHtml("\$wire.addOffer('$offers', \$event.target.value)")->assertDontSeeHtml('@js(');
+    }
+
     public function test_video_links_are_recognised(): void
     {
         $this->assertSame('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ', ShopSite::videoEmbedUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10'));
@@ -153,11 +169,89 @@ class WebsiteBuilderExtrasTest extends TestCase
             ->assertSee('Our story')
             ->assertSee('fonts.bunny.net/css?family=bebas-neue:400', false)
             ->assertSee('--font-heading: &#039;Bebas Neue&#039;', false)
-            ->assertSee('maps.google.com/maps?q=', false);
+            ->assertSee('window.siteMap($el, { pin: [54.5973,-5.9301]', false)   // turning the map on dropped the pin on the address
+            ->assertSee('destination=54.5973,-5.9301', false)
+            ->assertDontSee('maps.google.com/maps?q=', false);
+
+        // The directions buttons (header banner and location) are on unless they're switched off.
+        $builder->set("site.sections.$visit.settings.directions", false)
+            ->set('site.sections.'.$this->index($builder, 'hero').'.settings.directions', false)
+            ->call('publish');
+        $this->get($this->shop->bookingUrl())->assertDontSee('Get directions');
 
         // A background a section doesn't offer is ignored.
         $builder->set("site.sections.$visit.options.background", 'brand');
         $this->assertSame('auto', $builder->get('site')['sections'][$visit]['options']['background']);
+    }
+
+    public function test_the_map_pin_can_be_moved_found_and_removed(): void
+    {
+        $builder = Volt::test('dashboard.website');
+        $visit = $this->index($builder, 'visit');
+        $id = $this->id($builder, 'visit');
+        $pin = fn () => $builder->get('site')['sections'][$visit]['settings']['pin'];
+
+        $builder->call('setPin', $id, '54.60001234,-5.93')->assertDispatched('site-pin', id: $id, pin: [54.600012, -5.93]);
+        $this->assertSame('54.600012,-5.93', $pin());
+
+        $builder->call('setPin', $id, '200,10');   // not a real place
+        $this->assertSame('', $pin());
+
+        $builder->call('findPin', $id)->assertHasNoErrors();
+        $this->assertSame('54.5973,-5.9301', $pin());
+
+        // An address the map can't find: say so, and leave the pin alone.
+        $this->shop->update(['address_line1' => 'Nowhere Lane', 'city' => 'Atlantis', 'postcode' => null]);
+        $builder->call('setPin', $id, '')->call('findPin', $id)->assertHasErrors("site.sections.$visit.settings.pin");
+        $this->assertSame('', $pin());
+
+        // No pin, no map on the site (even with the map switched on), and nothing from Google.
+        $builder->set("site.sections.$visit.settings.map", true)->call('publish');
+        $this->get($this->shop->bookingUrl())->assertDontSee('window.siteMap', false)->assertDontSee('maps.google.com/maps?q=', false)
+            ->assertSee('Get directions');   // still on for sites saved before the option existed
+    }
+
+    public function test_clicking_the_preview_of_a_brand_new_site_opens_the_section(): void
+    {
+        // Nothing saved yet: the builder and the preview each build the template's sections.
+        $this->shop->update(['site' => null, 'site_draft' => null]);
+        $builder = Volt::test('dashboard.website');
+
+        $previewIds = collect($this->shop->fresh()->site(draft: true)->sections)->pluck('id');
+        $this->assertSame($previewIds->all(), collect($builder->get('site')['sections'])->pluck('id')->all());
+
+        $builder->call('open', $previewIds[1])->assertSet('editing', $previewIds[1]);
+    }
+
+    public function test_the_preview_pane_script_is_not_cut_short(): void
+    {
+        // A double quote inside an x-data attribute ends it early and the rest shows up as text on the page.
+        $dom = new \DOMDocument;
+        @$dom->loadHTML(Volt::test('dashboard.website')->html());
+        $scripts = collect(iterator_to_array((new \DOMXPath($dom))->query('//*[@x-data]')))->map->getAttribute('x-data');
+
+        $preview = $scripts->first(fn ($js) => str_contains($js, "device: 'desktop'"));
+        $this->assertNotNull($preview);
+        $this->assertStringContainsString('observe(this.$refs.stage)', $preview);
+        $this->assertStringContainsString('saved(mode)', $preview);
+    }
+
+    public function test_the_top_bar_says_when_the_site_is_not_live_yet(): void
+    {
+        Volt::test('dashboard.website')->assertSee('View live site')->assertDontSee('not live yet');
+
+        $this->shop->update(['is_published' => false]);
+        Volt::test('dashboard.website')->assertSee('View site (not live yet)')->assertSee('Not live yet')
+            ->assertDontSee('View live site')->assertDontSee('Everything is published');
+    }
+
+    public function test_gallery_photos_can_be_dragged_inside_an_open_section(): void
+    {
+        // An ignore marker round the open section's settings would stop the photo list inside it dragging too.
+        $builder = Volt::test('dashboard.website');
+        $builder->call('add', 'gallery')
+            ->assertSeeHtml("wire:sort:config=\"{ handle: '[data-section-handle]' }\"")
+            ->assertDontSeeHtml('wire:sort:ignore');
     }
 
     public function test_undo_and_redo(): void

@@ -67,7 +67,7 @@ new #[Layout('components.layouts.admin'), Title('Shops')] class extends Componen
                     <th class="px-4 py-3">Shop</th>
                     <th class="px-4 py-3">Owner</th>
                     <th class="px-4 py-3">Status</th>
-                    <th class="px-4 py-3 text-right">Barbers</th>
+                    <th class="px-4 py-3 text-right">Team</th>
                     <th class="px-4 py-3 text-right">Bookings (30 days)</th>
                     <th class="px-4 py-3">Joined</th>
                 </tr>

@@ -30,8 +30,8 @@ class SubscriptionPriceChanging extends Notification
             ->subject(($up ? 'Your' : 'Good news: your')." $app price is changing")
             ->greeting("Hello {$notifiable->name},")
             ->line("We're changing the price of $app for {$this->shop->name}, $from.")
-            ->line('**Monthly plan:** '.$money($this->change->base_amount).' (includes '.config('billing.included_barbers').' '.str('barber')->plural(config('billing.included_barbers')).')')
-            ->line('**Each extra barber:** '.$money($this->change->extra_amount).' a month');
+            ->line('**Monthly plan:** '.$money($this->change->base_amount).' (includes '.config('billing.included_barbers').' '.str('team member')->plural(config('billing.included_barbers')).')')
+            ->line('**Each extra team member:** '.$money($this->change->extra_amount).' a month');
 
         if ($this->current !== $this->new) {
             $mail->line('With your current team, that takes your monthly bill from '.$money($this->current).' to **'.$money($this->new).'**.');

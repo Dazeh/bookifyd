@@ -108,7 +108,7 @@ new #[Title('Billing')] class extends Component {
             <flux:callout icon="megaphone" variant="secondary" heading="Prices change on {{ $priceChange->effective_at->format('j F Y') }}">
                 <flux:callout.text>
                     From your first payment after that date the plan is {{ $priceChange->money($priceChange->base_amount) }} a month,
-                    plus {{ $priceChange->money($priceChange->extra_amount) }} for each extra barber.
+                    plus {{ $priceChange->money($priceChange->extra_amount) }} for each extra team member.
                 </flux:callout.text>
             </flux:callout>
         @endif
@@ -119,11 +119,11 @@ new #[Title('Billing')] class extends Component {
                 <flux:heading size="lg">Your plan</flux:heading>
                 <dl class="mt-4 space-y-2 text-sm">
                     <div class="flex justify-between gap-4">
-                        <dt>Monthly plan <span class="text-zinc-500">(includes {{ $included }} {{ Str::plural('barber', $included) }})</span></dt>
+                        <dt>Monthly plan <span class="text-zinc-500">(includes {{ $included }} {{ Str::plural('team member', $included) }})</span></dt>
                         <dd>{{ $money($prices['base']) }}</dd>
                     </div>
                     <div class="flex justify-between gap-4">
-                        <dt>Extra barbers <span class="text-zinc-500">({{ $extra }} × {{ $money($prices['extra']) }})</span></dt>
+                        <dt>Extra team members <span class="text-zinc-500">({{ $extra }} × {{ $money($prices['extra']) }})</span></dt>
                         <dd>{{ $money($extra * $prices['extra']) }}</dd>
                     </div>
                     <div class="flex justify-between gap-4 border-t border-zinc-200 pt-2 font-semibold dark:border-zinc-700">
@@ -132,7 +132,7 @@ new #[Title('Billing')] class extends Component {
                     </div>
                 </dl>
                 <flux:text class="mt-4 text-sm">
-                    You have {{ $barbers }} bookable {{ Str::plural('barber', $barbers) }}. Each one beyond {{ $included }} adds {{ $money($prices['extra']) }} a month;
+                    You have {{ $barbers }} bookable {{ Str::plural('team member', $barbers) }}. Each one beyond {{ $included }} adds {{ $money($prices['extra']) }} a month;
                     adding or removing someone mid-month is charged or credited for just the days left.
                 </flux:text>
             </section>

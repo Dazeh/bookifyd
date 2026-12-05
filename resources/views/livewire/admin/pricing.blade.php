@@ -53,7 +53,7 @@ new #[Layout('components.layouts.admin'), Title('Plans & pricing')] class extend
             'currency' => ['required', 'in:gbp,eur,usd,aud,cad'],
             'appliesTo' => ['required', 'in:new,everyone'],
             'notice' => ['required', 'integer', 'min:0', 'max:90'],
-        ], [], ['base' => 'monthly price', 'extra' => 'extra barber price']);
+        ], [], ['base' => 'monthly price', 'extra' => 'extra team member price']);
 
         return [Money::toMinor($this->base), Money::toMinor($this->extra)];
     }
@@ -136,7 +136,7 @@ new #[Layout('components.layouts.admin'), Title('Plans & pricing')] class extend
             <flux:callout.heading>Price change on {{ $change->effective_at->format('j F Y') }}</flux:callout.heading>
             <flux:callout.text>
                 {{ count($change->notified_shop_ids ?? []) }} existing {{ Str::plural('subscriber', count($change->notified_shop_ids ?? [])) }} move to
-                {{ $change->money($change->base_amount) }} + {{ $change->money($change->extra_amount) }} per extra barber, from their next bill after that date. They've been emailed.
+                {{ $change->money($change->base_amount) }} + {{ $change->money($change->extra_amount) }} per extra team member, from their next bill after that date. They've been emailed.
             </flux:callout.text>
         </flux:callout>
     @endforeach
@@ -146,10 +146,10 @@ new #[Layout('components.layouts.admin'), Title('Plans & pricing')] class extend
         <flux:heading size="lg">Current prices</flux:heading>
         @if ($this->prices)
             <dl class="mt-4 space-y-2 text-sm">
-                <div class="flex justify-between gap-4"><dt>Monthly plan <span class="text-zinc-500">(includes {{ $included }} {{ Str::plural('barber', $included) }})</span></dt><dd class="font-medium">{{ $money($this->prices['base']) }}</dd></div>
-                <div class="flex justify-between gap-4"><dt>Each extra barber</dt><dd class="font-medium">{{ $money($this->prices['extra']) }}</dd></div>
+                <div class="flex justify-between gap-4"><dt>Monthly plan <span class="text-zinc-500">(includes {{ $included }} {{ Str::plural('team member', $included) }})</span></dt><dd class="font-medium">{{ $money($this->prices['base']) }}</dd></div>
+                <div class="flex justify-between gap-4"><dt>Each extra team member</dt><dd class="font-medium">{{ $money($this->prices['extra']) }}</dd></div>
             </dl>
-            <flux:text class="mt-3 text-xs">Shops that joined at older prices keep theirs unless you move everyone. Barbers included is set with BILLING_INCLUDED_BARBERS in .env, because changing it would change every shop's bill straight away.</flux:text>
+            <flux:text class="mt-3 text-xs">Shops that joined at older prices keep theirs unless you move everyone. The number of team members included is set with BILLING_INCLUDED_BARBERS in .env, because changing it would change every shop's bill straight away.</flux:text>
         @else
             <flux:text class="mt-2">No prices yet, so billing is off and every shop is free. Set them below to switch billing on.</flux:text>
         @endif
@@ -162,7 +162,7 @@ new #[Layout('components.layouts.admin'), Title('Plans & pricing')] class extend
 
             <div class="grid gap-4 sm:grid-cols-3">
                 <flux:input wire:model="base" label="Monthly plan" inputmode="decimal" placeholder="29" />
-                <flux:input wire:model="extra" label="Each extra barber" inputmode="decimal" placeholder="10" />
+                <flux:input wire:model="extra" label="Each extra team member" inputmode="decimal" placeholder="10" />
                 @if (! $this->prices)
                     <flux:select wire:model="currency" label="Currency">
                         @foreach (['gbp' => 'GBP (£)', 'eur' => 'EUR (€)', 'usd' => 'USD ($)', 'aud' => 'AUD (A$)', 'cad' => 'CAD (C$)'] as $code => $label)
@@ -207,7 +207,7 @@ new #[Layout('components.layouts.admin'), Title('Plans & pricing')] class extend
                         <tr>
                             <th class="px-4 py-3">Changed</th>
                             <th class="px-4 py-3">Plan</th>
-                            <th class="px-4 py-3">Extra barber</th>
+                            <th class="px-4 py-3">Extra team member</th>
                             <th class="px-4 py-3">Applies to</th>
                         </tr>
                     </thead>
@@ -251,7 +251,7 @@ new #[Layout('components.layouts.admin'), Title('Plans & pricing')] class extend
         <div class="space-y-5">
             <flux:heading size="lg">{{ $this->prices ? 'Change prices?' : 'Switch billing on?' }}</flux:heading>
             <ul class="list-disc space-y-2 pl-5 text-sm">
-                <li>New sign-ups pay <strong>{{ is_numeric($base) ? $money(\App\Support\Money::toMinor($base)) : $base }}</strong> a month (includes {{ $included }} {{ Str::plural('barber', $included) }}), plus <strong>{{ is_numeric($extra) ? $money(\App\Support\Money::toMinor($extra)) : $extra }}</strong> per extra barber.</li>
+                <li>New sign-ups pay <strong>{{ is_numeric($base) ? $money(\App\Support\Money::toMinor($base)) : $base }}</strong> a month (includes {{ $included }} {{ Str::plural('team member', $included) }}), plus <strong>{{ is_numeric($extra) ? $money(\App\Support\Money::toMinor($extra)) : $extra }}</strong> per extra team member.</li>
                 @if (! $this->prices)
                     <li>Every existing shop will need to subscribe (with a {{ $trialDays }}-day free trial) to keep using {{ config('app.name') }}. Mark any shop as free in Shops first if it shouldn't pay.</li>
                 @elseif ($appliesTo === 'everyone')

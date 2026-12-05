@@ -6,6 +6,9 @@
             @if ($intro = $site->setting($section, 'intro'))
                 <p class="mt-2 text-(--site-muted)">{{ $intro }}</p>
             @endif
+            @if ($this->mustLogIn)
+                <p class="mt-2 text-sm text-(--site-muted)">You'll be asked to log in, or create a free account, to book.</p>
+            @endif
         </div>
 
         @forelse ($categories as $category)

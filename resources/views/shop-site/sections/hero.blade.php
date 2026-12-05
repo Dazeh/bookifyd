@@ -20,8 +20,8 @@
                 @endif
                 <div class="mt-8 flex flex-wrap items-center gap-4">
                     <a href="#services" class="rounded-(--site-radius) bg-(--brand) px-5 py-3 text-sm font-semibold text-(--brand-fg) hover:opacity-90">{{ $button }}</a>
-                    @if ($shop->mapsUrl())
-                        <a href="{{ $shop->mapsUrl() }}" target="_blank" rel="noopener" class="text-sm font-semibold underline-offset-4 hover:underline">Get directions</a>
+                    @if ($section['settings']['directions'] && ($directions = $site->directionsUrl()))
+                        <a href="{{ $directions }}" target="_blank" rel="noopener" class="text-sm font-semibold underline-offset-4 hover:underline">Get directions</a>
                     @endif
                 </div>
             </div>
@@ -67,8 +67,8 @@
             @endif
             <div class="mt-8 flex flex-wrap gap-3">
                 <a href="#services" class="rounded-(--site-radius) bg-white px-5 py-3 text-sm font-semibold text-zinc-900 shadow-sm hover:bg-zinc-100">{{ $button }}</a>
-                @if ($shop->mapsUrl())
-                    <a href="{{ $shop->mapsUrl() }}" target="_blank" rel="noopener" class="rounded-(--site-radius) px-5 py-3 text-sm font-semibold text-white ring-1 ring-white/40 hover:bg-white/10">Get directions</a>
+                @if ($section['settings']['directions'] && ($directions = $site->directionsUrl()))
+                    <a href="{{ $directions }}" target="_blank" rel="noopener" class="rounded-(--site-radius) px-5 py-3 text-sm font-semibold text-white ring-1 ring-white/40 hover:bg-white/10">Get directions</a>
                 @endif
             </div>
         </div>

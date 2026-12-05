@@ -89,6 +89,15 @@ class ShopSubdomainTest extends TestCase
         $this->actingAs($hidden->owner)->get('http://hidden-cuts.barber.test/')->assertOk()->assertSee('Preview');
     }
 
+    public function test_the_team_can_open_my_bookings_on_their_unpublished_site(): void
+    {
+        $hidden = Shop::factory()->create(['slug' => 'hidden-cuts', 'is_published' => false]);
+
+        $this->get('http://hidden-cuts.barber.test/my-bookings')->assertNotFound();
+        $this->actingAs(User::factory()->create())->get('http://hidden-cuts.barber.test/my-bookings')->assertNotFound();
+        $this->actingAs($hidden->owner)->get('http://hidden-cuts.barber.test/my-bookings')->assertOk();
+    }
+
     public function test_old_book_links_redirect_permanently_to_the_subdomain(): void
     {
         $this->get('http://barber.test/book/sharp-fade?service=5')
@@ -158,6 +167,38 @@ class ShopSubdomainTest extends TestCase
         // Another shop's subdomain can't show it.
         Shop::factory()->create(['slug' => 'other-shop']);
         $this->get("http://other-shop.barber.test/booking/{$booking->uuid}")->assertNotFound();
+    }
+
+    public function test_a_shop_can_require_clients_to_log_in_to_book(): void
+    {
+        $this->booking($this->shop)->delete();
+        $haircut = $this->shop->services()->first();
+        $this->shop->update(['require_login' => true]);
+        $bookings = \App\Models\Booking::count();
+
+        // Signed out: picking a service goes to the shop's login, and comes back to that service.
+        $this->get('http://sharp-fade.barber.test/')->assertSee("You'll be asked to log in", false);
+        Volt::test('public.shop', ['shop' => $this->shop])
+            ->call('selectService', $haircut->id)
+            ->assertRedirect('http://sharp-fade.barber.test/login?return='.urlencode('/?service='.$haircut->id));
+
+        // Booking can't be forced through without logging in.
+        Volt::test('public.shop', ['shop' => $this->shop])
+            ->set('serviceId', $haircut->id)->set('date', '2027-01-06')->set('time', '11:00')->set('step', 'details')
+            ->set('name', 'Pat Client')->set('email', 'pat@example.com')->set('phone', '07700 900000')
+            ->call('book')
+            ->assertRedirectContains('/login');
+        $this->assertSame($bookings, \App\Models\Booking::count());
+
+        // Logged in: books as normal, against their account.
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        Volt::test('public.shop', ['shop' => $this->shop])
+            ->call('selectService', $haircut->id)->assertNoRedirect()
+            ->call('selectDate', '2027-01-06')->call('selectTime', '11:00')
+            ->set('phone', '07700 900000')
+            ->call('book')->assertHasNoErrors();
+        $this->assertSame(1, $user->bookings()->count());
     }
 
     public function test_finishing_a_booking_goes_to_the_confirmation_on_the_shop_site(): void

@@ -92,6 +92,20 @@ class ShopSite
             'hero' => 'split',
             'sections' => ['hero', 'about', 'services', 'gallery', 'team', 'reviews', 'visit', 'cta'],
         ],
+        'luxe' => [
+            'dark' => true,
+            'label' => 'Luxe',
+            'brand' => '#c9a54c',
+            'description' => 'Deep navy and gold with refined serif headings. Upmarket and polished.',
+            'fonts' => ['heading' => 'DM Serif Display', 'body' => 'Inter'],
+            'font_url' => 'https://fonts.bunny.net/css?family=dm-serif-display:400|inter:400,500,600,700',
+            'heading_transform' => 'none',
+            'heading_tracking' => '0',
+            'palette' => ['bg' => '#0d1321', 'surface' => '#151d2e', 'alt' => '#111827', 'text' => '#f4efe6', 'muted' => '#a9a296', 'border' => '#263147'],
+            'radius' => '0.25rem',
+            'hero' => 'banner',
+            'sections' => ['hero', 'about', 'services', 'gallery', 'team', 'reviews', 'visit', 'cta'],
+        ],
     ];
 
     /**
@@ -121,6 +135,7 @@ class ShopSite
                 'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'placeholder' => 'Your business name'],
                 'subheading' => ['type' => 'text', 'label' => 'Subheading', 'max' => 160, 'placeholder' => 'Your tagline'],
                 'button' => ['type' => 'text', 'label' => 'Button text', 'max' => 30, 'default' => 'Book an appointment'],
+                'directions' => ['type' => 'toggle', 'label' => 'Show a "Get directions" button', 'default' => true],
                 'image' => ['type' => 'image', 'label' => 'Photo'],
                 'focus' => ['type' => 'focus', 'label' => 'Focus point'],
                 'image_alt' => ['type' => 'text', 'label' => 'Describe the photo', 'max' => 120, 'placeholder' => 'e.g. Our shop on Main Street', 'description' => 'Read out by screen readers and used by Google.'],
@@ -157,7 +172,7 @@ class ShopSite
         'team' => [
             'label' => 'Team', 'icon' => 'user-group', 'multiple' => false, 'required' => false,
             'backgrounds' => ['plain', 'tinted', 'brand'], 'menu' => 'Team',
-            'description' => 'Your barbers, with their photos and bios from the Team page.',
+            'description' => 'Your team, with their photos and bios from the Team page.',
             'fields' => [
                 'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'Meet the team'],
                 'intro' => ['type' => 'text', 'label' => 'Intro', 'max' => 200, 'default' => 'The people behind the chair.'],
@@ -223,7 +238,9 @@ class ShopSite
             'description' => 'Address, directions, contact details and opening hours.',
             'fields' => [
                 'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'Visit us'],
-                'map' => ['type' => 'toggle', 'label' => 'Show a map', 'description' => 'A Google map of your address.'],
+                'directions' => ['type' => 'toggle', 'label' => 'Show a "Get directions" button', 'default' => true],
+                'map' => ['type' => 'toggle', 'label' => 'Show a map', 'description' => 'A map with a pin on your shop, and nothing else on it.'],
+                'pin' => ['type' => 'pin', 'label' => 'Map pin'],
             ],
         ],
         'cta' => [
@@ -328,7 +345,7 @@ class ShopSite
         // The booking menu always exists: without it nobody can book.
         if (! isset($seenTypes['services'])) {
             $at = isset($sections[0]) && in_array($sections[0]['type'], ['hero', 'announcement'], true) ? 1 : 0;
-            array_splice($sections, $at, 0, [static::newSection('services', $shop)]);
+            array_splice($sections, $at, 0, [static::newSection('services', $shop, id: isset($seenIds['services']) ? null : 'services')]);
         }
 
         $fonts = is_array($data['fonts'] ?? null) ? $data['fonts'] : [];
@@ -352,12 +369,14 @@ class ShopSite
     {
         $template = isset(self::TEMPLATES[$template]) ? $template : self::DEFAULT_TEMPLATE;
 
-        $sections = array_map(fn ($type) => static::newSection($type, $shop, $template), self::TEMPLATES[$template]['sections']);
+        // Fixed ids (the type): a shop with nothing saved yet is built afresh on every page, and the
+        // builder and its preview must agree on which section is which.
+        $sections = array_map(fn ($type) => static::newSection($type, $shop, $template, id: $type), self::TEMPLATES[$template]['sections']);
 
         return new self($shop, $template, static::cleanColor($shop->brand_color) ?? self::TEMPLATES[$template]['brand'] ?? Shop::DEFAULT_BRAND_COLOR, $sections);
     }
 
-    public static function newSection(string $type, Shop $shop, ?string $template = null): array
+    public static function newSection(string $type, Shop $shop, ?string $template = null, ?string $id = null): array
     {
         $settings = [];
         if ($type === 'hero') {
@@ -367,7 +386,7 @@ class ShopSite
         }
 
         return [
-            'id' => static::newId(),
+            'id' => $id ?? static::newId(),
             'type' => $type,
             'enabled' => true,
             'settings' => static::cleanSettings($type, $settings, $shop),
@@ -569,12 +588,33 @@ class ShopSite
         return null;
     }
 
-    /** Google map of the shop's address (no API key needed). */
-    public function mapEmbedUrl(): ?string
+    /** Where "Get directions" goes: the map pin if one's been dropped (exact), else a search for the shop. */
+    public function directionsUrl(): ?string
     {
-        $address = $this->shop->fullAddress();
+        $visit = collect($this->sections)->firstWhere('type', 'visit');
+        $pin = $visit ? static::pin($visit) : null;
 
-        return $address ? 'https://maps.google.com/maps?q='.urlencode($this->shop->name.', '.$address).'&output=embed' : null;
+        return $pin ? 'https://www.google.com/maps/dir/?api=1&destination='.implode(',', $pin) : $this->shop->mapsUrl();
+    }
+
+    /** The map pin as [latitude, longitude], or null if none has been dropped. */
+    public static function pin(array $section): ?array
+    {
+        $pin = $section['settings']['pin'] ?? '';
+
+        return $pin === '' ? null : array_map('floatval', explode(',', $pin));
+    }
+
+    /** "53.349805,-6.26031", or '' if it isn't a real position. */
+    private static function cleanPin(mixed $value): string
+    {
+        if (! is_string($value) || ! preg_match('/^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/', $value, $m)) {
+            return '';
+        }
+
+        [$lat, $lng] = [(float) $m[1], (float) $m[2]];
+
+        return abs($lat) <= 90 && abs($lng) <= 180 ? round($lat, 6).','.round($lng, 6) : '';
     }
 
     /** "50% 30%": where to anchor the hero photo when it's cropped. */
@@ -723,8 +763,9 @@ class ShopSite
             $clean[$key] = match ($field['type']) {
                 'text', 'textarea' => static::cleanText($value, $field['max']),
                 'select' => is_string($value) && isset($field['options'][$value]) ? $value : array_key_first($field['options']),
-                'toggle' => (bool) $value,
+                'toggle' => (bool) ($value ?? $field['default'] ?? false),
                 'date' => is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) && strtotime($value) ? $value : '',
+                'pin' => static::cleanPin($value),
                 'focus' => is_string($value) && preg_match('/^(\d{1,3}),(\d{1,3})$/', $value, $m) && $m[1] <= 100 && $m[2] <= 100 ? "{$m[1]},{$m[2]}" : '50,50',
                 // Kept as typed (so a half-pasted link isn't wiped); only a recognised link is ever embedded.
                 'video' => static::cleanText($value, 255),

@@ -16,7 +16,7 @@ class BillingPrices extends Command
 {
     protected $signature = 'billing:prices
         {--base= : Monthly plan price, e.g. 29 or 29.99}
-        {--extra= : Price per extra barber per month, e.g. 10}
+        {--extra= : Price per extra team member per month, e.g. 10}
         {--currency=gbp : Currency, only used for the very first prices}
         {--move-existing : Also move current subscribers (they are emailed first)}
         {--notice=30 : Days of notice before current subscribers move (0 = straight away)}';
@@ -60,7 +60,7 @@ class BillingPrices extends Command
             currency: $this->option('currency'),
         );
 
-        $this->info('New prices are live for new sign-ups: '.$change->money($change->base_amount).' a month, '.$change->money($change->extra_amount).' per extra barber.');
+        $this->info('New prices are live for new sign-ups: '.$change->money($change->base_amount).' a month, '.$change->money($change->extra_amount).' per extra team member.');
         $this->line("STRIPE_PRICE_BASE={$change->base_price_id}");
         $this->line("STRIPE_PRICE_EXTRA_BARBER={$change->extra_price_id}");
 
@@ -87,8 +87,8 @@ class BillingPrices extends Command
         }
 
         $money = fn ($minor) => Money::format($minor, $prices['currency']);
-        $this->line('Monthly plan:  '.$money($prices['base']).'/month ('.config('billing.base_price').'), includes '.config('billing.included_barbers').' barber(s)');
-        $this->line('Extra barber:  '.$money($prices['extra']).'/month ('.config('billing.extra_barber_price').')');
+        $this->line('Monthly plan:  '.$money($prices['base']).'/month ('.config('billing.base_price').'), includes '.config('billing.included_barbers').' team member(s)');
+        $this->line('Extra member:  '.$money($prices['extra']).'/month ('.config('billing.extra_barber_price').')');
         $this->line('Free trial:    '.config('billing.trial_days').' days. Grace after a failed payment: '.config('billing.grace_days').' days');
     }
 }

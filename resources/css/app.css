@@ -98,6 +98,8 @@ select:focus[data-flux-control] {
     font-family: var(--font-heading);
     text-transform: var(--heading-transform);
     letter-spacing: var(--heading-tracking);
+    /* Single-weight display fonts (DM Serif Display, Bebas Neue) stay as designed instead of a smudgy fake bold. */
+    font-synthesis-weight: none;
 }
 
 [x-cloak] {

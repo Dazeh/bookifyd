@@ -13,8 +13,8 @@
                     <li class="flex gap-3"><flux:icon.envelope class="mt-0.5 size-5 shrink-0 text-(--site-muted)" /> <a href="mailto:{{ $shop->email }}" class="hover:underline">{{ $shop->email }}</a></li>
                 @endif
             </ul>
-            @if ($shop->mapsUrl())
-                <a href="{{ $shop->mapsUrl() }}" target="_blank" rel="noopener" class="mt-6 inline-flex items-center gap-2 rounded-(--site-radius) bg-(--brand) px-4 py-2 text-sm font-semibold text-(--brand-fg) hover:opacity-90">
+            @if ($section['settings']['directions'] && ($directions = $site->directionsUrl()))
+                <a href="{{ $directions }}" target="_blank" rel="noopener" class="mt-6 inline-flex items-center gap-2 rounded-(--site-radius) bg-(--brand) px-4 py-2 text-sm font-semibold text-(--brand-fg) hover:opacity-90">
                     <flux:icon.map class="size-4" /> Get directions
                 </a>
             @endif
@@ -39,10 +39,13 @@
         </div>
     </div>
 
-    @if ($section['settings']['map'] && ($map = $site->mapEmbedUrl()))
+    @if ($section['settings']['map'] && ($pin = $site::pin($section)))
         <div class="mx-auto mt-10 max-w-5xl px-4">
-            <iframe src="{{ $map }}" title="Map showing {{ $shop->name }}" loading="lazy" referrerpolicy="no-referrer-when-downgrade"
-                class="h-80 w-full rounded-(--site-radius) border border-(--site-border)"></iframe>
+            {{-- Drawn by siteMap() in resources/js/app.js; the key redraws it when the pin moves. --}}
+            <div wire:ignore wire:key="map-{{ $section['id'] }}-{{ implode(',', $pin) }}"
+                x-data x-init="window.siteMap($el, { pin: {{ json_encode($pin) }}, colour: getComputedStyle($el).getPropertyValue('--brand') })"
+                role="img" aria-label="Map showing where {{ $shop->name }} is"
+                class="relative z-0 h-80 w-full overflow-hidden rounded-(--site-radius) border border-(--site-border) bg-(--site-surface)"></div>
         </div>
     @endif
 </section>

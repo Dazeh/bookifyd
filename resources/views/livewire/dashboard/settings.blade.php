@@ -43,6 +43,7 @@ new #[Title('Settings')] class extends Component {
     public int $max_advance_days = 60;
     public int $cancellation_notice_hours = 24;
     public bool $allow_staff_selection = true;
+    public bool $require_login = false;
 
     // Deposits
     public string $deposit_type = 'none';
@@ -61,7 +62,7 @@ new #[Title('Settings')] class extends Component {
     {
         $shop = $this->shop;
 
-        foreach (['name', 'slug', 'business_type', 'timezone', 'currency', 'slot_interval', 'min_notice_minutes', 'max_advance_days', 'cancellation_notice_hours', 'allow_staff_selection', 'is_published'] as $field) {
+        foreach (['name', 'slug', 'business_type', 'timezone', 'currency', 'slot_interval', 'min_notice_minutes', 'max_advance_days', 'cancellation_notice_hours', 'allow_staff_selection', 'require_login', 'is_published'] as $field) {
             $this->{$field} = $shop->{$field};
         }
         foreach (['description', 'phone', 'email', 'address_line1', 'address_line2', 'city', 'postcode', 'tagline', 'instagram_url', 'facebook_url', 'tiktok_url'] as $field) {
@@ -149,6 +150,7 @@ new #[Title('Settings')] class extends Component {
             'max_advance_days' => ['required', 'integer', 'min:1', 'max:365'],
             'cancellation_notice_hours' => ['required', 'integer', 'min:0', 'max:336'],
             'allow_staff_selection' => ['boolean'],
+            'require_login' => ['boolean'],
             'deposit_type' => ['required', Rule::enum(DepositType::class)],
             'deposit_fixed' => ['required_if:deposit_type,fixed', 'nullable', 'regex:/^\d+(\.\d{1,2})?$/'],
             'deposit_percent' => ['required_if:deposit_type,percent', 'integer', 'min:1', 'max:100'],
@@ -162,6 +164,7 @@ new #[Title('Settings')] class extends Component {
             'max_advance_days' => $this->max_advance_days,
             'cancellation_notice_hours' => $this->cancellation_notice_hours,
             'allow_staff_selection' => $this->allow_staff_selection,
+            'require_login' => $this->require_login,
             'deposit_type' => $type,
             'deposit_value' => match ($type) {
                 DepositType::Fixed => Money::toMinor($this->deposit_fixed),
@@ -296,7 +299,9 @@ new #[Title('Settings')] class extends Component {
                 @endforeach
             </flux:select>
         </div>
-        <flux:switch wire:model="allow_staff_selection" label="Let clients choose their barber" />
+        <flux:switch wire:model="allow_staff_selection" :label="'Let clients choose their '.$this->shop->staffNoun()" />
+        <flux:switch wire:model="require_login" label="Clients must log in to book"
+            description="They log in, or create a free account, before choosing a time. You always know who's booked, and they can see and cancel their bookings." />
 
         <flux:separator />
 

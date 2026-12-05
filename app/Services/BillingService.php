@@ -344,7 +344,7 @@ class BillingService
             : $client->products->create(['name' => config('app.name').' subscription'])->id;
 
         $basePrice = $this->createPrice($product, $base, $currency, 'base', 'Monthly plan');
-        $extraPrice = $this->createPrice($product, $extra, $currency, 'extra_barber', 'Extra barber');
+        $extraPrice = $this->createPrice($product, $extra, $currency, 'extra_barber', 'Extra team member');
 
         PlatformSettings::set(['billing.base_price' => $basePrice, 'billing.extra_barber_price' => $extraPrice]);
 
