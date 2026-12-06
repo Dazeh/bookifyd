@@ -48,6 +48,7 @@ Route::get('manifest.webmanifest', fn () => response()->json([
     'name' => config('app.name'),
     'short_name' => config('app.name'),
     'description' => 'Your diary, clients and bookings.',
+    'id' => '/dashboard',
     'start_url' => '/dashboard?source=app',
     'scope' => '/',
     'display' => 'standalone',
@@ -55,8 +56,10 @@ Route::get('manifest.webmanifest', fn () => response()->json([
     'background_color' => '#ffffff',
     'theme_color' => '#44314c',
     'icons' => [
-        ['src' => '/icons/icon-192.png', 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any maskable'],
-        ['src' => '/icons/icon-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any maskable'],
+        ['src' => '/icons/icon-192.png', 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
+        ['src' => '/icons/icon-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
+        // Full-bleed background with the mark inside the safe zone, so Android can mask it to any shape.
+        ['src' => '/icons/icon-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
     ],
     'shortcuts' => [
         ['name' => 'Today', 'url' => '/dashboard'],
