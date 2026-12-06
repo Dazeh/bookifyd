@@ -155,7 +155,7 @@ new #[Layout('components.layouts.auth')] class extends Component {
                 />
             </div>
 
-            <div class="flex items-center justify-end">
+            <div class="space-y-3">
                 <flux:button type="submit" variant="primary" class="w-full">
                     {{ $account_type === 'business' ? __('Continue to business details') : __('Create account') }}
                 </flux:button>
