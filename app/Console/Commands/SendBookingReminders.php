@@ -5,13 +5,14 @@ namespace App\Console\Commands;
 use App\Enums\BookingStatus;
 use App\Models\Booking;
 use App\Notifications\BookingReminder;
+use App\Support\TextMessages;
 use Illuminate\Console\Command;
 
 class SendBookingReminders extends Command
 {
     protected $signature = 'bookings:send-reminders {--hours=24 : Send reminders for appointments starting within this many hours}';
 
-    protected $description = 'Email customers a reminder before their appointment';
+    protected $description = 'Email customers a reminder before their appointment (and text them, where the shop has texts)';
 
     public function handle(): int
     {
@@ -23,7 +24,8 @@ class SendBookingReminders extends Command
             ->get();
 
         foreach ($bookings as $booking) {
-            if ($booking->customer->email) {
+            // BookingReminder picks the email and/or text (see its via()).
+            if ($booking->customer->email || TextMessages::shouldText($booking)) {
                 $booking->customer->notify(new BookingReminder($booking));
             }
 

@@ -1,0 +1,255 @@
+{{--
+    A small sketch of a website section for the builder's "Add a section" picker, drawn with the shop's own
+    colours, fonts, name, photos, services and team, so owners can see roughly what they'll get.
+    Expects $key (section type), $style (header banner look or null) and $mini (from the builder's pickerPreview()).
+--}}
+@php
+    $h = 'site-heading font-semibold leading-tight';
+    $r = 'rounded-[min(var(--site-radius),5px)]';
+    $btn = "inline-flex shrink-0 items-center whitespace-nowrap $r bg-(--brand) px-1.5 py-[3px] text-[7.5px] font-semibold text-(--brand-fg)";
+    $card = "$r border border-(--site-border) bg-(--site-surface)";
+    $muted = 'text-(--site-muted)';
+    $placeholder = 'bg-linear-to-br from-zinc-400 to-zinc-700';
+@endphp
+
+<div class="shop-site absolute inset-0 flex flex-col overflow-hidden bg-(--site-bg) text-[8.5px] leading-snug text-(--site-text)" style="{{ $mini['css'] }}">
+    @switch($key)
+        @case('announcement')
+            <div class="flex items-center justify-center bg-(--brand) px-2 py-1.5 text-center text-[8.5px] font-medium text-(--brand-fg)">Closed 25–26 December. Merry Christmas!</div>
+            <div class="opacity-50">@include('partials.site-builder.section-preview-bar', ['onPhoto' => false])</div>
+            <div class="relative mx-3 mb-3 flex-1 overflow-hidden {{ $r }} opacity-40">
+                @if ($mini['photo'])
+                    <img src="{{ $mini['photo'] }}" alt="" class="absolute inset-0 size-full object-cover" />
+                @else
+                    <div class="absolute inset-0 {{ $placeholder }}"></div>
+                @endif
+            </div>
+            @break
+
+        @case('hero')
+            @if (in_array($style, ['banner', 'banner-center'], true))
+                @php($mid = $style === 'banner-center')
+                @if ($mini['photo'])
+                    <img src="{{ $mini['photo'] }}" alt="" class="absolute inset-0 size-full object-cover" />
+                @else
+                    <div class="absolute inset-0 {{ $placeholder }}"></div>
+                @endif
+                <div class="absolute inset-0 bg-linear-to-r from-black/70 via-black/45 to-black/20"></div>
+                <div class="relative">@include('partials.site-builder.section-preview-bar', ['onPhoto' => true])</div>
+                <div @class(['relative flex flex-1 flex-col justify-center gap-1 px-3 pb-3 text-white', 'items-center text-center' => $mid])>
+                    <div class="text-[7px] uppercase tracking-wider opacity-80">{{ $mini['eyebrow'] }}</div>
+                    <div class="{{ $h }} line-clamp-2 max-w-[85%] text-[16px]">{{ $mini['name'] }}</div>
+                    <div class="line-clamp-1 max-w-[80%] opacity-85">{{ $mini['tagline'] }}</div>
+                    <div class="mt-1 flex gap-1"><span class="{{ $btn }}">Book an appointment</span><span class="{{ $r }} border border-white/70 px-1.5 py-[3px] text-[7.5px] font-semibold">Get directions</span></div>
+                </div>
+            @elseif ($style === 'split')
+                @include('partials.site-builder.section-preview-bar', ['onPhoto' => false])
+                <div class="flex flex-1 items-center gap-2.5 px-3 pb-3">
+                    <div class="flex flex-1 flex-col gap-1">
+                        <div class="text-[7px] uppercase tracking-wider {{ $muted }}">{{ $mini['eyebrow'] }}</div>
+                        <div class="{{ $h }} line-clamp-2 text-[14px]">{{ $mini['name'] }}</div>
+                        <div class="line-clamp-2 {{ $muted }}">{{ $mini['tagline'] }}</div>
+                        <div class="mt-1"><span class="{{ $btn }}">Book an appointment</span></div>
+                    </div>
+                    <div class="relative aspect-[4/3] w-[45%] overflow-hidden {{ $r }}">
+                        @if ($mini['photo'])
+                            <img src="{{ $mini['photo'] }}" alt="" class="absolute inset-0 size-full object-cover" />
+                        @else
+                            <div class="absolute inset-0 {{ $placeholder }}"></div>
+                        @endif
+                    </div>
+                </div>
+            @else
+                @include('partials.site-builder.section-preview-bar', ['onPhoto' => false])
+                <div class="flex flex-1 flex-col items-center justify-center gap-1 bg-(--site-alt) px-4 pb-2 text-center">
+                    <div class="text-[7px] uppercase tracking-wider {{ $muted }}">{{ $mini['eyebrow'] }}</div>
+                    <div class="{{ $h }} line-clamp-2 text-[16px]">{{ $mini['name'] }}</div>
+                    <div class="line-clamp-1 {{ $muted }}">{{ $mini['tagline'] }}</div>
+                    <div class="mt-1 flex gap-1"><span class="{{ $btn }}">Book an appointment</span><span class="{{ $r }} border border-(--site-border) px-1.5 py-[3px] text-[7.5px] font-semibold">Get directions</span></div>
+                </div>
+            @endif
+            @break
+
+        @case('about')
+            <div class="flex flex-1 items-center gap-3 px-4">
+                <div class="flex-1 space-y-1">
+                    <div class="{{ $h }} text-[14px]">About us</div>
+                    <p class="line-clamp-5 {{ $muted }}">{{ $mini['about'] }}</p>
+                </div>
+            </div>
+            @break
+
+        @case('offers')
+            <div class="flex flex-1 flex-col justify-center gap-2 px-3">
+                <div class="{{ $h }} text-center text-[13px]">Popular right now</div>
+                <div class="grid grid-cols-3 gap-1.5">
+                    @foreach ($mini['services'] as [$name, $price, $minutes])
+                        <div class="{{ $card }} flex flex-col gap-0.5 p-1.5">
+                            <div class="line-clamp-2 font-semibold">{{ $name }}</div>
+                            <div class="{{ $muted }} text-[7px]">{{ $minutes }} min</div>
+                            <div class="mt-auto flex items-center justify-between pt-1"><span class="font-semibold">{{ $price }}</span><span class="{{ $btn }} px-1 py-[2px] text-[7px]">Book</span></div>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+            @break
+
+        @case('team')
+            <div class="flex flex-1 flex-col justify-center gap-2 px-3">
+                <div class="text-center">
+                    <div class="{{ $h }} text-[13px]">Meet the team</div>
+                    <div class="{{ $muted }} text-[7.5px]">The people behind the chair.</div>
+                </div>
+                <div class="flex justify-center gap-3">
+                    @foreach ($mini['team'] as [$name, $avatar, $initials])
+                        <div class="flex w-14 flex-col items-center gap-1 text-center">
+                            @if ($avatar)
+                                <img src="{{ $avatar }}" alt="" class="size-11 rounded-full object-cover" />
+                            @else
+                                <div class="flex size-9 items-center justify-center rounded-full bg-(--brand) text-[10px] font-semibold text-(--brand-fg)">{{ $initials }}</div>
+                            @endif
+                            <div class="w-full truncate text-[7.5px] font-medium">{{ $name }}</div>
+                        </div>
+                    @endforeach
+                    {{-- Room for more people. --}}
+                    @for ($i = count($mini['team']); $i < 3; $i++)
+                        <div class="flex w-14 flex-col items-center gap-1 opacity-30">
+                            <div class="size-11 rounded-full border border-dashed border-(--site-muted)"></div>
+                            <div class="h-1 w-8 rounded-full bg-(--site-muted)"></div>
+                        </div>
+                    @endfor
+                </div>
+            </div>
+            @break
+
+        @case('gallery')
+            <div class="flex flex-1 flex-col justify-center gap-1.5 px-3">
+                <div class="{{ $h }} text-center text-[13px]">Our work</div>
+                <div class="grid grid-cols-4 gap-1">
+                    @for ($i = 0; $i < 8; $i++)
+                        <div class="relative aspect-square overflow-hidden rounded-[3px]">
+                            @if ($url = $mini['photos'][$i] ?? null)
+                                <img src="{{ $url }}" alt="" class="absolute inset-0 size-full object-cover" />
+                            @else
+                                <div class="absolute inset-0 {{ $placeholder }}" style="opacity: {{ [0.9, 0.55, 0.75, 0.45, 0.6, 0.85, 0.5, 0.7][$i] }}"></div>
+                            @endif
+                        </div>
+                    @endfor
+                </div>
+            </div>
+            @break
+
+        @case('beforeafter')
+            <div class="flex flex-1 flex-col justify-center gap-1.5 px-3">
+                <div class="{{ $h }} text-center text-[13px]">Before &amp; after</div>
+                <div class="relative mx-auto aspect-[16/9] w-3/4 overflow-hidden {{ $r }}">
+                    @if ($mini['photo'])
+                        <img src="{{ $mini['photo'] }}" alt="" class="absolute inset-0 size-full object-cover" />
+                        <div class="absolute inset-y-0 left-0 w-1/2 overflow-hidden"><img src="{{ $mini['photo'] }}" alt="" class="absolute inset-0 h-full w-[200%] max-w-none object-cover grayscale brightness-75" /></div>
+                    @else
+                        <div class="absolute inset-0 {{ $placeholder }}"></div>
+                        <div class="absolute inset-y-0 left-0 w-1/2 bg-zinc-300"></div>
+                    @endif
+                    <span class="absolute bottom-1 left-1 rounded-sm bg-black/60 px-1 text-[6.5px] font-semibold uppercase text-white">Before</span>
+                    <span class="absolute bottom-1 right-1 rounded-sm bg-black/60 px-1 text-[6.5px] font-semibold uppercase text-white">After</span>
+                    <div class="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-white"></div>
+                    <div class="absolute left-1/2 top-1/2 flex size-3.5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[7px] text-zinc-700 shadow">⇆</div>
+                </div>
+            </div>
+            @break
+
+        @case('video')
+            <div class="flex flex-1 flex-col justify-center gap-1.5 px-3">
+                <div class="{{ $h }} text-center text-[13px]">Take a look inside</div>
+                <div class="relative mx-auto aspect-video w-3/4 overflow-hidden {{ $r }} bg-zinc-900">
+                    @if ($mini['photo'])
+                        <img src="{{ $mini['photo'] }}" alt="" class="absolute inset-0 size-full object-cover opacity-60" />
+                    @endif
+                    <div class="absolute left-1/2 top-1/2 flex h-5 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-md bg-(--brand)">
+                        <div class="ml-0.5 size-0 border-y-[4px] border-l-[6px] border-y-transparent border-l-(--brand-fg)"></div>
+                    </div>
+                </div>
+            </div>
+            @break
+
+        @case('reviews')
+            <div class="flex flex-1 flex-col justify-center gap-2 bg-(--site-alt) px-3">
+                <div class="{{ $h }} text-center text-[13px]">What our clients say</div>
+                <div class="grid grid-cols-2 gap-1.5">
+                    @foreach ([['Always a great experience, and booking online takes seconds.', 'Sam K.'], ['Friendly, on time and spot on every visit. Highly recommend.', 'Jordan M.']] as [$quote, $who])
+                        <div class="{{ $card }} space-y-0.5 p-1.5">
+                            <div class="text-[8.5px] leading-none tracking-tight text-amber-400">★★★★★</div>
+                            <p class="line-clamp-3">“{{ $quote }}”</p>
+                            <div class="{{ $muted }} text-[7px] font-medium">{{ $who }}</div>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+            @break
+
+        @case('faq')
+            <div class="flex flex-1 flex-col justify-center gap-1 px-4">
+                <div class="{{ $h }} mb-0.5 text-center text-[13px]">Good to know</div>
+                <div class="{{ $card }} px-1.5 py-1">
+                    <div class="flex justify-between font-semibold"><span>Do you take walk-ins?</span><span>−</span></div>
+                    <div class="{{ $muted }}">Yes, when there's a free chair. Booking online guarantees your time.</div>
+                </div>
+                @foreach (['Is there parking nearby?', 'How do I cancel or move my appointment?'] as $q)
+                    <div class="{{ $card }} flex justify-between px-1.5 py-1 font-semibold"><span>{{ $q }}</span><span>+</span></div>
+                @endforeach
+            </div>
+            @break
+
+        @case('policy')
+            <div class="flex flex-1 flex-col justify-center gap-1 px-4">
+                <div class="{{ $h }} text-[13px]">Booking policy</div>
+                <ul class="space-y-0.5">
+                    @foreach (array_slice($mini['policy'], 0, 3) as $line)
+                        <li class="flex gap-1"><span class="mt-[2px] size-1.5 shrink-0 rounded-full bg-(--brand)"></span><span class="line-clamp-2 {{ $muted }}">{{ $line }}</span></li>
+                    @endforeach
+                </ul>
+            </div>
+            @break
+
+        @case('visit')
+            <div class="flex flex-1 items-center gap-2.5 px-3">
+                <div class="flex-1 space-y-1">
+                    <div class="{{ $h }} text-[13px]">Visit us</div>
+                    <div class="line-clamp-2 {{ $muted }}">{{ $mini['address'] }}</div>
+                    @if ($mini['phone'])
+                        <div class="{{ $muted }}">{{ $mini['phone'] }}</div>
+                    @endif
+                    <div class="grid grid-cols-[auto_1fr] gap-x-2 text-[7.5px]">
+                        @foreach ($mini['hours'] as [$day, $time])
+                            <span class="font-medium">{{ $day }}</span><span class="{{ $muted }}">{{ $time }}</span>
+                        @endforeach
+                    </div>
+                    <div class="pt-0.5"><span class="{{ $btn }}">Get directions</span></div>
+                </div>
+                <div class="relative h-[80%] w-[45%] overflow-hidden {{ $r }} bg-[#e8eee4]">
+                    <div class="absolute inset-x-0 top-[38%] h-1.5 bg-white"></div>
+                    <div class="absolute inset-y-0 left-[30%] w-1.5 bg-white"></div>
+                    <div class="absolute inset-y-0 left-[68%] w-1 bg-white/80"></div>
+                    <div class="absolute bottom-0 right-0 h-1/3 w-1/3 rounded-tl-full bg-[#cfe3c4]"></div>
+                    <div class="absolute left-1/2 top-1/2 size-3 -translate-x-1/2 -translate-y-full rotate-45 rounded-full rounded-br-none border border-white bg-(--brand)"></div>
+                </div>
+            </div>
+            @break
+
+        @case('cta')
+            <div class="flex flex-1 items-center px-3">
+                <div class="flex w-full flex-col items-center gap-1.5 {{ $r }} bg-(--brand) px-3 py-4 text-center text-(--brand-fg)">
+                    <div class="{{ $h }} text-[14px]">Ready for your next appointment?</div>
+                    <span class="{{ $r }} bg-(--brand-fg) px-2 py-[3px] text-[7.5px] font-semibold text-(--brand)">Book online now</span>
+                </div>
+            </div>
+            @break
+
+        @case('text')
+            <div class="flex flex-1 flex-col justify-center gap-1 px-4">
+                <div class="{{ $h }} text-[13px]">A note from us</div>
+                <p class="line-clamp-5 {{ $muted }}">Use a text block for anything else you want to say: news, a gift voucher offer, how to find you, or a thank-you to your regulars. Add as many as you like and move them anywhere on the page.</p>
+            </div>
+            @break
+    @endswitch
+</div>

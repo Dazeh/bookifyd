@@ -44,10 +44,21 @@ new #[Layout('components.layouts.shop')] class extends Component {
     public string $email = '';
     public string $phone = '';
     public string $notes = '';
+    public bool $textReminder = true;
 
     /** Showing the owner's unpublished draft (the website builder's preview). */
     #[Locked]
     public bool $preview = false;
+
+    /**
+     * The visit waiting to be counted: ['source' => ..., 'kinds' => ['view', ...]]. It's counted by
+     * countVisit() once the page has loaded in the browser, so bots that don't run JavaScript aren't.
+     */
+    #[Locked]
+    public ?array $pendingVisit = null;
+
+    /** Still opening the page: anything to count waits for countVisit(). */
+    private bool $opening = false;
 
     public function mount(Shop $shop, ?string $serviceSlug = null): void
     {
@@ -63,7 +74,13 @@ new #[Layout('components.layouts.shop')] class extends Component {
         }
 
         $this->shop = $shop;
-        $this->track('view');
+        $this->opening = true;
+
+        $analytics = app(\App\Services\SiteAnalytics::class);
+        if (! $this->preview && $analytics->looksLikeBrowser(request())) {
+            // Where they came from is only known now (the later request comes from this page).
+            $this->pendingVisit = ['source' => $analytics->source(request()), 'kinds' => ['view']];
+        }
 
         if ($user = Auth::user()) {
             $this->name = $user->name;
@@ -80,6 +97,20 @@ new #[Layout('components.layouts.shop')] class extends Component {
             $this->selectService($this->serviceId);
         } else {
             $this->serviceId = null;
+        }
+
+        $this->opening = false;
+    }
+
+    /** Sent by the browser once the page has loaded (wire:init): counts the visit. */
+    #[\Livewire\Attributes\Renderless]
+    public function countVisit(): void
+    {
+        if ($visit = $this->pendingVisit) {
+            $this->pendingVisit = null;
+            foreach ($visit['kinds'] as $kind) {
+                app(\App\Services\SiteAnalytics::class)->record($this->shop, $kind, source: $visit['source']);
+            }
         }
     }
 
@@ -269,7 +300,11 @@ new #[Layout('components.layouts.shop')] class extends Component {
     /** Website visitor numbers for Insights (not in the builder's preview; see SiteAnalytics). */
     private function track(string $kind): void
     {
-        if (! $this->preview) {
+        if ($this->opening) {
+            if ($this->pendingVisit) {
+                $this->pendingVisit['kinds'][] = $kind;
+            }
+        } elseif (! $this->preview) {
             app(\App\Services\SiteAnalytics::class)->record($this->shop, $kind);
         }
     }
@@ -440,6 +475,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
                 user: Auth::user(),
                 notes: $this->notes ?: null,
                 extras: $this->extras,
+                textReminder: $this->textReminder || ! \App\Support\TextMessages::onFor($this->shop),
             );
         } catch (SlotUnavailableException $e) {
             $this->time = null;
@@ -488,7 +524,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
     }
 }; ?>
 
-<div>
+<div @if ($pendingVisit) wire:init="countVisit" @endif>
     @if ($step === 'services')
         {{-- The owner's sections, in the order they arranged them in the website builder. --}}
         @foreach ($this->site->visibleSections() as $section)
@@ -661,6 +697,9 @@ new #[Layout('components.layouts.shop')] class extends Component {
                             <flux:input wire:model="email" type="email" label="Email" autocomplete="email" required />
                             <flux:input wire:model="phone" type="tel" label="Mobile number" autocomplete="tel" required />
                         </div>
+                        @if (\App\Support\TextMessages::onFor($shop))
+                            <flux:checkbox wire:model="textReminder" label="Text me a reminder the day before" />
+                        @endif
                         <flux:textarea wire:model="notes" :label="'Notes for your '.$shop->staffNoun().' (optional)'" rows="3" :placeholder="match ($shop->business_type) { 'nail_salon' => 'e.g. almond shape, nude colour, short length', 'barber' => 'e.g. skin fade, keep length on top', default => 'e.g. anything we should know' }" />
 
                         <p class="text-sm text-(--site-muted)">
@@ -684,7 +723,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
 
             <aside class="space-y-4">
                 @if ($this->service)
-                    <div class="rounded-(--site-radius) border border-(--site-border) bg-(--site-surface) p-5 lg:sticky lg:top-20">
+                    <div class="rounded-(--site-radius) border border-(--site-border) bg-(--site-surface) p-5 lg:sticky lg:top-[calc(var(--site-header-h)+1rem)]">
                         <h3 class="site-heading font-semibold">Your booking</h3>
                         <dl class="mt-4 space-y-3 text-sm">
                             <div class="flex justify-between gap-4">

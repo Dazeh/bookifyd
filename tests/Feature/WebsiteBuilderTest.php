@@ -64,6 +64,31 @@ class WebsiteBuilderTest extends TestCase
         $this->assertFalse($this->shop->fresh()->hasUnpublishedSiteChanges());
     }
 
+    public function test_the_section_picker_shows_each_section_and_closes_once_one_is_added(): void
+    {
+        Volt::test('dashboard.website')
+            ->set('showAdd', true)
+            ->assertSee('Before & after')->assertSee('Questions & answers')->assertSee('On your site')
+            ->call('add', 'gallery')
+            ->assertSet('showAdd', false);
+    }
+
+    public function test_picking_a_header_style_adds_or_switches_the_banner(): void
+    {
+        $builder = Volt::test('dashboard.website')->set('showAdd', true)
+            ->assertSee('Full-width photo, centred')->assertSee('Text beside photo')->assertSee('Your current header');
+        $hero = fn () => collect($builder->get('site')['sections'])->firstWhere('type', 'hero');
+
+        $builder->call('add', 'hero', 'banner-center');
+        $this->assertSame(['banner', 'center'], [$hero()['settings']['layout'], $hero()['settings']['align']]);
+        $this->assertSame($hero()['id'], $builder->get('editing'));
+
+        // Without a banner, the style picked is the one added.
+        $builder->call('remove', $hero()['id'])->call('add', 'hero', 'split');
+        $this->assertSame('split', $hero()['settings']['layout']);
+        $this->assertSame(1, collect($builder->get('site')['sections'])->where('type', 'hero')->count());
+    }
+
     public function test_visitors_cannot_see_the_draft(): void
     {
         Volt::test('dashboard.website')->call('add', 'text')

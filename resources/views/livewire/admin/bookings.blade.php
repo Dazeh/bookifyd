@@ -43,7 +43,7 @@ new #[Layout('components.layouts.admin'), Title('Bookings')] class extends Compo
         $digits = preg_replace('/\D+/', '', $term);
 
         return [
-            'bookings' => $term === '' ? null : Booking::with('shop:id,name,timezone,currency', 'customer', 'service', 'extras', 'staff:id,name')
+            'bookings' => $term === '' ? null : Booking::with('shop:id,name,slug,timezone,currency', 'customer', 'service', 'extras', 'staff:id,name')
                 ->where(fn ($q) => $q
                     ->where('reference', strtoupper($term))
                     ->orWhereHas('customer', fn ($c) => $c

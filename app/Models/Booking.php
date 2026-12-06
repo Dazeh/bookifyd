@@ -25,6 +25,7 @@ class Booking extends Model
             'hold_expires_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'reminder_sent_at' => 'datetime',
+            'text_reminder' => 'boolean',
             'status' => BookingStatus::class,
         ];
     }

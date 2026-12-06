@@ -66,6 +66,7 @@ Route::get('booking/{booking}/pay', [BookingPaymentController::class, 'pay'])->n
 Route::get('booking/{booking}/paid', [BookingPaymentController::class, 'paid'])->name('booking.paid');
 
 Route::post('stripe/webhook', StripeWebhookController::class)->name('stripe.webhook');
+Route::post('twilio/status', \App\Http\Controllers\TwilioStatusController::class)->name('twilio.status');
 
 /*
 |--------------------------------------------------------------------------
@@ -143,6 +144,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Volt::route('users/{user}', 'admin.user')->name('admin.users.show');
     Volt::route('bookings', 'admin.bookings')->name('admin.bookings');
     Volt::route('emails', 'admin.emails')->name('admin.emails');
+    Volt::route('texts', 'admin.texts')->name('admin.texts');
     Volt::route('activity', 'admin.activity')->name('admin.activity');
     Volt::route('system', 'admin.system')->name('admin.system');
     Route::post('users/{user}/impersonate', [ImpersonationController::class, 'start'])->name('admin.impersonate');

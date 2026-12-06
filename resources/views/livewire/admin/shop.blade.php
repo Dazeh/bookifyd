@@ -65,6 +65,14 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
         Flux::toast($this->shop->billing_exempt ? 'This shop is now free.' : 'This shop pays again.', variant: 'success');
     }
 
+    /** Text reminders for this shop, while texts are on for chosen shops only. */
+    public function toggleTexts(): void
+    {
+        $this->ownerOnly();
+        $this->shop->forceFill(['sms_allowed' => ! $this->shop->sms_allowed])->save();
+        Flux::toast($this->shop->sms_allowed ? 'Text reminders turned on for this shop.' : 'Text reminders turned off for this shop.', variant: 'success');
+    }
+
     public function markReviewed(): void
     {
         $this->shop->forceFill(['site_reviewed_at' => now()])->save();
@@ -350,6 +358,27 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
                 </div>
                 @if ($isOwnerAdmin)
                     <flux:button wire:click="toggleExempt">{{ $shop->billing_exempt ? 'Make them pay' : 'Make free' }}</flux:button>
+                @endif
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-4 py-3">
+                @php($textMode = \App\Support\TextMessages::mode())
+                <div>
+                    <flux:heading>Text reminders</flux:heading>
+                    <flux:text class="text-sm">
+                        @if ($textMode === 'off')
+                            Off for every shop. Turn them on in <flux:link :href="route('admin.settings')" wire:navigate>Settings</flux:link>.
+                        @else
+                            {{ \App\Support\TextMessages::availableTo($shop) ? ($shop->sms_reminders ? 'On' : 'Allowed, but the owner has switched them off') : ($textMode === 'chosen' && ! $shop->sms_allowed ? 'Not turned on for this shop' : 'Off: Twilio isn\'t set up') }}.
+                            {{ \App\Support\TextMessages::usedThisMonth($shop) }} of {{ \App\Support\TextMessages::allowance() }} used this month.
+                            <flux:link :href="route('admin.texts', ['shop' => $shop->id])" wire:navigate>See texts</flux:link>
+                        @endif
+                    </flux:text>
+                </div>
+                @if ($textMode === 'chosen' && $isOwnerAdmin)
+                    <flux:button wire:click="toggleTexts">{{ $shop->sms_allowed ? 'Turn off' : 'Turn on' }}</flux:button>
+                @elseif ($textMode === 'all')
+                    <flux:text class="text-xs">On for all shops</flux:text>
                 @endif
             </div>
 

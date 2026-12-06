@@ -25,10 +25,25 @@ class SiteAnalyticsTest extends TestCase
         $this->createShop(['is_published' => true, 'timezone' => 'Europe/London']);
     }
 
-    private function visit(string $ua = self::PHONE, array $headers = [], array $query = []): void
+    private const BROWSER = ['Accept' => 'text/html,application/xhtml+xml,*/*;q=0.8', 'Accept-Language' => 'en-GB,en;q=0.9'];
+
+    /** Open the page as a browser does: load it, then (once its JavaScript runs) the follow-up call. */
+    private function visit(string $ua = self::PHONE, array $headers = [], array $query = [], bool $runsJavaScript = true): void
     {
-        $this->withHeaders(['User-Agent' => $ua] + $headers)->get($this->shop->bookingUrl($query))->assertOk();
+        $headers = ['User-Agent' => $ua] + $headers + self::BROWSER;
+        $html = $this->withHeaders($headers)->get($this->shop->bookingUrl($query))->assertOk()->getContent();
         $this->flushHeaders();
+
+        if ($runsJavaScript && str_contains($html, 'wire:init="countVisit"')) {
+            preg_match('/wire:snapshot="([^"]+)"/', $html, $m);
+            $this->withHeaders(['User-Agent' => $ua, 'X-Livewire' => '1'] + $headers)
+                ->postJson(app('livewire')->getUpdateUri(), ['components' => [[
+                    'snapshot' => html_entity_decode($m[1]),
+                    'updates' => [],
+                    'calls' => [['path' => '', 'method' => 'countVisit', 'params' => []]],
+                ]]])->assertOk();
+            $this->flushHeaders();
+        }
     }
 
     private function report(string $range = '30d'): array
@@ -69,6 +84,8 @@ class SiteAnalyticsTest extends TestCase
         $this->visit('Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)');
         $this->visit('facebookexternalhit/1.1');
         $this->visit(self::LAPTOP, ['Sec-Purpose' => 'prefetch']);
+        $this->visit(self::LAPTOP, ['Accept-Language' => '']);   // pretends to be Chrome, but isn't
+        $this->visit(self::LAPTOP, runsJavaScript: false);        // never runs the page's JavaScript
         $this->actingAs($this->owner);
         $this->visit(self::LAPTOP);
 
@@ -93,8 +110,10 @@ class SiteAnalyticsTest extends TestCase
 
     public function test_starting_and_making_a_booking_are_counted(): void
     {
-        // Opening the page is the visit.
+        // Opening the page is the visit, counted once it has loaded.
+        \Livewire\Livewire::withHeaders(self::BROWSER);
         Volt::test('public.shop', ['shop' => $this->shop])
+            ->call('countVisit')->call('countVisit')   // only ever counted once
             ->call('selectService', $this->haircut->id)
             ->call('selectDate', '2027-01-06')->call('selectTime', '11:00')
             ->set('name', 'Pat Client')->set('email', 'pat@example.com')->set('phone', '07700 900000')
@@ -103,6 +122,17 @@ class SiteAnalyticsTest extends TestCase
         $this->assertSame(['view', 'start', 'book'], DB::table('site_visits')->orderBy('id')->pluck('kind')->all());
         $report = $this->report();
         $this->assertSame([1, 1, 100, 100.0], [$report['starts'], $report['books'], $report['startRate'], $report['bookRate']]);
+    }
+
+    public function test_a_booking_link_for_one_service_counts_the_visit_and_the_start_once_loaded(): void
+    {
+        $this->visit(runsJavaScript: false);
+        $this->get($this->shop->serviceUrl($this->haircut))->assertOk();   // no browser headers
+        $this->assertSame(0, DB::table('site_visits')->count());
+
+        $this->withHeaders(['User-Agent' => self::PHONE] + self::BROWSER);
+        $html = $this->get($this->shop->serviceUrl($this->haircut))->assertOk()->getContent();
+        $this->assertStringContainsString('wire:init="countVisit"', $html);
     }
 
     public function test_daily_totals_are_kept_after_old_visits_are_cleared(): void

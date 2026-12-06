@@ -46,6 +46,9 @@ class EmailLog extends Model
     public function resend(): void
     {
         $notification = unserialize($this->payload, ['allowed_classes' => true]);
+        if (property_exists($notification, 'emailOnly')) {
+            $notification->emailOnly = true;   // the email again, not another text
+        }
 
         if (! $this->notifiable_type) {
             Notification::route('mail', $this->to)->notify($notification);

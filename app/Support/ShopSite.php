@@ -116,6 +116,14 @@ class ShopSite
      *   backgrounds: which background choices it offers (see BACKGROUNDS); [] = its own look
      *   menu:        label in the header menu, when shown there by default (null = not by default)
      */
+    /** Header banner looks offered in the section picker: [label, description, settings]. */
+    public const HERO_STYLES = [
+        'banner' => ['Full-width photo', 'Your photo across the page, with your name over it.', ['layout' => 'banner', 'align' => 'left']],
+        'banner-center' => ['Full-width photo, centred', 'The same big photo, with the text and buttons in the middle.', ['layout' => 'banner', 'align' => 'center']],
+        'split' => ['Text beside photo', 'Your name and buttons on one side, the photo on the other.', ['layout' => 'split']],
+        'centered' => ['Centred text, no photo', 'Clean and simple: just your name, tagline and buttons.', ['layout' => 'centered']],
+    ];
+
     public const SECTIONS = [
         'announcement' => [
             'label' => 'Announcement bar', 'icon' => 'bell-alert', 'multiple' => false, 'required' => false,
@@ -132,6 +140,7 @@ class ShopSite
             'description' => 'The big banner at the top with your name and a booking button.',
             'fields' => [
                 'layout' => ['type' => 'select', 'label' => 'Style', 'options' => ['banner' => 'Full-width photo', 'split' => 'Text beside photo', 'centered' => 'Centred text, no photo']],
+                'align' => ['type' => 'select', 'label' => 'Text position', 'options' => ['left' => 'Left', 'center' => 'Centred'], 'layouts' => ['banner']],
                 'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'placeholder' => 'Your business name'],
                 'subheading' => ['type' => 'text', 'label' => 'Subheading', 'max' => 160, 'placeholder' => 'Your tagline'],
                 'button' => ['type' => 'text', 'label' => 'Button text', 'max' => 30, 'default' => 'Book an appointment'],
@@ -285,6 +294,17 @@ class ShopSite
         'lora' => ['Lora', 'lora:400,500,600,700', 'Serif'],
     ];
 
+    /**
+     * Logo sizes for the page header: [label, height in px, height on phones]. Small is the square
+     * badge; the bigger sizes show the whole logo in its own shape (a wide wordmark stays wide).
+     */
+    public const LOGO_SIZES = [
+        'small' => ['Small', 36, 36],
+        'medium' => ['Medium', 48, 40],
+        'large' => ['Large', 64, 44],
+        'xl' => ['Extra large', 88, 48],
+    ];
+
     public const SEO_TITLE_MAX = 70;
 
     public const SEO_DESCRIPTION_MAX = 160;
@@ -295,6 +315,7 @@ class ShopSite
      * @param  array<int, array{id: string, type: string, enabled: bool, settings: array, options: array}>  $sections
      * @param  array{heading: string, body: string}  $fonts  font keys ('' = the template's)
      * @param  array{title: string, description: string, image: ?string}  $seo
+     * @param  array{logo_size: string, show_name: bool}  $header
      */
     private function __construct(
         public readonly Shop $shop,
@@ -303,6 +324,7 @@ class ShopSite
         public readonly array $sections,
         public readonly array $fonts = ['heading' => '', 'body' => ''],
         public readonly array $seo = ['title' => '', 'description' => '', 'image' => null],
+        public readonly array $header = ['logo_size' => 'small', 'show_name' => true],
     ) {}
 
     /** Build a clean site from stored JSON; anything missing or invalid falls back to defaults. */
@@ -350,6 +372,7 @@ class ShopSite
 
         $fonts = is_array($data['fonts'] ?? null) ? $data['fonts'] : [];
         $seo = is_array($data['seo'] ?? null) ? $data['seo'] : [];
+        $header = is_array($data['header'] ?? null) ? $data['header'] : [];
 
         return new self($shop, $template, $brand, array_values($sections),
             [
@@ -360,6 +383,10 @@ class ShopSite
                 'title' => static::cleanText($seo['title'] ?? null, self::SEO_TITLE_MAX),
                 'description' => static::cleanText($seo['description'] ?? null, self::SEO_DESCRIPTION_MAX),
                 'image' => static::cleanImagePath($seo['image'] ?? null, $shop),
+            ],
+            [
+                'logo_size' => isset(self::LOGO_SIZES[$header['logo_size'] ?? null]) ? $header['logo_size'] : 'small',
+                'show_name' => (bool) ($header['show_name'] ?? true),
             ],
         );
     }
@@ -406,6 +433,7 @@ class ShopSite
             'brand_color' => $this->brandColor,
             'fonts' => $this->fonts,
             'seo' => $this->seo,
+            'header' => $this->header,
             'sections' => $this->sections,
         ];
     }
@@ -710,12 +738,25 @@ class ShopSite
         return $this->fonts[$role] ? self::FONTS[$this->fonts[$role]][0] : $this->templateConfig()['fonts'][$role];
     }
 
+    /** Whether the header shows the business name: always, unless there's a logo to show instead. */
+    public function showsNameInHeader(): bool
+    {
+        return $this->header['show_name'] || ! $this->shop->logoUrl();
+    }
+
+    /** The square badge (small), or the whole logo at a bigger size. */
+    public function logoIsBadge(): bool
+    {
+        return $this->header['logo_size'] === 'small';
+    }
+
     /** CSS custom properties for the template and brand colour. */
     public function cssVariables(): string
     {
         $t = $this->templateConfig();
         $p = $t['palette'];
         $accent = $this->accentColor();
+        $logo = self::LOGO_SIZES[$this->header['logo_size']];
 
         $vars = [
             '--brand' => $accent,
@@ -731,6 +772,11 @@ class ShopSite
             '--font-body' => "'{$this->fontName('body')}', ui-sans-serif, system-ui, sans-serif",
             '--heading-transform' => $t['heading_transform'],
             '--heading-tracking' => $t['heading_tracking'],
+            // The header grows with the logo; sections leave room for it when jumped to.
+            '--site-logo-h' => $logo[1].'px',
+            '--site-logo-h-sm' => $logo[2].'px',
+            '--site-header-h' => max(64, $logo[1] + 24).'px',
+            '--site-header-h-sm' => max(64, $logo[2] + 20).'px',
             // Flux buttons follow the brand colour.
             '--color-accent' => 'var(--brand)',
             '--color-accent-content' => 'var(--brand)',

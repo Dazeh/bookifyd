@@ -35,6 +35,13 @@ return [
         ],
     ],
 
+    // Text message reminders. FROM is the fallback sender: a Twilio number (+44...) or a name of up to 11 letters.
+    'twilio' => [
+        'sid' => env('TWILIO_SID'),
+        'token' => env('TWILIO_TOKEN'),
+        'from' => env('TWILIO_FROM'),
+    ],
+
     'stripe' => [
         'key' => env('STRIPE_KEY'),
         'secret' => env('STRIPE_SECRET'),

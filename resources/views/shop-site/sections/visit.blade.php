@@ -1,4 +1,4 @@
-<section id="{{ $anchor }}" class="scroll-mt-16 border-t border-(--site-border) bg-(--site-alt) py-16">
+<section id="{{ $anchor }}" class="scroll-mt-(--site-header-h-sm) sm:scroll-mt-(--site-header-h) border-t border-(--site-border) bg-(--site-alt) py-16">
     <div class="mx-auto grid max-w-5xl gap-10 px-4 md:grid-cols-2">
         <div>
             <h2 class="site-heading text-3xl font-bold">{{ $site->setting($section, 'heading') }}</h2>

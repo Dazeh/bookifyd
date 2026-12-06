@@ -29,6 +29,6 @@ trait SentInBackground
 
     public function middleware(object $notifiable, string $channel): array
     {
-        return config('mail.max_per_second') ? [new RateLimited('emails')] : [];
+        return $channel === 'mail' && config('mail.max_per_second') ? [new RateLimited('emails')] : [];
     }
 }

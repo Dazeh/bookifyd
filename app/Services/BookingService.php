@@ -33,6 +33,7 @@ class BookingService
      * @param  array{name:string,email?:?string,phone?:?string}  $customerData
      * @param  bool  $force  staff override: skip the availability check (dashboard only)
      * @param  iterable<Service>  $extras  add-ons the shop suggests with $service, done straight after it
+     * @param  bool  $textReminder  false: the client unticked "Text me a reminder"
      *
      * @throws SlotUnavailableException
      */
@@ -47,6 +48,7 @@ class BookingService
         bool $force = false,
         ?string $notes = null,
         iterable $extras = [],
+        bool $textReminder = true,
     ): Booking {
         abort_unless($service->shop_id === $shop->id, 404);
         abort_if($staff && $staff->shop_id !== $shop->id, 404);
@@ -59,7 +61,7 @@ class BookingService
         $localStart = $localStart->setTimezone($shop->timezone);
         $online = $source === 'online';
 
-        $booking = DB::transaction(function () use ($shop, $service, $staff, $localStart, $customerData, $user, $source, $force, $notes, $online, $extras) {
+        $booking = DB::transaction(function () use ($shop, $service, $staff, $localStart, $customerData, $user, $source, $force, $notes, $online, $extras, $textReminder) {
             // Serialise concurrent bookings for this shop's diary.
             Shop::whereKey($shop->id)->lockForUpdate()->first();
 
@@ -96,6 +98,7 @@ class BookingService
                 'hold_expires_at' => $deposit > 0 ? now()->addMinutes(config('booking.payment_hold_minutes') + 1) : null,
                 'customer_notes' => $online ? $notes : null,
                 'internal_notes' => $online ? null : $notes,
+                'text_reminder' => $textReminder,
             ]);
 
             foreach ($extras as $extra) {

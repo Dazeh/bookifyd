@@ -1,4 +1,4 @@
-<section id="{{ $anchor }}" class="scroll-mt-16 py-16">
+<section id="{{ $anchor }}" class="scroll-mt-(--site-header-h-sm) sm:scroll-mt-(--site-header-h) py-16">
     <div class="mx-auto max-w-6xl px-4">
         <div class="text-center">
             <h2 class="site-heading text-3xl font-bold">{{ $site->setting($section, 'heading') }}</h2>

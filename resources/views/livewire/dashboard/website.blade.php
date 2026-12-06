@@ -40,6 +40,9 @@ new #[Title('Website')] class extends Component {
 
     public bool $showHistory = false;
 
+    /** The "Add a section" picker is open. */
+    public bool $showAdd = false;
+
     public $heroUpload;
 
     public array $galleryUploads = [];
@@ -176,12 +179,21 @@ new #[Title('Website')] class extends Component {
         $this->saveDraft();
     }
 
-    public function add(string $type): void
+    /** Add a section, or open it if the site can only have one. $style picks a header banner look from the picker. */
+    public function add(string $type, ?string $style = null): void
     {
         abort_unless(isset(ShopSite::SECTIONS[$type]), 404);
+        $this->showAdd = false;
+        $look = $type === 'hero' && $style ? (ShopSite::HERO_STYLES[$style][2] ?? []) : [];
 
-        // One-off sections that already exist are just opened.
+        // One-off sections that already exist are just opened (and, for the banner, switched to the look picked).
         if (! ShopSite::SECTIONS[$type]['multiple'] && ($existing = collect($this->site['sections'])->firstWhere('type', $type))) {
+            if ($look) {
+                $i = $this->indexOf($existing['id']);
+                $this->site['sections'][$i]['settings'] = array_merge($this->site['sections'][$i]['settings'], $look);
+                $this->site['sections'][$i]['enabled'] = true;
+                $this->saveDraft();
+            }
             $this->open($existing['id']);
 
             return;
@@ -192,6 +204,7 @@ new #[Title('Website')] class extends Component {
         }
 
         $section = ShopSite::newSection($type, $this->shop, $this->site['template']);
+        $section['settings'] = array_merge($section['settings'], $look);
         $this->insert($section, $this->positionFor($type));
         $this->open($section['id']);
         $this->saveDraft();
@@ -384,6 +397,7 @@ new #[Title('Website')] class extends Component {
         $site['brand_color'] = $this->site['brand_color'];
         $site['fonts'] = $this->site['fonts'];
         $site['seo'] = $this->site['seo'];
+        $site['header'] = $this->site['header'];
         $this->site = $site;
         $this->editing = null;
         $this->saveDraft();
@@ -584,6 +598,37 @@ new #[Title('Website')] class extends Component {
         return $index;
     }
 
+    /** What the section picker's sketches are drawn with: the shop's own look, name, photos, services and team. */
+    public function pickerPreview(): array
+    {
+        $shop = $this->shop;
+        $draft = ShopSite::fromArray($this->site, $shop);
+        $sections = collect($this->site['sections']);
+        $hours = $shop->openingHours()->get()->groupBy('day_of_week');
+
+        return [
+            'css' => $draft->cssVariables(),
+            'fonts' => $draft->fontUrls(),
+            'name' => $shop->name,
+            'logo' => $shop->logoUrl(),
+            'eyebrow' => (Shop::BUSINESS_TYPES[$shop->business_type] ?? 'Barbershop').($shop->city ? ' · '.$shop->city : ''),
+            'tagline' => $shop->tagline ?: 'Book your next appointment online in seconds.',
+            'about' => $shop->description ?: 'Tell clients who you are: how you started, what you\'re known for, and what to expect when they walk through the door. A friendly few lines go a long way.',
+            'photo' => ShopSite::imageUrl($sections->firstWhere('type', 'hero')['settings']['image'] ?? null) ?? $shop->coverUrl(),
+            'photos' => collect($sections->firstWhere('type', 'gallery')['settings']['images'] ?? [])
+                ->map(fn ($img) => ShopSite::imageUrl($img['path'] ?? null))->filter()->take(8)->values()->all(),
+            'services' => $shop->services()->active()->take(3)->get()
+                ->map(fn ($s) => [$s->name, $s->formattedPrice(), $s->duration_minutes])
+                ->concat([['Haircut', '£20', 30], ['Skin fade', '£25', 45], ['Beard trim', '£12', 15]])->unique(0)->take(3)->values()->all(),   // topped up with examples
+            'team' => $shop->staff()->bookable()->take(4)->get()->map(fn ($m) => [$m->name, $m->avatarUrl(), $m->initials()])->all(),
+            'address' => $shop->fullAddress() ?: '12 Main Street, Your Town',
+            'phone' => $shop->phone,
+            'hours' => collect(\App\Models\WorkingHour::DAYS)->take(3)->map(fn ($day, $dow) => [substr($day, 0, 3),
+                $hours->has($dow) ? $hours[$dow]->map(fn ($h) => substr($h->starts_at, 0, 5).'–'.substr($h->ends_at, 0, 5))->implode(', ') : ($hours->isEmpty() ? '9:00–18:00' : 'Closed')])->values()->all(),
+            'policy' => $draft->policyLines(),
+        ];
+    }
+
     public function with(): array
     {
         $previewUrl = $this->shop->previewUrl();
@@ -719,6 +764,7 @@ new #[Title('Website')] class extends Component {
                                         @if ($section['type'] === 'hero' && $key === 'heading') @php($placeholder = $this->shop->name) @endif
                                         @if ($section['type'] === 'hero' && $key === 'subheading' && $this->shop->tagline) @php($placeholder = $this->shop->tagline) @endif
                                         @continue($key === 'image_alt' && ! $section['settings']['image'])
+                                        @continue(isset($field['layouts']) && ! in_array($section['settings']['layout'] ?? null, $field['layouts'], true))
 
                                         @switch($field['type'])
                                             @case('text')
@@ -1002,24 +1048,7 @@ new #[Title('Website')] class extends Component {
                     @endforeach
                 </div>
 
-                <flux:dropdown>
-                    <flux:button icon="plus" class="w-full">Add a section</flux:button>
-                    <flux:menu class="max-h-[70vh] w-80 overflow-y-auto">
-                        @if ($editing && ($current = collect($site['sections'])->firstWhere('id', $editing)))
-                            <div class="px-2 py-1.5 text-xs text-zinc-500">Adds below {{ ShopSite::SECTIONS[$current['type']]['label'] }}</div>
-                        @endif
-                        @foreach (ShopSite::SECTIONS as $key => $type)
-                            @continue($type['required'])
-                            @php($exists = ! $type['multiple'] && collect($site['sections'])->contains('type', $key))
-                            <flux:menu.item :icon="$type['icon']" wire:click="add('{{ $key }}')">
-                                <div>
-                                    <div>{{ $type['label'] }} @if ($exists)<span class="text-xs text-zinc-400">(already added)</span>@endif</div>
-                                    <div class="text-xs text-zinc-500">{{ $type['description'] }}</div>
-                                </div>
-                            </flux:menu.item>
-                        @endforeach
-                    </flux:menu>
-                </flux:dropdown>
+                <flux:button icon="plus" class="w-full" x-on:click="$wire.set('showAdd', true)">Add a section</flux:button>
 
             @elseif ($tab === 'style')
                 <div class="space-y-3">
@@ -1061,6 +1090,26 @@ new #[Title('Website')] class extends Component {
                     <flux:text class="text-sm">Used for buttons and highlights. Text on it switches between black and white automatically so it's always readable.</flux:text>
                     @if ($draft->accentColor() !== $site['brand_color'])
                         <flux:text class="text-sm text-amber-600 dark:text-amber-400">This colour is too close to the {{ ShopSite::TEMPLATES[$site['template']]['label'] }} template's background, so buttons use the text colour instead.</flux:text>
+                    @endif
+                </div>
+
+                <flux:separator />
+
+                <div class="space-y-3">
+                    <flux:heading>Header</flux:heading>
+                    @if ($this->shop->logoUrl())
+                        <flux:radio.group wire:model.live="site.header.logo_size" label="Logo size" variant="segmented" size="sm">
+                            @foreach (ShopSite::LOGO_SIZES as $sizeKey => [$sizeLabel])
+                                <flux:radio :value="$sizeKey" :label="$sizeLabel" />
+                            @endforeach
+                        </flux:radio.group>
+                        <flux:text class="text-sm">Small shows your logo as a square badge. Bigger sizes show the whole logo, so a wide one stays wide.</flux:text>
+                        <flux:switch wire:model.live="site.header.show_name" label="Show your business name next to the logo" />
+                        @unless ($site['header']['show_name'])
+                            <flux:text class="text-sm">Turn this off if your logo already includes your name.</flux:text>
+                        @endunless
+                    @else
+                        <flux:text class="text-sm">Add a logo in <flux:link :href="route('dashboard.settings')" wire:navigate>Settings</flux:link> to show it in your header, at the size you like, with or without your business name.</flux:text>
                     @endif
                 </div>
 
@@ -1245,6 +1294,60 @@ new #[Title('Website')] class extends Component {
     </div>
 
     {{-- Published versions --}}
+    {{-- The section picker: a little sketch of each section, so owners can see what they're adding. --}}
+    <flux:modal wire:model.self="showAdd" class="w-full max-w-4xl">
+        <div class="space-y-4">
+            <div>
+                <flux:heading size="lg">Add a section</flux:heading>
+                @if ($editing && ($current = collect($site['sections'] ?? [])->firstWhere('id', $editing)))
+                    <flux:text class="text-sm">It goes below {{ ShopSite::SECTIONS[$current['type']]['label'] }}. You can move it afterwards.</flux:text>
+                @else
+                    <flux:text class="text-sm">You can move it and change everything in it afterwards.</flux:text>
+                @endif
+            </div>
+
+            @if ($showAdd)
+                @php($mini = $this->pickerPreview())
+                @foreach ($mini['fonts'] as $fontUrl)
+                    <link href="{{ $fontUrl }}" rel="stylesheet" />
+                @endforeach
+                <div class="grid max-h-[65vh] gap-3 overflow-y-auto p-0.5 sm:grid-cols-2 lg:grid-cols-3">
+                    @php($hero = collect($site['sections'])->firstWhere('type', 'hero'))
+                    @php($heroNow = $hero ? (($hero['settings']['layout'] ?? 'banner') === 'banner' && ($hero['settings']['align'] ?? 'left') === 'center' ? 'banner-center' : ($hero['settings']['layout'] ?? 'banner')) : null)
+                    @php($picks = collect(ShopSite::SECTIONS)->reject(fn ($t) => $t['required'])->flatMap(fn ($t, $k) => $k === 'hero'
+                        ? collect(ShopSite::HERO_STYLES)->mapWithKeys(fn ($s, $style) => ["hero:$style" => [$k, $style, ['label' => $s[0], 'description' => $s[1]] + $t]])
+                        : [$k => [$k, null, $t]]))
+                    @foreach ($picks as $pick => [$key, $style, $type])
+                        @php($exists = ! $type['multiple'] && collect($site['sections'])->contains('type', $key))
+                        @php($current = $style && $style === $heroNow)
+                        <button type="button" wire:click="add('{{ $key }}'{!! $style ? ", '$style'" : '' !!})" wire:key="pick-{{ $pick }}"
+                            class="group flex flex-col overflow-hidden rounded-xl border border-zinc-200 text-left transition hover:border-violet-500 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-violet-500 dark:border-zinc-700">
+                            <div class="relative aspect-[16/9] w-full overflow-hidden bg-zinc-50 dark:bg-zinc-800" aria-hidden="true">
+                                @include('partials.site-builder.section-preview', ['key' => $key, 'style' => $style, 'mini' => $mini])
+                                @if ($exists && (! $style || $current))
+                                    <span class="absolute bottom-2 right-2 z-10 rounded-full bg-white px-2 py-0.5 text-[10px] font-medium text-zinc-600 shadow-sm dark:bg-zinc-900 dark:text-zinc-300">{{ $style ? 'Your current header' : 'On your site' }}</span>
+                                @endif
+                            </div>
+                            <div class="flex flex-1 gap-2 border-t border-zinc-200 p-3 dark:border-zinc-700">
+                                <flux:icon :icon="$type['icon']" variant="mini" class="mt-0.5 shrink-0 text-zinc-400 group-hover:text-violet-500" />
+                                <div>
+                                    <div class="text-sm font-medium">{{ $type['label'] }}</div>
+                                    <div class="text-xs text-zinc-500">{{ $style ? ($current ? 'Opens your header banner.' : ($exists ? 'Switches your header banner to this look. Your photo and text stay.' : $type['description'])) : ($exists ? 'Already on your site: opens it.' : $type['description']) }}</div>
+                                </div>
+                            </div>
+                        </button>
+                    @endforeach
+                </div>
+            @else
+                {{-- The modal opens straight away; the previews follow from the server. --}}
+                <div class="flex h-64 flex-col items-center justify-center gap-2 text-zinc-500">
+                    <flux:icon.loading class="size-6" />
+                    <flux:text class="text-sm">Loading previews…</flux:text>
+                </div>
+            @endif
+        </div>
+    </flux:modal>
+
     <flux:modal wire:model.self="showHistory" class="w-full max-w-lg">
         <div class="space-y-4">
             <div>

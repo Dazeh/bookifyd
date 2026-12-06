@@ -31,13 +31,15 @@ class Shop extends Model
         // Platform admin controls.
         'billing_exempt', 'suspended_at', 'suspension_reason',
         'plan_base_amount', 'plan_extra_amount',
-        'site_reviewed_at', 'canceled_at', 'cancel_reason', 'cancel_comment', 'nudged_at',
+        'site_reviewed_at', 'canceled_at', 'cancel_reason', 'cancel_comment', 'nudged_at', 'sms_allowed',
     ];
 
     // Mirror the column defaults so a freshly created shop has them before it is reloaded.
     protected $attributes = [
         'deposit_type' => 'none',
         'deposit_value' => 0,
+        'sms_allowed' => false,
+        'sms_reminders' => true,
     ];
 
     protected function casts(): array
@@ -46,6 +48,8 @@ class Shop extends Model
             'is_published' => 'boolean',
             'allow_staff_selection' => 'boolean',
             'require_login' => 'boolean',
+            'sms_allowed' => 'boolean',
+            'sms_reminders' => 'boolean',
             'stripe_charges_enabled' => 'boolean',
             'deposit_type' => DepositType::class,
             'site' => 'array',

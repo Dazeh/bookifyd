@@ -48,8 +48,11 @@ class SiteAnalytics
 
     /* ------------------------------------------------------------------ recording */
 
-    /** Count a visit ("view"), a started booking ("start") or a booking made ("book"). Never throws. */
-    public function record(Shop $shop, string $kind, ?Request $request = null): void
+    /**
+     * Count a visit ("view"), a started booking ("start") or a booking made ("book"). Never throws.
+     * $source is where a visit came from, when it was worked out on an earlier request (see the shop page).
+     */
+    public function record(Shop $shop, string $kind, ?Request $request = null, ?string $source = null): void
     {
         $request ??= request();
 
@@ -64,7 +67,7 @@ class SiteAnalytics
                 'shop_id' => $shop->id,
                 'kind' => $kind,
                 'visitor' => $this->visitorId($shop, $request),
-                'source' => $kind === 'view' ? $this->source($request) : null,
+                'source' => $kind === 'view' ? ($source ?? $this->source($request)) : null,
                 'device' => $this->device($ua),
                 'country' => $this->country($request),
                 'created_at' => now(),
@@ -83,6 +86,17 @@ class SiteAnalytics
             && ! preg_match(self::BOTS, $ua)
             && ! str_contains(strtolower($request->header('Sec-Purpose', '').$request->header('Purpose', '')), 'prefetch')
             && ! Auth::user()?->canAccessShop($shop);
+    }
+
+    /**
+     * Whether a page request looks like it came from a real browser. Many scrapers and scanners claim
+     * to be Chrome or Safari, but leave out headers every browser sends. (The shop page also only
+     * counts a visit once its JavaScript has run, which most bots never do.)
+     */
+    public function looksLikeBrowser(Request $request): bool
+    {
+        return filled($request->header('Accept-Language'))
+            && str_contains((string) $request->header('Accept'), 'text/html');
     }
 
     /** The same for one person on one day; impossible to reverse once the day's salt is gone. */

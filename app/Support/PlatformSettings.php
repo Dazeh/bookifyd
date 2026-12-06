@@ -15,9 +15,10 @@ class PlatformSettings
     public const KEYS = [
         'billing.base_price', 'billing.extra_barber_price', 'billing.trial_days', 'billing.grace_days',
         'platform.signups_open', 'platform.nudges', 'platform.support_email',
+        'platform.sms', 'platform.sms_allowance', 'platform.sms_sender', 'platform.sms_part_cost',
     ];
 
-    private const INTEGERS = ['billing.trial_days', 'billing.grace_days'];
+    private const INTEGERS = ['billing.trial_days', 'billing.grace_days', 'platform.sms_allowance'];
 
     private const BOOLEANS = ['platform.signups_open', 'platform.nudges'];
 

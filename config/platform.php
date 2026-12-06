@@ -12,6 +12,18 @@ return [
     // Email owners of unpublished shops a reminder to finish setting up (once, a few days after signing up).
     'nudges' => (bool) env('PLATFORM_SETUP_NUDGES', false),
 
+    // Text message reminders (Twilio): 'off', 'chosen' (only shops an admin allows) or 'all'.
+    'sms' => env('PLATFORM_SMS', 'off'),
+
+    // Texts each shop can send per calendar month, included in their plan. Reminders past it go by email only.
+    'sms_allowance' => (int) env('PLATFORM_SMS_ALLOWANCE', 100),
+
+    // Who texts appear to come from: 'shop' (each shop's name) or 'platform' (TWILIO_FROM).
+    'sms_sender' => env('PLATFORM_SMS_SENDER', 'shop'),
+
+    // Rough cost of one text part, in pence, for the admin's cost estimates.
+    'sms_part_cost' => env('PLATFORM_SMS_PART_COST', '4'),
+
     // Shown in emails and to suspended shops as the way to get help.
     'support_email' => env('PLATFORM_SUPPORT_EMAIL', env('LEGAL_EMAIL')),
 ];

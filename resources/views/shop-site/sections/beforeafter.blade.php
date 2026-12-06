@@ -1,5 +1,5 @@
 {{-- Each pair: the "after" photo, with the "before" laid over it and clipped by a slider. --}}
-<section id="{{ $anchor }}" class="scroll-mt-16 py-16">
+<section id="{{ $anchor }}" class="scroll-mt-(--site-header-h-sm) sm:scroll-mt-(--site-header-h) py-16">
     <div class="mx-auto max-w-6xl px-4">
         <h2 class="site-heading text-center text-3xl font-bold">{{ $site->setting($section, 'heading') }}</h2>
         <div class="mt-10 flex flex-wrap justify-center gap-8">

@@ -1,5 +1,5 @@
 {{-- Written from the shop's deposit and cancellation settings, so it always matches what happens at checkout. --}}
-<section id="{{ $anchor }}" class="scroll-mt-16 py-16">
+<section id="{{ $anchor }}" class="scroll-mt-(--site-header-h-sm) sm:scroll-mt-(--site-header-h) py-16">
     <div class="mx-auto max-w-3xl px-4">
         <h2 class="site-heading text-3xl font-bold">{{ $site->setting($section, 'heading') }}</h2>
         <ul class="mt-6 space-y-3">

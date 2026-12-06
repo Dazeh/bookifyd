@@ -1,6 +1,6 @@
 @php($images = collect($section['settings']['images'])->map(fn ($img) => ['url' => \App\Support\ShopSite::imageUrl($img['path']), 'caption' => $img['caption']]))
 
-<section id="{{ $anchor }}" class="scroll-mt-16 py-16" x-data="{ open: null }" x-on:keydown.escape.window="open = null">
+<section id="{{ $anchor }}" class="scroll-mt-(--site-header-h-sm) sm:scroll-mt-(--site-header-h) py-16" x-data="{ open: null }" x-on:keydown.escape.window="open = null">
     <div class="mx-auto max-w-6xl px-4">
         <h2 class="site-heading text-center text-3xl font-bold">{{ $site->setting($section, 'heading') }}</h2>
         <div class="mt-10 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">

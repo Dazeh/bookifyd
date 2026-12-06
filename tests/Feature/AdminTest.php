@@ -56,6 +56,19 @@ class AdminTest extends TestCase
         Volt::test('admin.users')->set('search', 'other@')->assertSee('other@example.com')->assertDontSee($this->owner->email);
     }
 
+    public function test_the_shop_list_has_quick_actions_and_exports_what_it_shows(): void
+    {
+        Shop::factory()->create(['name' => 'Other Cuts', 'owner_id' => User::factory()->create(['email' => 'other@example.com'])->id]);
+        $this->actingAs($this->admin);
+
+        $this->get(route('admin.shops'))->assertOk()
+            ->assertSee('Log in as owner')->assertSee('Email the owner')->assertSee(route('shop.switch', $this->shop->id), false);
+
+        $csv = Volt::test('admin.shops')->set('search', 'other@')->call('export');
+        $csv->assertFileDownloaded('shops-'.now()->format('Y-m-d').'.csv');
+        $this->assertDatabaseHas('activity_log', ['event' => 'admin.shops_export']);
+    }
+
     public function test_the_admin_link_only_shows_for_admins(): void
     {
         $this->actingAs($this->owner)->get(route('dashboard'))->assertDontSee('Platform admin');

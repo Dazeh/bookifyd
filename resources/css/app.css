@@ -154,6 +154,25 @@ select:focus[data-flux-control] {
     background-color: rgb(255 255 255 / 0.16);
 }
 
+/*
+ * The shop dashboard's purple accents (builder's selected section, calendar hover, links) use the
+ * sidebar's purple rather than Tailwind's brighter violet. Dark mode gets a lighter shade of it so
+ * it stays visible on the dark background.
+ */
+.brand-app {
+    --color-violet-50: #f5f2f6;
+    --color-violet-200: #d9cfdd;
+    --color-violet-500: #44314c;
+    --color-violet-600: #44314c;
+}
+.dark .brand-app {
+    --color-violet-400: #b9a2c3;
+    --color-violet-500: #a78bb3;
+    --color-violet-600: #a78bb3;
+    --color-violet-900: #3a2a41;
+    --color-violet-950: #241a29;
+}
+
 /* Shop websites: a section's background choice in the builder (see ShopSite::sectionStyle()).
    Unlayered, so it beats the section's own Tailwind background. */
 .site-section[style*="--section-bg"] > section {

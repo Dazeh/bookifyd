@@ -32,6 +32,7 @@
                 <flux:navlist.group heading="People" class="grid">
                     <flux:navlist.item icon="users" :href="route('admin.users')" :current="request()->routeIs('admin.users*')" wire:navigate>Users</flux:navlist.item>
                     <flux:navlist.item icon="envelope" :href="route('admin.emails')" :current="request()->routeIs('admin.emails')" wire:navigate>Email log</flux:navlist.item>
+                    <flux:navlist.item icon="chat-bubble-left-ellipsis" :href="route('admin.texts')" :current="request()->routeIs('admin.texts')" wire:navigate>Texts</flux:navlist.item>
                     @if ($me->isAdminOwner())
                         <flux:navlist.item icon="megaphone" :href="route('admin.announcements')" :current="request()->routeIs('admin.announcements')" wire:navigate>Announcements</flux:navlist.item>
                         <flux:navlist.item icon="paper-airplane" :href="route('admin.broadcasts')" :current="request()->routeIs('admin.broadcasts')" wire:navigate>Email owners</flux:navlist.item>

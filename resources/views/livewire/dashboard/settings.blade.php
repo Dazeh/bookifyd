@@ -44,6 +44,8 @@ new #[Title('Settings')] class extends Component {
     public int $cancellation_notice_hours = 24;
     public bool $allow_staff_selection = true;
     public bool $require_login = false;
+    public bool $sms_reminders = true;
+    public string $sms_sender = '';
 
     // Deposits
     public string $deposit_type = 'none';
@@ -62,10 +64,10 @@ new #[Title('Settings')] class extends Component {
     {
         $shop = $this->shop;
 
-        foreach (['name', 'slug', 'business_type', 'timezone', 'currency', 'slot_interval', 'min_notice_minutes', 'max_advance_days', 'cancellation_notice_hours', 'allow_staff_selection', 'require_login', 'is_published'] as $field) {
+        foreach (['name', 'slug', 'business_type', 'timezone', 'currency', 'slot_interval', 'min_notice_minutes', 'max_advance_days', 'cancellation_notice_hours', 'allow_staff_selection', 'require_login', 'is_published', 'sms_reminders'] as $field) {
             $this->{$field} = $shop->{$field};
         }
-        foreach (['description', 'phone', 'email', 'address_line1', 'address_line2', 'city', 'postcode', 'tagline', 'instagram_url', 'facebook_url', 'tiktok_url'] as $field) {
+        foreach (['description', 'phone', 'email', 'address_line1', 'address_line2', 'city', 'postcode', 'tagline', 'instagram_url', 'facebook_url', 'tiktok_url', 'sms_sender'] as $field) {
             $this->{$field} = (string) $shop->{$field};
         }
 
@@ -154,7 +156,9 @@ new #[Title('Settings')] class extends Component {
             'deposit_type' => ['required', Rule::enum(DepositType::class)],
             'deposit_fixed' => ['required_if:deposit_type,fixed', 'nullable', 'regex:/^\d+(\.\d{1,2})?$/'],
             'deposit_percent' => ['required_if:deposit_type,percent', 'integer', 'min:1', 'max:100'],
-        ]);
+            'sms_reminders' => ['boolean'],
+            'sms_sender' => ['nullable', 'string', 'max:11', 'regex:/^(?=.*[A-Za-z])[A-Za-z0-9 ]+$/'],
+        ], ['sms_sender.regex' => 'Use letters, numbers and spaces only, with at least one letter.']);
 
         $type = DepositType::from($this->deposit_type);
 
@@ -165,6 +169,8 @@ new #[Title('Settings')] class extends Component {
             'cancellation_notice_hours' => $this->cancellation_notice_hours,
             'allow_staff_selection' => $this->allow_staff_selection,
             'require_login' => $this->require_login,
+            'sms_reminders' => $this->sms_reminders,
+            'sms_sender' => trim($this->sms_sender) ?: null,
             'deposit_type' => $type,
             'deposit_value' => match ($type) {
                 DepositType::Fixed => Money::toMinor($this->deposit_fixed),
@@ -302,6 +308,19 @@ new #[Title('Settings')] class extends Component {
         <flux:switch wire:model="allow_staff_selection" :label="'Let clients choose their '.$this->shop->staffNoun()" />
         <flux:switch wire:model="require_login" label="Clients must log in to book"
             description="They log in, or create a free account, before choosing a time. You always know who's booked, and they can see and cancel their bookings." />
+
+        @if (\App\Support\TextMessages::availableTo($this->shop))
+            <flux:separator />
+
+            <flux:heading>Text reminders</flux:heading>
+            <flux:switch wire:model="sms_reminders" label="Text clients a reminder the day before"
+                :description="'As well as the reminder email. Clients can untick it when they book. Your plan includes '.\App\Support\TextMessages::allowance().' texts a month; you\'ve used '.\App\Support\TextMessages::usedThisMonth($this->shop).' this month. After that, reminders go by email only.'" />
+            @if (config('platform.sms_sender') === 'shop')
+                <flux:input wire:model="sms_sender" label="Texts come from" maxlength="11" class="max-w-60"
+                    :placeholder="\App\Services\Sms::senderName($this->shop->name)"
+                    description="The name clients see instead of a phone number: up to 11 letters and numbers. They can't reply to it." />
+            @endif
+        @endif
 
         <flux:separator />
 

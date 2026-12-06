@@ -49,14 +49,19 @@
         @endunless
 
         <header class="sticky top-0 z-30 border-b border-(--site-border) bg-(--site-bg)">
-            <div class="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:gap-4">
-                <a href="{{ $home }}" class="flex min-w-0 items-center gap-3">
-                    @if ($shop->logoUrl())
-                        <img src="{{ $shop->logoUrl() }}" alt="" class="size-9 rounded-(--site-radius) object-cover" />
-                    @else
+            <div class="mx-auto flex h-(--site-header-h-sm) max-w-6xl items-center gap-3 px-4 sm:h-(--site-header-h) sm:gap-4">
+                {{-- Logo size and whether the name shows are set in the website builder (Style). --}}
+                <a href="{{ $home }}" class="flex min-w-0 items-center gap-3" @unless ($site->showsNameInHeader()) aria-label="{{ $shop->name }}" @endunless>
+                    @if (! $shop->logoUrl())
                         <span class="flex size-9 shrink-0 items-center justify-center rounded-(--site-radius) bg-(--brand) text-sm font-bold text-(--brand-fg)">{{ $shop->initials() }}</span>
+                    @elseif ($site->logoIsBadge())
+                        <img src="{{ $shop->logoUrl() }}" alt="" class="size-9 shrink-0 rounded-(--site-radius) object-cover" />
+                    @else
+                        <img src="{{ $shop->logoUrl() }}" alt="" class="h-(--site-logo-h-sm) w-auto max-w-[45vw] shrink-0 object-contain sm:h-(--site-logo-h) sm:max-w-xs" />
                     @endif
-                    <span class="site-heading truncate text-base font-semibold sm:text-lg">{{ $shop->name }}</span>
+                    @if ($site->showsNameInHeader())
+                        <span class="site-heading truncate text-base font-semibold sm:text-lg">{{ $shop->name }}</span>
+                    @endif
                 </a>
 
                 <nav class="ml-6 hidden items-center gap-6 text-sm font-medium text-(--site-muted) md:flex">

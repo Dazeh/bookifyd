@@ -305,6 +305,48 @@ class WebsiteBuilderExtrasTest extends TestCase
         $this->assertSame(SiteVersion::KEEP + 3, SiteVersion::where('shop_id', $this->shop->id)->latest('id')->first()->site['n']);
     }
 
+    public function test_the_full_width_banner_text_can_be_centred(): void
+    {
+        $builder = Volt::test('dashboard.website');
+        $hero = $this->index($builder, 'hero');
+        $builder->set("site.sections.$hero.settings.layout", 'split')->call('edit', $this->id($builder, 'hero'))
+            ->assertDontSee('Text position')   // only for the full-width photo
+            ->set("site.sections.$hero.settings.layout", 'banner')->assertSee('Text position');
+
+        $this->assertSame('left', $builder->get('site')['sections'][$hero]['settings']['align']);
+        $builder->set("site.sections.$hero.settings.align", 'center')->call('publish');
+
+        $this->get($this->shop->bookingUrl())
+            ->assertSee('mx-auto max-w-6xl px-4 py-24 sm:py-32 text-center', false)
+            ->assertSee('mt-8 flex flex-wrap gap-3 justify-center', false);
+    }
+
+    public function test_the_header_can_show_a_bigger_logo_without_the_business_name(): void
+    {
+        // No logo yet: the name always shows, and the builder says to add one.
+        Volt::test('dashboard.website')->set('tab', 'style')->assertSee('Add a logo in');
+        $this->get($this->shop->bookingUrl())->assertSee('truncate text-base font-semibold sm:text-lg">Sharp Fade Barbers</span>', false);
+
+        $this->shop->forceFill(['logo_path' => 'logos/sharp-fade.png'])->save();
+        Volt::test('dashboard.website')->set('tab', 'style')->assertSee('Logo size')
+            ->set('site.header.logo_size', 'xl')
+            ->set('site.header.show_name', false)
+            ->set('site.header.logo_size', 'huge')   // not a size: back to the default
+            ->set('site.header.logo_size', 'large')
+            ->call('publish');
+
+        $this->assertSame(['logo_size' => 'large', 'show_name' => false], $this->shop->fresh()->site()->header);
+        $this->get($this->shop->bookingUrl())
+            ->assertSee('--site-logo-h: 64px;', false)
+            ->assertSee('--site-header-h: 88px;', false)
+            ->assertSee('aria-label="Sharp Fade Barbers"', false)
+            ->assertSee('object-contain sm:h-(--site-logo-h)', false)
+            ->assertDontSee('truncate text-base font-semibold sm:text-lg">Sharp Fade Barbers</span>', false);
+
+        // Starting a new template keeps the header choices.
+        $this->assertSame('large', ShopSite::fromArray($this->shop->fresh()->site()->toArray(), $this->shop)->withTemplate('classic')->header['logo_size']);
+    }
+
     public function test_search_and_sharing_settings(): void
     {
         Volt::test('dashboard.website')

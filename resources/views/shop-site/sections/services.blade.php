@@ -1,5 +1,5 @@
 {{-- Picking a service starts the booking steps. --}}
-<section id="{{ $anchor }}" class="scroll-mt-16 bg-(--site-alt) py-16">
+<section id="{{ $anchor }}" class="scroll-mt-(--site-header-h-sm) sm:scroll-mt-(--site-header-h) bg-(--site-alt) py-16">
     <div class="mx-auto max-w-4xl px-4">
         <div class="text-center">
             <h2 class="site-heading text-3xl font-bold">{{ $site->setting($section, 'heading') }}</h2>

@@ -104,6 +104,10 @@
                 goes missing. We don't send marketing emails to people who book.
             </li>
             <li>
+                <strong>To text you a reminder</strong> (legitimate interests): if the business uses text reminders, we text your mobile number the
+                day before your appointment. You can untick this when you book. We keep a record of the texts sent. We never send marketing texts.
+            </li>
+            <li>
                 <strong>To keep businesses up to date</strong> (legitimate interests): business owners may get occasional news about {{ $app }}, such as
                 new features or changes, and a reminder if their set-up isn't finished. Every such email has an unsubscribe link.
             </li>
@@ -125,6 +129,7 @@
             <li><strong>Stripe</strong>, for deposits, payments to businesses and subscription billing.</li>
             <li><strong>Our hosting provider and Cloudflare</strong>, which run and protect our servers.</li>
             <li><strong>Our email delivery provider</strong>, to send booking and account emails.</li>
+            <li><strong>Twilio</strong>, to send appointment reminder texts, if the business uses them. It receives your mobile number and the reminder.</li>
             @if ($ga)
                 <li><strong>Google</strong>, which provides Google Analytics and Google Tag Manager on our own website, only if you accept analytics cookies.</li>
             @endif
@@ -176,6 +181,7 @@
             <li><strong>Payment and billing records:</strong> for six years, as UK tax law requires.</li>
             <li><strong>Individual website visits:</strong> 90 days. After that only daily totals are kept, which don't relate to anyone.</li>
             <li><strong>Records of emails sent:</strong> 90 days.</li>
+            <li><strong>Records of texts sent:</strong> the number and message for 90 days. After that only the count is kept.</li>
             <li><strong>Reports about businesses:</strong> as long as needed to deal with them and keep a record of what we did.</li>
             @if ($ga)
                 <li><strong>Google Analytics:</strong> 14 months, after which Google deletes it.</li>
