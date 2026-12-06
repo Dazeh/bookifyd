@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Booking;
+use App\Models\CalendarBusyTime;
 use App\Models\Service;
 use App\Models\Shop;
 use App\Models\Staff;
@@ -16,8 +17,9 @@ use Illuminate\Support\Collection;
  *
  * A staff member's working hours are their own weekly hours if they have any
  * set, otherwise the shop's opening hours. From those windows we remove time
- * off (staff or whole-shop closures) and existing bookings (including each
- * booking's clean-up buffer), then step through in slot_interval increments.
+ * off (staff or whole-shop closures), busy times from their own synced calendar
+ * and existing bookings (including each booking's clean-up buffer), then step
+ * through in slot_interval increments.
  *
  * Extras (add-ons) are done straight after the main service by the same person,
  * so they lengthen the appointment and narrow the staff to those who offer them all.
@@ -90,6 +92,13 @@ class AvailabilityService
             ->where('ends_at', '>', $dayStartUtc)
             ->get();
 
+        // Busy in their own calendar (synced from Google, Apple or Outlook).
+        $calendarBusy = CalendarBusyTime::whereIn('staff_id', $staffIds)
+            ->where('starts_at', '<', $dayEndUtc)
+            ->where('ends_at', '>', $dayStartUtc)
+            ->get()
+            ->groupBy('staff_id');
+
         $length = $service->duration_minutes + $extras->sum('duration_minutes') + $extraMinutes;
         // One clean-up at the end of the appointment: the longest of the services booked.
         $blockLength = $length + max($service->buffer_minutes, (int) $extras->max('buffer_minutes'));
@@ -105,6 +114,8 @@ class AvailabilityService
                 ->map(fn (Booking $b) => [$b->starts_at->getTimestamp(), $b->blockedUntil()->getTimestamp()])
                 ->merge($timeOff->filter(fn (TimeOff $t) => $t->staff_id === null || $t->staff_id === $member->id)
                     ->map(fn (TimeOff $t) => [$t->starts_at->getTimestamp(), $t->ends_at->getTimestamp()]))
+                ->merge(collect($calendarBusy->get($member->id, []))
+                    ->map(fn (CalendarBusyTime $t) => [$t->starts_at->getTimestamp(), $t->ends_at->getTimestamp()]))
                 ->all();
 
             foreach ($windows as $window) {

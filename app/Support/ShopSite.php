@@ -217,10 +217,12 @@ class ShopSite
         'reviews' => [
             'label' => 'Reviews', 'icon' => 'chat-bubble-left-right', 'multiple' => false, 'required' => false,
             'backgrounds' => ['plain', 'tinted'], 'menu' => 'Reviews',
-            'description' => 'Quotes from happy clients.',
+            'description' => 'Your star rating and reviews from clients, plus any quotes you add.',
             'fields' => [
                 'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'What our clients say'],
-                'items' => ['type' => 'reviews', 'label' => 'Reviews', 'max' => 6],
+                'verified' => ['type' => 'toggle', 'label' => 'Show reviews from your clients', 'default' => true,
+                    'description' => 'Your star rating and the latest reviews clients left after their visit. They appear as they come in.'],
+                'items' => ['type' => 'reviews', 'label' => 'Your own quotes', 'max' => 6],
             ],
         ],
         'faq' => [
@@ -522,6 +524,15 @@ class ShopSite
         return $links;
     }
 
+    /** The latest reviews from clients with something to say, for the Reviews section. */
+    public function verifiedReviews(int $limit = 6): \Illuminate\Support\Collection
+    {
+        return $this->verifiedReviews ??= $this->shop->reviews()->visible()->whereNotNull('comment')
+            ->with('staff:id,name')->latest()->limit($limit)->get();
+    }
+
+    private ?\Illuminate\Support\Collection $verifiedReviews = null;
+
     /** Sections with nothing to show (an empty gallery, say) are skipped rather than rendered blank. */
     public function hasContent(array $section): bool
     {
@@ -531,7 +542,8 @@ class ShopSite
             'announcement' => filled($s['text']) && ! $this->announcementExpired($section),
             'about' => filled($this->setting($section, 'body')),
             'gallery' => ! empty($s['images']),
-            'reviews' => collect($s['items'])->contains(fn ($r) => filled($r['quote'])),
+            'reviews' => collect($s['items'])->contains(fn ($r) => filled($r['quote']))
+                || (($s['verified'] ?? true) && $this->verifiedReviews()->isNotEmpty()),
             'faq' => collect($s['items'])->contains(fn ($f) => filled($f['question']) && filled($f['answer'])),
             'offers' => $this->offerServices($section)->isNotEmpty(),
             'beforeafter' => collect($s['items'])->contains(fn ($p) => $p['before'] && $p['after']),

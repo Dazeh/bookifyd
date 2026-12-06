@@ -49,7 +49,25 @@ class Staff extends Model
         return [
             'is_active' => 'boolean',
             'is_bookable' => 'boolean',
+            'calendar_feed_url' => 'encrypted',
+            'calendar_synced_at' => 'datetime',
         ];
+    }
+
+    /** Busy times from their own calendar (see App\Services\CalendarSync). */
+    public function busyTimes(): HasMany
+    {
+        return $this->hasMany(CalendarBusyTime::class);
+    }
+
+    /** The private address of a calendar of their bookings, to subscribe to in Google, Apple or Outlook. */
+    public function bookingsFeedUrl(): string
+    {
+        if (! $this->calendar_token) {
+            $this->forceFill(['calendar_token' => \Illuminate\Support\Str::random(40)])->save();
+        }
+
+        return \App\Support\MainSite::route('calendar.feed', $this->calendar_token);
     }
 
     public function shop(): BelongsTo
@@ -85,6 +103,11 @@ class Staff extends Model
     public function scopeBookable($query)
     {
         return $query->where('is_active', true)->where('is_bookable', true);
+    }
+
+    public function isBookableNow(): bool
+    {
+        return $this->is_active && $this->is_bookable;
     }
 
     public function isManager(): bool

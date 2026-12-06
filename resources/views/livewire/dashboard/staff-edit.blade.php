@@ -173,6 +173,12 @@ new class extends Component {
                 <flux:subheading class="mb-4">Holidays, sickness, training or a long lunch.</flux:subheading>
                 <livewire:dashboard.time-off :staff-id="$staff->id" />
             </section>
+
+            <section>
+                <flux:heading size="lg">Calendar sync</flux:heading>
+                <flux:subheading class="mb-4">Keep {{ $staff->name }}'s own calendar and their bookings in step.</flux:subheading>
+                <livewire:dashboard.staff-calendar :staff-id="$staff->id" />
+            </section>
         </div>
     </div>
 </div>

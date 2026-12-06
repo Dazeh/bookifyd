@@ -52,6 +52,7 @@ new #[Title('Clients')] class extends Component {
             'customers' => Customer::where('shop_id', $shop->id)
                 ->when($term !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', "%{$term}%")->orWhere('email', 'like', "%{$term}%")->orWhere('phone', 'like', "%{$term}%")))
                 ->withCount(['bookings as visits_count' => fn ($q) => $q->whereIn('status', $counted)->where('starts_at', '<', now())])
+                ->withCount(['bookings as no_shows_count' => fn ($q) => $q->where('status', BookingStatus::NoShow)])
                 ->withMax(['bookings as last_visit' => fn ($q) => $q->whereIn('status', $counted)->where('starts_at', '<', now())], 'starts_at')
                 ->withMin(['bookings as next_visit' => fn ($q) => $q->where('status', BookingStatus::Confirmed)->where('starts_at', '>=', now())], 'starts_at')
                 ->orderBy('name')
@@ -85,7 +86,12 @@ new #[Title('Clients')] class extends Component {
             <tbody class="divide-y divide-zinc-200 dark:divide-zinc-700">
                 @forelse ($customers as $customer)
                     <tr wire:key="c-{{ $customer->id }}" class="hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
-                        <td class="px-4 py-3"><a href="{{ route('dashboard.customers.show', $customer) }}" class="font-medium hover:underline" wire:navigate>{{ $customer->name }}</a></td>
+                        <td class="px-4 py-3">
+                            <a href="{{ route('dashboard.customers.show', $customer) }}" class="font-medium hover:underline" wire:navigate>{{ $customer->name }}</a>
+                            @if ($customer->no_shows_count)
+                                <flux:badge size="sm" color="red" class="ml-1" title="Didn't turn up {{ $customer->no_shows_count }} {{ Str::plural('time', $customer->no_shows_count) }}">{{ $customer->no_shows_count }} no-show{{ $customer->no_shows_count > 1 ? 's' : '' }}</flux:badge>
+                            @endif
+                        </td>
                         <td class="px-4 py-3 text-zinc-500">{{ $customer->phone }}<div class="text-xs">{{ $customer->email }}</div></td>
                         <td class="px-4 py-3 text-right tabular-nums">{{ $customer->visits_count }}</td>
                         <td class="px-4 py-3">{{ $customer->last_visit ? \Carbon\Carbon::parse($customer->last_visit)->setTimezone($tz)->format('j M Y') : '–' }}</td>

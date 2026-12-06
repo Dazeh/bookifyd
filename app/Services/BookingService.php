@@ -80,7 +80,8 @@ class BookingService
             $customer = $this->resolveCustomer($shop, $customerData, $user);
             $price = $service->price + $extras->sum('price');
             $minutes = $service->duration_minutes + $extras->sum('duration_minutes');
-            $deposit = $online ? $shop->depositForPrice($price) : 0;
+            // Some shops only ask clients who've missed appointments before (see Shop::asksDepositFrom).
+            $deposit = $online && $shop->asksDepositFrom($customer) ? $shop->depositForPrice($price) : 0;
             $startUtc = $localStart->utc();
 
             $booking = Booking::create([
@@ -126,6 +127,7 @@ class BookingService
         $shop = $booking->shop;
         $staff ??= $booking->staff;
         $localStart = $localStart->setTimezone($shop->timezone);
+        $wasAt = CarbonImmutable::instance($booking->starts_at);
 
         DB::transaction(function () use ($booking, $shop, $staff, $localStart, $force) {
             Shop::whereKey($shop->id)->lockForUpdate()->first();
@@ -144,6 +146,11 @@ class BookingService
                 'reminder_sent_at' => null,
             ]);
         });
+
+        // Moving it to another day frees a time on the day it was.
+        if ($wasAt->setTimezone($shop->timezone)->format('Y-m-d') !== $localStart->format('Y-m-d')) {
+            $this->tellWaitlist($shop, $wasAt);
+        }
 
         return $booking->refresh();
     }
@@ -205,6 +212,10 @@ class BookingService
 
         if ($by !== 'system' && $booking->customer->email) {
             $booking->customer->notify(new BookingCancelled($booking));
+        }
+
+        if ($booking->starts_at->isFuture()) {
+            $this->tellWaitlist($booking->shop, CarbonImmutable::instance($booking->starts_at));
         }
 
         if ($by === 'customer') {
@@ -286,6 +297,16 @@ class BookingService
 
         if ($booking->source === 'online') {
             $this->notifyShop($booking, new NewBookingForShop($booking));
+        }
+    }
+
+    /** Never let a waitlist problem stop a cancellation or a move. */
+    private function tellWaitlist(Shop $shop, CarbonImmutable $when): void
+    {
+        try {
+            app(Waitlist::class)->slotFreed($shop, $when);
+        } catch (Throwable $e) {
+            report($e);
         }
     }
 

@@ -21,7 +21,7 @@ new class extends Component {
             abort_unless(($slug instanceof Shop ? $slug->slug : $slug) === $booking->shop->slug, 404);
         }
 
-        $this->booking = $booking->load('shop', 'service', 'extras', 'staff', 'customer');
+        $this->booking = $booking->load('shop', 'service', 'extras', 'staff', 'customer', 'review');
 
         // Booked as a guest, now signed in with the same email: opening the booking's private
         // link proves it's theirs, so add it (and their history with this shop) to their account.
@@ -47,19 +47,6 @@ new class extends Component {
         $bookings->cancel($this->booking, 'customer', 'Cancelled by customer online');
         $this->booking->refresh();
         $this->confirmingCancel = false;
-    }
-
-    public function googleCalendarUrl(): string
-    {
-        $b = $this->booking;
-
-        return 'https://calendar.google.com/calendar/render?'.http_build_query([
-            'action' => 'TEMPLATE',
-            'text' => $b->serviceSummary().' – '.$b->shop->name,
-            'dates' => $b->starts_at->utc()->format('Ymd\THis\Z').'/'.$b->ends_at->utc()->format('Ymd\THis\Z'),
-            'details' => 'Booking ref '.$b->reference.' with '.$b->staff->name.'. Manage: '.$b->manageUrl(),
-            'location' => $b->shop->fullAddress(),
-        ]);
     }
 }; ?>
 
@@ -120,8 +107,15 @@ new class extends Component {
                 <a href="{{ MainSite::route('booking.pay', $booking) }}" class="{{ $primary }}">Pay {{ $shop->formatMoney($booking->deposit_amount) }} deposit</a>
             @endif
 
-            @if ($status === BookingStatus::Confirmed)
-                <a href="{{ $this->googleCalendarUrl() }}" target="_blank" rel="noopener" class="{{ $secondary }}"><flux:icon.calendar class="size-4" /> Add to Google Calendar</a>
+            @if ($status === BookingStatus::Confirmed && $booking->starts_at->isFuture())
+                <div class="grid gap-2 sm:grid-cols-2">
+                    <a href="{{ $booking->googleCalendarUrl() }}" target="_blank" rel="noopener" class="{{ $secondary }}"><flux:icon.calendar class="size-4" /> Google Calendar</a>
+                    <a href="{{ $booking->calendarFileUrl() }}" class="{{ $secondary }}"><flux:icon.calendar-days class="size-4" /> Apple / Outlook</a>
+                </div>
+            @endif
+
+            @if ($booking->canBeReviewed())
+                <a href="{{ $booking->reviewUrl() }}" class="{{ $booking->review ? $secondary : $primary }}"><flux:icon.star class="size-4" /> {{ $booking->review ? 'Edit your review' : 'Rate your visit' }}</a>
             @endif
 
             @if ($booking->customerCanCancel() && ! $booking->belongsToUser(auth()->user()))

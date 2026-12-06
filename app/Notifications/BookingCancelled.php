@@ -47,6 +47,8 @@ class BookingCancelled extends Notification implements ShouldQueueAfterCommit
             $mail->line('Any deposit you paid will be refunded to your card within 5–10 working days.');
         }
 
-        return $mail->action('Book again', $shop->bookingUrl());
+        return $mail->action('Book again', $shop->bookingUrl())
+            // Takes it out of their calendar, if they added the invite.
+            ->attachData(\App\Support\Ics::forBooking($this->booking, cancelled: true), 'cancelled.ics', ['mime' => 'text/calendar; charset=utf-8; method=CANCEL']);
     }
 }

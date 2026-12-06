@@ -7,6 +7,13 @@
     <div class="min-w-0">
         <h3 class="truncate font-semibold group-hover:underline">{{ $shop->name }}</h3>
         <p class="text-sm text-zinc-500">{{ \App\Models\Shop::BUSINESS_TYPES[$shop->business_type] ?? 'Barbershop' }}</p>
+        @if (($shop->reviews_count ?? 0) > 0)
+            <p class="mt-1 flex items-center gap-1.5 text-sm">
+                <x-stars :rating="$shop->reviews_avg_rating" size="size-3.5" />
+                <span class="font-medium">{{ number_format((float) $shop->reviews_avg_rating, 1) }}</span>
+                <span class="text-zinc-500">({{ $shop->reviews_count }})</span>
+            </p>
+        @endif
         @if ($shop->city)
             <p class="mt-1 flex items-center gap-1 text-sm text-zinc-500"><flux:icon.map-pin class="size-4" /> {{ $shop->city }}</p>
         @endif

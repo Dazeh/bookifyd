@@ -9,6 +9,7 @@ use Flux\Flux;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Volt\Component;
 use Livewire\WithFileUploads;
@@ -51,6 +52,12 @@ new #[Title('Settings')] class extends Component {
     public string $deposit_type = 'none';
     public string $deposit_fixed = '';
     public int $deposit_percent = 20;
+    public int $deposit_no_show_threshold = 0;
+
+    // Client follow-ups
+    public bool $review_requests = true;
+    public int $rebook_reminder_weeks = 0;
+    public bool $waitlist_enabled = true;
 
     public bool $is_published = false;
 
@@ -64,7 +71,7 @@ new #[Title('Settings')] class extends Component {
     {
         $shop = $this->shop;
 
-        foreach (['name', 'slug', 'business_type', 'timezone', 'currency', 'slot_interval', 'min_notice_minutes', 'max_advance_days', 'cancellation_notice_hours', 'allow_staff_selection', 'require_login', 'is_published', 'sms_reminders'] as $field) {
+        foreach (['name', 'slug', 'business_type', 'timezone', 'currency', 'slot_interval', 'min_notice_minutes', 'max_advance_days', 'cancellation_notice_hours', 'allow_staff_selection', 'require_login', 'is_published', 'sms_reminders', 'deposit_no_show_threshold', 'review_requests', 'rebook_reminder_weeks', 'waitlist_enabled'] as $field) {
             $this->{$field} = $shop->{$field};
         }
         foreach (['description', 'phone', 'email', 'address_line1', 'address_line2', 'city', 'postcode', 'tagline', 'instagram_url', 'facebook_url', 'tiktok_url', 'sms_sender'] as $field) {
@@ -153,14 +160,9 @@ new #[Title('Settings')] class extends Component {
             'cancellation_notice_hours' => ['required', 'integer', 'min:0', 'max:336'],
             'allow_staff_selection' => ['boolean'],
             'require_login' => ['boolean'],
-            'deposit_type' => ['required', Rule::enum(DepositType::class)],
-            'deposit_fixed' => ['required_if:deposit_type,fixed', 'nullable', 'regex:/^\d+(\.\d{1,2})?$/'],
-            'deposit_percent' => ['required_if:deposit_type,percent', 'integer', 'min:1', 'max:100'],
             'sms_reminders' => ['boolean'],
             'sms_sender' => ['nullable', 'string', 'max:11', 'regex:/^(?=.*[A-Za-z])[A-Za-z0-9 ]+$/'],
         ], ['sms_sender.regex' => 'Use letters, numbers and spaces only, with at least one letter.']);
-
-        $type = DepositType::from($this->deposit_type);
 
         $this->shop->update([
             'slot_interval' => $this->slot_interval,
@@ -171,15 +173,69 @@ new #[Title('Settings')] class extends Component {
             'require_login' => $this->require_login,
             'sms_reminders' => $this->sms_reminders,
             'sms_sender' => trim($this->sms_sender) ?: null,
+        ]);
+
+        Flux::toast(variant: 'success', text: 'Booking rules saved.');
+    }
+
+    public function saveDeposits(): void
+    {
+        $this->validate([
+            'deposit_type' => ['required', Rule::enum(DepositType::class)],
+            'deposit_fixed' => ['required_if:deposit_type,fixed', 'nullable', 'regex:/^\d+(\.\d{1,2})?$/'],
+            'deposit_percent' => ['required_if:deposit_type,percent', 'integer', 'min:1', 'max:100'],
+            'deposit_no_show_threshold' => ['required', 'integer', Rule::in(array_keys(self::DEPOSIT_WHO))],
+        ], ['deposit_fixed.regex' => 'Enter an amount like 5 or 7.50.']);
+
+        $type = DepositType::from($this->deposit_type);
+
+        $this->shop->update([
             'deposit_type' => $type,
             'deposit_value' => match ($type) {
                 DepositType::Fixed => Money::toMinor($this->deposit_fixed),
                 DepositType::Percent => $this->deposit_percent,
                 default => 0,
             },
+            'deposit_no_show_threshold' => $this->deposit_no_show_threshold,
         ]);
 
-        Flux::toast(variant: 'success', text: 'Booking rules saved.');
+        Flux::toast(variant: 'success', text: $type === DepositType::None || $this->shop->canTakePayments()
+            ? 'Deposits saved.'
+            : 'Deposits saved. Connect Stripe to start taking them.');
+    }
+
+    /** Who's asked for the deposit: everyone, or only clients who've missed appointments before. */
+    public const DEPOSIT_WHO = [
+        0 => 'Everyone who books online',
+        1 => "Only clients who've missed an appointment before",
+        2 => "Only clients who've missed 2 or more",
+        3 => "Only clients who've missed 3 or more",
+    ];
+
+    public const REBOOK_WEEKS = [0, 2, 3, 4, 5, 6, 8, 10, 12];
+
+    public function saveFollowUps(): void
+    {
+        $this->validate([
+            'review_requests' => ['boolean'],
+            'rebook_reminder_weeks' => ['required', 'integer', Rule::in(self::REBOOK_WEEKS)],
+            'waitlist_enabled' => ['boolean'],
+        ]);
+
+        $this->shop->update([
+            'review_requests' => $this->review_requests,
+            'rebook_reminder_weeks' => $this->rebook_reminder_weeks,
+            'waitlist_enabled' => $this->waitlist_enabled,
+        ]);
+
+        Flux::toast(variant: 'success', text: 'Follow-ups saved.');
+    }
+
+    /** The Stripe box connected (or lost) the account in another tab: re-read the shop. */
+    #[On('stripe-status-changed')]
+    public function stripeChanged(): void
+    {
+        unset($this->shop);
     }
 
     public function togglePublished(): void
@@ -198,162 +254,292 @@ new #[Title('Settings')] class extends Component {
     }
 }; ?>
 
-<div class="max-w-3xl space-y-12">
-    @if (session('status'))
-        <flux:callout variant="success" icon="check-circle" :heading="session('status')" />
-    @endif
-    @if (session('error'))
-        <flux:callout variant="danger" icon="x-circle" :heading="session('error')" />
-    @endif
 
-    {{-- Publish --}}
-    <section class="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-zinc-200 p-5 dark:border-zinc-700">
-        <div>
-            <flux:heading size="lg">Website {!! $is_published ? '<span class="text-green-600">is live</span>' : '<span class="text-zinc-500">is hidden</span>' !!}</flux:heading>
-            <flux:link :href="$this->shop->bookingUrl()" target="_blank" class="text-sm">{{ $this->shop->bookingUrl() }}</flux:link>
-        </div>
-        <flux:button :variant="$is_published ? 'ghost' : 'primary'" wire:click="togglePublished">{{ $is_published ? 'Unpublish' : 'Publish website' }}</flux:button>
-    </section>
+@php
+    $shop = $this->shop;
+    $connected = $stripeEnabled && $shop->stripe_charges_enabled;
+    $stripeStarted = (bool) $shop->stripe_account_id;
+    $depositsOn = $shop->deposit_type !== DepositType::None;
+    $nav = [
+        'status' => ['Website status', 'globe-alt'],
+        'payments' => ['Payments & deposits', 'banknotes'],
+        'details' => ['Business details', 'building-storefront'],
+        'website' => ['Your website', 'window'],
+        'rules' => ['Booking rules', 'calendar-days'],
+        'follow-ups' => ['Client follow-ups', 'envelope'],
+    ];
+    $card = 'scroll-mt-6 overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900';
+    $cardHead = 'border-b border-zinc-200 px-5 py-4 dark:border-zinc-700';
+    $cardFoot = 'flex justify-end border-t border-zinc-200 bg-zinc-50 px-5 py-3 dark:border-zinc-700 dark:bg-zinc-800/50';
+@endphp
 
-    {{-- Profile --}}
-    <form wire:submit="saveProfile" class="space-y-5">
-        <flux:heading size="lg">Business details</flux:heading>
-
-        <div class="flex items-center gap-4">
-            @if ($logo?->isPreviewable())
-                <img src="{{ $logo->temporaryUrl() }}" class="size-16 rounded-lg object-cover" alt="" />
-            @elseif ($this->shop->logoUrl())
-                <img src="{{ $this->shop->logoUrl() }}" class="size-16 rounded-lg object-cover" alt="" />
-            @else
-                <div class="flex size-16 items-center justify-center rounded-lg bg-zinc-200 font-bold dark:bg-zinc-700">{{ $this->shop->initials() }}</div>
-            @endif
-            <flux:input type="file" wire:model="logo" label="Logo" accept="image/*" description="JPG, PNG or WebP, up to 2 MB." />
-        </div>
-
-        <div class="grid gap-5 sm:grid-cols-2">
-            <flux:input wire:model="name" label="Business name" required />
-            <flux:select wire:model="business_type" label="Type">
-                @foreach (Shop::BUSINESS_TYPES as $value => $label)
-                    <flux:select.option :value="$value">{{ $label }}</flux:select.option>
-                @endforeach
-            </flux:select>
-        </div>
-        <flux:input wire:model.live.debounce.400ms="slug" label="Website address" :description="Shop::urlForSlug(Str::slug($slug) ?: 'your-shop')" />
-        <flux:textarea wire:model="description" label="About" rows="3" placeholder="Tell clients what makes your shop great." />
-        <div class="grid gap-5 sm:grid-cols-2">
-            <flux:input wire:model="phone" label="Phone" type="tel" />
-            <flux:input wire:model="email" label="Email for booking notifications" type="email" />
-            <flux:input wire:model="address_line1" label="Address line 1" />
-            <flux:input wire:model="address_line2" label="Address line 2" />
-            <flux:input wire:model="city" label="Town / city" />
-            <flux:input wire:model="postcode" label="Postcode" />
-            <flux:select wire:model="timezone" label="Time zone">
-                @foreach (['Europe/London', 'Europe/Dublin', 'Europe/Paris', 'Europe/Berlin', 'Europe/Madrid', 'America/New_York', 'America/Chicago', 'America/Los_Angeles', 'America/Toronto', 'Australia/Sydney'] as $tz)
-                    <flux:select.option :value="$tz">{{ $tz }}</flux:select.option>
-                @endforeach
-            </flux:select>
-            <flux:select wire:model="currency" label="Currency">
-                @foreach (['gbp' => 'GBP £', 'eur' => 'EUR €', 'usd' => 'USD $', 'aud' => 'AUD $', 'cad' => 'CAD $'] as $code => $label)
-                    <flux:select.option :value="$code">{{ $label }}</flux:select.option>
-                @endforeach
-            </flux:select>
-        </div>
-        <flux:button type="submit" variant="primary">Save details</flux:button>
-    </form>
-
-    {{-- Website --}}
-    <form wire:submit="saveWebsite" class="space-y-5">
-        <div>
-            <flux:heading size="lg">Your website</flux:heading>
-            <flux:text class="mt-1">Shown in your site's footer and when your link is shared. To change the look, layout, photos and sections, open the <flux:link :href="route('dashboard.website')" wire:navigate>website builder</flux:link>.</flux:text>
-        </div>
-
-        <flux:input wire:model="tagline" label="Tagline" placeholder="e.g. Classic cuts and hot towel shaves since 2015" description="One line shown under your name at the top of your site." />
-
-        <div class="grid gap-5 sm:grid-cols-3">
-            <flux:input wire:model="instagram_url" label="Instagram" placeholder="https://instagram.com/yourshop" />
-            <flux:input wire:model="facebook_url" label="Facebook" placeholder="https://facebook.com/yourshop" />
-            <flux:input wire:model="tiktok_url" label="TikTok" placeholder="https://tiktok.com/@yourshop" />
-        </div>
-
-        <flux:button type="submit" variant="primary">Save</flux:button>
-    </form>
-
-    {{-- Booking rules --}}
-    <form wire:submit="saveRules" class="space-y-5">
-        <flux:heading size="lg">Online booking rules</flux:heading>
-
-        <div class="grid gap-5 sm:grid-cols-2">
-            <flux:select wire:model="slot_interval" label="Show a start time every">
-                @foreach (Shop::SLOT_INTERVALS as $m)
-                    <flux:select.option :value="$m">{{ $m === 60 ? '1 hour' : $m.' minutes' }}</flux:select.option>
-                @endforeach
-            </flux:select>
-            <flux:select wire:model="min_notice_minutes" label="Minimum notice">
-                @foreach ([0 => 'None', 30 => '30 minutes', 60 => '1 hour', 120 => '2 hours', 240 => '4 hours', 720 => '12 hours', 1440 => '1 day', 2880 => '2 days'] as $m => $label)
-                    <flux:select.option :value="$m">{{ $label }}</flux:select.option>
-                @endforeach
-            </flux:select>
-            <flux:select wire:model="max_advance_days" label="Clients can book up to">
-                @foreach ([7, 14, 28, 30, 60, 90, 180, 365] as $d)
-                    <flux:select.option :value="$d">{{ $d }} days ahead</flux:select.option>
-                @endforeach
-            </flux:select>
-            <flux:select wire:model="cancellation_notice_hours" label="Free cancellation until">
-                @foreach ([0 => 'Any time', 2 => '2 hours before', 6 => '6 hours before', 12 => '12 hours before', 24 => '24 hours before', 48 => '48 hours before'] as $h => $label)
-                    <flux:select.option :value="$h">{{ $label }}</flux:select.option>
-                @endforeach
-            </flux:select>
-        </div>
-        <flux:switch wire:model="allow_staff_selection" :label="'Let clients choose their '.$this->shop->staffNoun()" />
-        <flux:switch wire:model="require_login" label="Clients must log in to book"
-            description="They log in, or create a free account, before choosing a time. You always know who's booked, and they can see and cancel their bookings." />
-
-        @if (\App\Support\TextMessages::availableTo($this->shop))
-            <flux:separator />
-
-            <flux:heading>Text reminders</flux:heading>
-            <flux:switch wire:model="sms_reminders" label="Text clients a reminder the day before"
-                :description="'As well as the reminder email. Clients can untick it when they book. Your plan includes '.\App\Support\TextMessages::allowance().' texts a month; you\'ve used '.\App\Support\TextMessages::usedThisMonth($this->shop).' this month. After that, reminders go by email only.'" />
-            @if (config('platform.sms_sender') === 'shop')
-                <flux:input wire:model="sms_sender" label="Texts come from" maxlength="11" class="max-w-60"
-                    :placeholder="\App\Services\Sms::senderName($this->shop->name)"
-                    description="The name clients see instead of a phone number: up to 11 letters and numbers. They can't reply to it." />
-            @endif
-        @endif
-
-        <flux:separator />
-
-        <flux:heading>Deposits</flux:heading>
-        <flux:text>Ask for money upfront to reduce no-shows. Deposits are refunded automatically if the client cancels in time or you cancel.</flux:text>
-
-        @unless ($stripeEnabled)
-            <flux:callout variant="warning" icon="exclamation-triangle" heading="Online payments are not configured on this platform yet (STRIPE_SECRET is missing). Deposits are skipped until it is." />
-        @else
-            @if ($deposit_type !== 'none' && ! $this->shop->canTakePayments())
-                <flux:callout variant="warning" icon="exclamation-triangle" heading="Connect Stripe to start taking deposits">
-                    <flux:callout.text>Deposits are paid straight into your own Stripe account. Until you connect it (Payouts, below), clients book without paying a deposit.</flux:callout.text>
-                </flux:callout>
-            @endif
-        @endunless
-
-        <flux:radio.group wire:model.live="deposit_type" variant="cards" class="grid grid-cols-2 sm:grid-cols-4">
-            @foreach (DepositType::cases() as $type)
-                <flux:radio :value="$type->value" :label="$type->label()" />
+<div class="lg:grid lg:grid-cols-[13rem_1fr] lg:gap-10">
+    {{-- Jump to a section --}}
+    <nav class="hidden lg:block" aria-label="Settings sections">
+        <div class="sticky top-6 space-y-1">
+            <flux:heading size="xl" class="mb-4">Settings</flux:heading>
+            @foreach ($nav as $id => [$label, $icon])
+                <a href="#{{ $id }}" class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white">
+                    <flux:icon :icon="$icon" variant="mini" class="text-zinc-400" />
+                    <span class="flex-1">{{ $label }}</span>
+                    @if ($id === 'payments' && $stripeEnabled && ! $connected)
+                        <span class="size-2 rounded-full bg-amber-500" title="Stripe isn't connected"></span>
+                    @endif
+                </a>
             @endforeach
-        </flux:radio.group>
+        </div>
+    </nav>
 
-        @if ($deposit_type === 'fixed')
-            <flux:input wire:model="deposit_fixed" label="Deposit amount" inputmode="decimal" placeholder="5.00" class="max-w-40" />
-        @elseif ($deposit_type === 'percent')
-            <flux:input type="number" min="1" max="100" wire:model="deposit_percent" label="Percentage of service price" class="max-w-40" />
+    <div class="max-w-3xl space-y-8">
+        <flux:heading size="xl" class="lg:hidden">Settings</flux:heading>
+
+        @if (session('status'))
+            <flux:callout variant="success" icon="check-circle" :heading="session('status')" />
+        @endif
+        @if (session('error'))
+            <flux:callout variant="danger" icon="x-circle" :heading="session('error')" />
         @endif
 
-        <flux:button type="submit" variant="primary">Save rules</flux:button>
-    </form>
+        {{-- Deposits are switched on but can't be taken yet: say so at the top, where it's seen. --}}
+        @if ($stripeEnabled && $depositsOn && ! $connected)
+            <flux:callout variant="warning" icon="exclamation-triangle" heading="Connect Stripe to start taking deposits">
+                <flux:callout.text>You've asked for deposits, but clients are booking without paying one until Stripe is connected.</flux:callout.text>
+                <x-slot name="actions">
+                    <flux:button size="sm" variant="primary" href="#payments">{{ $stripeStarted ? 'Finish Stripe setup' : 'Connect Stripe' }}</flux:button>
+                </x-slot>
+            </flux:callout>
+        @endif
 
-    {{-- Stripe Connect --}}
-    @if ($stripeEnabled)
-        <livewire:dashboard.payouts />
-    @endif
+        {{-- Publish --}}
+        <section id="status" class="{{ $card }} flex flex-wrap items-center justify-between gap-4 p-5">
+            <div>
+                <flux:heading size="lg">Website {!! $is_published ? '<span class="text-green-600">is live</span>' : '<span class="text-zinc-500">is hidden</span>' !!}</flux:heading>
+                <flux:link :href="$shop->bookingUrl()" target="_blank" class="text-sm">{{ $shop->bookingUrl() }}</flux:link>
+            </div>
+            <flux:button :variant="$is_published ? 'ghost' : 'primary'" wire:click="togglePublished">{{ $is_published ? 'Unpublish' : 'Publish website' }}</flux:button>
+        </section>
+
+        {{-- Payments: connect Stripe, then choose a deposit --}}
+        <section id="payments" class="{{ $card }}">
+            <div class="{{ $cardHead }} flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <flux:heading size="lg">Payments &amp; deposits</flux:heading>
+                    <flux:text class="mt-1 text-sm">Ask clients for money upfront to cut no-shows. Deposits are refunded automatically if the client cancels in time, or if you cancel.</flux:text>
+                </div>
+                @if ($stripeEnabled)
+                    <flux:badge :color="$connected ? 'green' : ($stripeStarted ? 'amber' : 'zinc')" :icon="$connected ? 'check-circle' : null">
+                        {{ $connected ? 'Taking payments' : ($stripeStarted ? 'Setup not finished' : 'Not set up') }}
+                    </flux:badge>
+                @endif
+            </div>
+
+            @unless ($stripeEnabled)
+                <div class="p-5">
+                    <flux:callout variant="secondary" icon="information-circle" heading="Online payments aren't available yet">
+                        <flux:callout.text>Deposits will be ready to switch on soon. Until then, clients book without paying upfront.</flux:callout.text>
+                    </flux:callout>
+                </div>
+            @else
+                <ol class="divide-y divide-zinc-200 dark:divide-zinc-700">
+                    <li class="flex gap-4 p-5">
+                        <span @class(['flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold',
+                            'bg-green-600 text-white' => $connected, 'bg-violet-500 text-white' => ! $connected])>
+                            @if ($connected) <flux:icon.check variant="micro" /> @else 1 @endif
+                        </span>
+                        <div class="min-w-0 flex-1 space-y-3">
+                            <div>
+                                <div class="font-medium">Connect Stripe</div>
+                                <flux:text class="text-sm">Payments go to your own Stripe account, never through us.</flux:text>
+                            </div>
+                            <livewire:dashboard.payouts />
+                        </div>
+                    </li>
+
+                    <li class="flex gap-4 p-5">
+                        <span @class(['flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold',
+                            'bg-violet-500 text-white' => $connected, 'bg-zinc-200 text-zinc-500 dark:bg-zinc-700 dark:text-zinc-300' => ! $connected])>2</span>
+                        <form wire:submit="saveDeposits" class="min-w-0 flex-1 space-y-4">
+                            <div>
+                                <div class="font-medium">Choose a deposit</div>
+                                <flux:text class="text-sm">
+                                    {{ $connected ? 'Taken when a client books online, and taken off their bill on the day.' : 'You can pick this now. It starts once Stripe is connected; until then clients book without paying.' }}
+                                </flux:text>
+                            </div>
+
+                            <flux:radio.group wire:model.live="deposit_type" variant="cards" class="grid grid-cols-2 sm:grid-cols-4">
+                                @foreach (DepositType::cases() as $type)
+                                    <flux:radio :value="$type->value" :label="$type->label()" />
+                                @endforeach
+                            </flux:radio.group>
+
+                            @if ($deposit_type === 'fixed')
+                                <flux:input wire:model="deposit_fixed" label="Deposit amount" inputmode="decimal" placeholder="5.00" class="max-w-40" />
+                            @elseif ($deposit_type === 'percent')
+                                <flux:input type="number" min="1" max="100" wire:model="deposit_percent" label="Percentage of service price" class="max-w-40" />
+                            @endif
+
+                            @if ($deposit_type !== 'none')
+                                <flux:select wire:model="deposit_no_show_threshold" label="Who pays a deposit?" class="max-w-md"
+                                    description="Asking only clients who've missed appointments keeps booking easy for everyone else. Missed appointments are the ones you mark as No-show.">
+                                    @foreach ($this::DEPOSIT_WHO as $value => $label)
+                                        <flux:select.option :value="$value">{{ $label }}</flux:select.option>
+                                    @endforeach
+                                </flux:select>
+                            @endif
+
+                            <flux:button type="submit" variant="primary">Save deposits</flux:button>
+                        </form>
+                    </li>
+                </ol>
+            @endunless
+        </section>
+
+        {{-- Profile --}}
+        <form id="details" wire:submit="saveProfile" class="{{ $card }}">
+            <div class="{{ $cardHead }}">
+                <flux:heading size="lg">Business details</flux:heading>
+                <flux:text class="mt-1 text-sm">How clients find and contact you.</flux:text>
+            </div>
+            <div class="space-y-5 p-5">
+                <div class="flex items-center gap-4">
+                    @if ($logo?->isPreviewable())
+                        <img src="{{ $logo->temporaryUrl() }}" class="size-16 rounded-lg object-cover" alt="" />
+                    @elseif ($shop->logoUrl())
+                        <img src="{{ $shop->logoUrl() }}" class="size-16 rounded-lg object-cover" alt="" />
+                    @else
+                        <div class="flex size-16 items-center justify-center rounded-lg bg-zinc-200 font-bold dark:bg-zinc-700">{{ $shop->initials() }}</div>
+                    @endif
+                    <flux:input type="file" wire:model="logo" label="Logo" accept="image/*" description="JPG, PNG or WebP, up to 2 MB." />
+                </div>
+
+                <div class="grid gap-5 sm:grid-cols-2">
+                    <flux:input wire:model="name" label="Business name" required />
+                    <flux:select wire:model="business_type" label="Type">
+                        @foreach (Shop::BUSINESS_TYPES as $value => $label)
+                            <flux:select.option :value="$value">{{ $label }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                </div>
+                <flux:input wire:model.live.debounce.400ms="slug" label="Website address" :description="Shop::urlForSlug(Str::slug($slug) ?: 'your-shop')" />
+                <flux:textarea wire:model="description" label="About" rows="3" placeholder="Tell clients what makes your shop great." />
+                <div class="grid gap-5 sm:grid-cols-2">
+                    <flux:input wire:model="phone" label="Phone" type="tel" />
+                    <flux:input wire:model="email" label="Email for booking notifications" type="email" />
+                    <flux:input wire:model="address_line1" label="Address line 1" />
+                    <flux:input wire:model="address_line2" label="Address line 2" />
+                    <flux:input wire:model="city" label="Town / city" />
+                    <flux:input wire:model="postcode" label="Postcode" />
+                    <flux:select wire:model="timezone" label="Time zone">
+                        @foreach (['Europe/London', 'Europe/Dublin', 'Europe/Paris', 'Europe/Berlin', 'Europe/Madrid', 'America/New_York', 'America/Chicago', 'America/Los_Angeles', 'America/Toronto', 'Australia/Sydney'] as $tz)
+                            <flux:select.option :value="$tz">{{ $tz }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                    <flux:select wire:model="currency" label="Currency">
+                        @foreach (['gbp' => 'GBP £', 'eur' => 'EUR €', 'usd' => 'USD $', 'aud' => 'AUD $', 'cad' => 'CAD $'] as $code => $label)
+                            <flux:select.option :value="$code">{{ $label }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                </div>
+            </div>
+            <div class="{{ $cardFoot }}">
+                <flux:button type="submit" variant="primary">Save details</flux:button>
+            </div>
+        </form>
+
+        {{-- Website --}}
+        <form id="website" wire:submit="saveWebsite" class="{{ $card }}">
+            <div class="{{ $cardHead }}">
+                <flux:heading size="lg">Your website</flux:heading>
+                <flux:text class="mt-1 text-sm">Shown in your site's footer and when your link is shared. To change the look, layout, photos and sections, open the <flux:link :href="route('dashboard.website')" wire:navigate>website builder</flux:link>.</flux:text>
+            </div>
+            <div class="space-y-5 p-5">
+                <flux:input wire:model="tagline" label="Tagline" placeholder="e.g. Classic cuts and hot towel shaves since 2015" description="One line shown under your name at the top of your site." />
+                <div class="grid gap-5 sm:grid-cols-3">
+                    <flux:input wire:model="instagram_url" label="Instagram" placeholder="https://instagram.com/yourshop" />
+                    <flux:input wire:model="facebook_url" label="Facebook" placeholder="https://facebook.com/yourshop" />
+                    <flux:input wire:model="tiktok_url" label="TikTok" placeholder="https://tiktok.com/@yourshop" />
+                </div>
+            </div>
+            <div class="{{ $cardFoot }}">
+                <flux:button type="submit" variant="primary">Save</flux:button>
+            </div>
+        </form>
+
+        {{-- Booking rules --}}
+        <form id="rules" wire:submit="saveRules" class="{{ $card }}">
+            <div class="{{ $cardHead }}">
+                <flux:heading size="lg">Online booking rules</flux:heading>
+                <flux:text class="mt-1 text-sm">When clients can book, and how much notice they need to give.</flux:text>
+            </div>
+            <div class="space-y-5 p-5">
+                <div class="grid gap-5 sm:grid-cols-2">
+                    <flux:select wire:model="slot_interval" label="Show a start time every">
+                        @foreach (Shop::SLOT_INTERVALS as $m)
+                            <flux:select.option :value="$m">{{ $m === 60 ? '1 hour' : $m.' minutes' }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                    <flux:select wire:model="min_notice_minutes" label="Minimum notice">
+                        @foreach ([0 => 'None', 30 => '30 minutes', 60 => '1 hour', 120 => '2 hours', 240 => '4 hours', 720 => '12 hours', 1440 => '1 day', 2880 => '2 days'] as $m => $label)
+                            <flux:select.option :value="$m">{{ $label }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                    <flux:select wire:model="max_advance_days" label="Clients can book up to">
+                        @foreach ([7, 14, 28, 30, 60, 90, 180, 365] as $d)
+                            <flux:select.option :value="$d">{{ $d }} days ahead</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                    <flux:select wire:model="cancellation_notice_hours" label="Free cancellation until">
+                        @foreach ([0 => 'Any time', 2 => '2 hours before', 6 => '6 hours before', 12 => '12 hours before', 24 => '24 hours before', 48 => '48 hours before'] as $h => $label)
+                            <flux:select.option :value="$h">{{ $label }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                </div>
+                <flux:switch wire:model="allow_staff_selection" :label="'Let clients choose their '.$shop->staffNoun()" />
+                <flux:switch wire:model="require_login" label="Clients must log in to book"
+                    description="They log in, or create a free account, before choosing a time. You always know who's booked, and they can see and cancel their bookings." />
+
+                @if (\App\Support\TextMessages::availableTo($shop))
+                    <flux:separator />
+
+                    <flux:heading>Text reminders</flux:heading>
+                    <flux:switch wire:model="sms_reminders" label="Text clients a reminder the day before"
+                        :description="'As well as the reminder email. Clients can untick it when they book. Your plan includes '.\App\Support\TextMessages::allowance().' texts a month; you\'ve used '.\App\Support\TextMessages::usedThisMonth($shop).' this month. After that, reminders go by email only.'" />
+                    @if (config('platform.sms_sender') === 'shop')
+                        <flux:input wire:model="sms_sender" label="Texts come from" maxlength="11" class="max-w-60"
+                            :placeholder="\App\Services\Sms::senderName($shop->name)"
+                            description="The name clients see instead of a phone number: up to 11 letters and numbers. They can't reply to it." />
+                    @endif
+                @endif
+            </div>
+            <div class="{{ $cardFoot }}">
+                <flux:button type="submit" variant="primary">Save rules</flux:button>
+            </div>
+        </form>
+
+        {{-- Follow-ups --}}
+        <form id="follow-ups" wire:submit="saveFollowUps" class="{{ $card }}">
+            <div class="{{ $cardHead }}">
+                <flux:heading size="lg">Client follow-ups</flux:heading>
+                <flux:text class="mt-1 text-sm">Emails that bring clients back, sent for you automatically. Every one has a link to stop them.</flux:text>
+            </div>
+            <div class="space-y-6 p-5">
+                <flux:switch wire:model="review_requests" label="Ask for a review after each visit"
+                    description="A few hours after the appointment, clients get an email with five stars to tap. Reviews show on your website and in search, and you can reply." />
+
+                <flux:select wire:model="rebook_reminder_weeks" label="“Time to book again” email" class="max-w-md"
+                    description="Sent this long after a client's last visit, with a button to book the same service with the same person. Not sent if they've already booked.">
+                    @foreach ($this::REBOOK_WEEKS as $weeks)
+                        <flux:select.option :value="$weeks">{{ $weeks === 0 ? 'Off' : $weeks.' weeks after their visit' }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+
+                <flux:switch wire:model="waitlist_enabled" label="Waitlist for fully booked days"
+                    description="When a day is full, clients can join its waitlist. If someone cancels or moves, the people waiting get an email straight away." />
+            </div>
+            <div class="{{ $cardFoot }}">
+                <flux:button type="submit" variant="primary">Save follow-ups</flux:button>
+            </div>
+        </form>
+
+    </div>
 </div>

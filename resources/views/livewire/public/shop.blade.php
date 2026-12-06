@@ -46,6 +46,13 @@ new #[Layout('components.layouts.shop')] class extends Component {
     public string $notes = '';
     public bool $textReminder = true;
 
+    /** Links in emails can pick the person ("book with Jo again") and the day (a waitlist alert). Used once. */
+    public ?int $preferredStaffId = null;
+    public ?string $preferredDate = null;
+
+    /** Joined the waitlist for the chosen day. */
+    public bool $joinedWaitlist = false;
+
     /** Showing the owner's unpublished draft (the website builder's preview). */
     #[Locked]
     public bool $preview = false;
@@ -87,6 +94,9 @@ new #[Layout('components.layouts.shop')] class extends Component {
             $this->email = $user->email;
             $this->phone = (string) $user->phone;
         }
+
+        $this->preferredStaffId = ctype_digit((string) request()->query('staff')) ? (int) request()->query('staff') : null;
+        $this->preferredDate = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) request()->query('date')) ? request()->query('date') : null;
 
         // /book/skin-fade, or an older ?service=12 link. A link to a renamed or removed service just opens the menu.
         $this->serviceId = $serviceSlug !== null
@@ -241,16 +251,22 @@ new #[Layout('components.layouts.shop')] class extends Component {
             }
         }
 
+        $service = app(AvailabilityService::class);
         $availability = $this->service
-            ? app(AvailabilityService::class)->daysWithAvailability($this->shop, $this->service, $dates, $this->selectedStaff, $this->extras)
+            ? $service->daysWithAvailability($this->shop, $this->service, $dates, $this->selectedStaff, $this->extras)
             : [];
+
+        // Days someone works but every time is taken: "Full", and open for the waitlist.
+        $people = $this->selectedStaff ? collect([$this->selectedStaff]) : $this->staffOptions;
 
         return collect($dates)->map(fn ($d) => [
             'date' => $d->format('Y-m-d'),
             'dow' => $d->format('D'),
             'day' => $d->format('j'),
             'month' => $d->format('M'),
-            'available' => $availability[$d->format('Y-m-d')] ?? false,
+            'available' => $available = $availability[$d->format('Y-m-d')] ?? false,
+            'full' => ! $available && $people->isNotEmpty()
+                && collect($service->workingWindows($this->shop, $people, $d))->flatten(1)->isNotEmpty(),
         ])->all();
     }
 
@@ -281,7 +297,54 @@ new #[Layout('components.layouts.shop')] class extends Component {
     #[Computed]
     public function deposit(): int
     {
-        return $this->service ? $this->shop->depositForPrice($this->total) : 0;
+        if (! $this->service) {
+            return 0;
+        }
+
+        // Shops can ask only clients who've missed appointments before: that depends on who's booking.
+        if ($this->shop->deposit_no_show_threshold > 0) {
+            $customer = $this->shop->customerByEmail($this->email);
+
+            return $this->shop->asksDepositFrom($customer) ? $this->shop->depositForPrice($this->total) : 0;
+        }
+
+        return $this->shop->depositForPrice($this->total);
+    }
+
+    /** The deposit can depend on who's booking (see deposit()). */
+    public function updatedEmail(): void
+    {
+        unset($this->deposit);
+    }
+
+    /** The waitlist can be joined for this day: it's full (not closed), and the shop has waitlists on. */
+    #[Computed]
+    public function canJoinWaitlist(): bool
+    {
+        return $this->shop->waitlist_enabled && ! $this->preview && $this->date
+            && (collect($this->days)->firstWhere('date', $this->date)['full'] ?? false);
+    }
+
+    public function joinWaitlist(\App\Services\Waitlist $waitlist): void
+    {
+        abort_unless($this->service && $this->canJoinWaitlist, 422);
+
+        $this->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'email' => ['required', 'email', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:40'],
+        ]);
+
+        $key = 'waitlist:'.request()->ip();
+        if (RateLimiter::tooManyAttempts($key, 10)) {
+            $this->addError('email', 'Too many attempts. Please try again later.');
+
+            return;
+        }
+        RateLimiter::hit($key, 3600);
+
+        $waitlist->join($this->shop, $this->service, $this->selectedStaff, $this->date, $this->name, $this->email, $this->phone, Auth::user());
+        $this->joinedWaitlist = true;
     }
 
     #[Computed]
@@ -366,11 +429,31 @@ new #[Layout('components.layouts.shop')] class extends Component {
         if (! $keepOptions) {
             unset($this->service, $this->extraOptions);
         }
-        unset($this->extras, $this->total, $this->totalMinutes, $this->staffOptions, $this->selectedStaff, $this->days, $this->timeSlots, $this->deposit);
+        unset($this->extras, $this->total, $this->totalMinutes, $this->staffOptions, $this->selectedStaff, $this->days, $this->timeSlots, $this->deposit, $this->canJoinWaitlist);
     }
 
     private function chooseStaffOrTime(): void
     {
+        // "Book with Jo again": straight to Jo's times, if Jo still does this.
+        $preferred = $this->preferredStaffId;
+        $this->preferredStaffId = null;
+        if ($preferred && $this->shop->allow_staff_selection && $this->staffOptions->contains('id', $preferred)) {
+            $this->staffId = $preferred;
+            unset($this->selectedStaff);
+            $this->goToTime();
+
+            return;
+        }
+
+        // A link for a particular day (a waitlist alert) without a person: anyone that day.
+        if ($this->preferredDate && $this->staffOptions->isNotEmpty()) {
+            $this->staffId = $this->staffOptions->count() === 1 ? $this->staffOptions->first()->id : 0;
+            unset($this->selectedStaff);
+            $this->goToTime();
+
+            return;
+        }
+
         if (! $this->shop->allow_staff_selection || $this->staffOptions->count() === 1) {
             $this->staffId = $this->staffOptions->count() === 1 ? $this->staffOptions->first()->id : 0;
             $this->goToTime();
@@ -394,6 +477,8 @@ new #[Layout('components.layouts.shop')] class extends Component {
     {
         $this->date = CarbonImmutable::parse($date, $this->shop->timezone)->format('Y-m-d');
         $this->time = null;
+        $this->joinedWaitlist = false;
+        unset($this->canJoinWaitlist);
     }
 
     public function selectTime(string $time): void
@@ -518,9 +603,27 @@ new #[Layout('components.layouts.shop')] class extends Component {
 
     private function pickFirstAvailableDay(): void
     {
+        // A link for a particular day (a waitlist alert): open that day's week, on that day.
+        if ($wanted = $this->preferredDate) {
+            $this->preferredDate = null;
+            $today = CarbonImmutable::now($this->shop->timezone)->startOfDay();
+            $day = CarbonImmutable::parse($wanted, $this->shop->timezone)->startOfDay();
+            if ($day->gte($today) && $day->lte($today->addDays($this->shop->max_advance_days))) {
+                $this->weekOffset = intdiv((int) $today->diffInDays($day), 7);
+                unset($this->days);
+                $this->date = $wanted;
+                $this->time = null;
+                $this->joinedWaitlist = false;
+                unset($this->timeSlots, $this->canJoinWaitlist);
+
+                return;
+            }
+        }
+
         $this->date = collect($this->days)->firstWhere('available', true)['date'] ?? ($this->days[0]['date'] ?? null);
         $this->time = null;
-        unset($this->timeSlots);
+        $this->joinedWaitlist = false;
+        unset($this->timeSlots, $this->canJoinWaitlist);
     }
 }; ?>
 
@@ -640,16 +743,19 @@ new #[Layout('components.layouts.shop')] class extends Component {
                         <flux:button size="sm" variant="ghost" icon="chevron-left" wire:click="changeWeek(-1)" :disabled="$weekOffset === 0" aria-label="Previous week" />
                         <div class="grid flex-1 grid-cols-7 gap-1.5">
                             @foreach ($this->days as $day)
-                                <button type="button" wire:key="day-{{ $day['date'] }}" wire:click="selectDate('{{ $day['date'] }}')" @disabled(! $day['available'])
+                                {{-- A full day can still be picked, to join its waitlist. --}}
+                                @php($pickable = $day['available'] || ($day['full'] && $shop->waitlist_enabled))
+                                <button type="button" wire:key="day-{{ $day['date'] }}" wire:click="selectDate('{{ $day['date'] }}')" @disabled(! $pickable)
                                     @class([
                                         'flex flex-col items-center rounded-(--site-radius) border py-2 text-sm transition',
                                         'border-(--brand) bg-(--brand) text-(--brand-fg)' => $date === $day['date'],
                                         'border-(--site-border) bg-(--site-bg) hover:border-(--brand)' => $date !== $day['date'] && $day['available'],
-                                        'cursor-not-allowed border-transparent text-(--site-muted) line-through opacity-50' => ! $day['available'],
+                                        'border-dashed border-(--site-border) text-(--site-muted) hover:border-(--brand)' => $date !== $day['date'] && ! $day['available'] && $pickable,
+                                        'cursor-not-allowed border-transparent text-(--site-muted) line-through opacity-50' => ! $pickable,
                                     ])>
                                     <span class="text-xs">{{ $day['dow'] }}</span>
                                     <span class="text-lg font-semibold">{{ $day['day'] }}</span>
-                                    <span class="text-xs">{{ $day['month'] }}</span>
+                                    <span class="text-xs">{{ ! $day['available'] && $pickable ? 'Full' : $day['month'] }}</span>
                                 </button>
                             @endforeach
                         </div>
@@ -672,9 +778,13 @@ new #[Layout('components.layouts.shop')] class extends Component {
                                 </div>
                             </div>
                         @empty
-                            <div class="rounded-(--site-radius) border border-dashed border-(--site-border) p-8 text-center text-(--site-muted)">
-                                No availability on this day. Try another date{{ $staffId ? ' or choose "Anyone available"' : '' }}.
-                            </div>
+                            @if ($this->canJoinWaitlist)
+                                @include('partials.waitlist-form')
+                            @else
+                                <div class="rounded-(--site-radius) border border-dashed border-(--site-border) p-8 text-center text-(--site-muted)">
+                                    No availability on this day. Try another date{{ $staffId ? ' or choose "Anyone available"' : '' }}.
+                                </div>
+                            @endif
                         @endforelse
                     </div>
                 @endif
@@ -694,7 +804,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
                     <form wire:submit="book" class="space-y-5">
                         <flux:input wire:model="name" label="Full name" autocomplete="name" required />
                         <div class="grid gap-5 sm:grid-cols-2">
-                            <flux:input wire:model="email" type="email" label="Email" autocomplete="email" required />
+                            <flux:input wire:model.blur="email" type="email" label="Email" autocomplete="email" required />
                             <flux:input wire:model="phone" type="tel" label="Mobile number" autocomplete="tel" required />
                         </div>
                         @if (\App\Support\TextMessages::onFor($shop))

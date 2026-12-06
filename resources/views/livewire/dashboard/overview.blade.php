@@ -2,12 +2,37 @@
 
 use App\Enums\BookingStatus;
 use App\Models\Booking;
+use App\Services\BookingService;
 use App\Support\CurrentShop;
 use Carbon\CarbonImmutable;
+use Flux\Flux;
 use Livewire\Attributes\Title;
 use Livewire\Volt\Component;
 
 new #[Title('Overview')] class extends Component {
+    /** Staff see their own diary here; managers see everyone's. */
+    private function myStaffId(): ?int
+    {
+        return CurrentShop::canManage() ? null : CurrentShop::getOrFail()->staff()->where('user_id', auth()->id())->value('id');
+    }
+
+    /** Quick actions from Today: done, no-show, or undo. */
+    public function mark(int $id, string $status, BookingService $bookings): void
+    {
+        abort_unless(in_array($status, ['completed', 'no_show', 'confirmed'], true), 422);
+
+        $booking = Booking::where('shop_id', CurrentShop::getOrFail()->id)->findOrFail($id);
+        abort_if(($mine = $this->myStaffId()) && $booking->staff_id !== $mine, 403);
+        abort_if($booking->status === BookingStatus::Cancelled, 422);
+
+        $bookings->setStatus($booking, BookingStatus::from($status));
+        Flux::toast(text: match ($status) {
+            'completed' => $booking->customer->name.' marked as done.',
+            'no_show' => $booking->customer->name.' marked as a no-show.',
+            default => 'Back to confirmed.',
+        });
+    }
+
     public function with(): array
     {
         $shop = CurrentShop::getOrFail();
@@ -22,6 +47,17 @@ new #[Title('Overview')] class extends Component {
         $staffRecord = $shop->staff()->where('user_id', auth()->id())->first();
         $onlyMine = ! CurrentShop::canManage() && $staffRecord;
 
+        $today_ = Booking::with('customer', 'service', 'extras', 'staff')
+            ->where('shop_id', $shop->id)
+            ->where('status', '!=', BookingStatus::Cancelled)
+            ->where(fn ($q) => $q->where('status', '!=', BookingStatus::PendingPayment)->orWhere('hold_expires_at', '>', now()))
+            ->whereBetween('starts_at', [$today->utc(), $today->endOfDay()->utc()])
+            ->when($onlyMine, fn ($q) => $q->where('staff_id', $staffRecord->id))
+            ->orderBy('starts_at')
+            ->get();
+        $noShows = $today_->isEmpty() ? collect() : Booking::whereIn('customer_id', $today_->pluck('customer_id'))
+            ->where('status', BookingStatus::NoShow)->selectRaw('customer_id, count(*) as total')->groupBy('customer_id')->pluck('total', 'customer_id');
+
         return [
             'shop' => $shop,
             'stats' => [
@@ -30,10 +66,14 @@ new #[Title('Overview')] class extends Component {
                 ['Revenue this month', $shop->formatMoney((int) $range($monthStart, $monthStart->endOfMonth())->sum('price')), 'booked value'],
                 ['New clients', $shop->customers()->where('created_at', '>=', $monthStart->utc())->count(), 'this month'],
             ],
+            'today' => $today_,
+            'onlyMine' => (bool) $onlyMine,
+            'noShows' => $noShows,
+            'nextId' => $today_->first(fn ($b) => $b->isActive() && $b->ends_at->isFuture())?->id,
             'upcoming' => Booking::with('customer', 'service', 'extras', 'staff')
                 ->where('shop_id', $shop->id)
                 ->whereIn('status', [BookingStatus::Confirmed, BookingStatus::PendingPayment])
-                ->where('starts_at', '>=', now())
+                ->where('starts_at', '>=', $today->endOfDay()->utc())
                 ->when($onlyMine, fn ($q) => $q->where('staff_id', $staffRecord->id))
                 ->orderBy('starts_at')
                 ->limit(8)
@@ -42,7 +82,8 @@ new #[Title('Overview')] class extends Component {
                 ['Add your services', $shop->services()->exists(), route('dashboard.services')],
                 ['Add your team', $shop->staff()->exists(), route('dashboard.staff')],
                 ['Set opening hours', $shop->openingHours()->exists(), route('dashboard.hours')],
-                ['Connect Stripe for deposits', $shop->stripe_charges_enabled || $shop->deposit_type->value === 'none', route('dashboard.settings')],
+                // Only needed to take deposits, so it doesn't hold the checklist open; ticked only once Stripe really is connected.
+                ['Connect Stripe to take deposits', (bool) $shop->stripe_charges_enabled, route('dashboard.settings').'#payments', 'optional' => true],
                 ['Publish your website', $shop->is_published, route('dashboard.settings')],
             ] : [],
         ];
@@ -65,12 +106,15 @@ new #[Title('Overview')] class extends Component {
         </div>
     </div>
 
-    @php $remaining = collect($checklist)->reject(fn ($c) => $c[1]); @endphp
+    @include('partials.install-app')
+
+    @php $remaining = collect($checklist)->reject(fn ($c) => $c[1] || ($c['optional'] ?? false)); @endphp
     @if ($remaining->isNotEmpty())
         <div class="rounded-xl border border-violet-200 bg-violet-50 p-5 dark:border-violet-900 dark:bg-violet-950/30">
             <h2 class="font-semibold">Get ready to take bookings</h2>
             <ul class="mt-3 space-y-2 text-sm">
-                @foreach ($checklist as [$label, $done, $url])
+                @foreach ($checklist as $item)
+                    @php [$label, $done, $url] = $item; @endphp
                     <li class="flex items-center gap-2">
                         @if ($done)
                             <flux:icon.check-circle variant="solid" class="size-5 text-green-500" />
@@ -78,12 +122,68 @@ new #[Title('Overview')] class extends Component {
                         @else
                             <flux:icon.minus-circle class="size-5 text-zinc-400" />
                             <a href="{{ $url }}" class="font-medium underline" wire:navigate>{{ $label }}</a>
+                            @if ($item['optional'] ?? false)
+                                <span class="text-xs text-zinc-500">optional</span>
+                            @endif
                         @endif
                     </li>
                 @endforeach
             </ul>
         </div>
     @endif
+
+    {{-- Today: the day at a glance, with one-tap actions (made for a phone between appointments). --}}
+    <div>
+        <div class="mb-3 flex items-center justify-between">
+            <flux:heading size="lg">Today <span class="font-normal text-zinc-500">· {{ $today->count() }} {{ Str::plural('appointment', $today->count()) }}</span></flux:heading>
+            <flux:link :href="route('dashboard.calendar')" wire:navigate>Calendar</flux:link>
+        </div>
+        <div class="divide-y divide-zinc-200 rounded-xl border border-zinc-200 dark:divide-zinc-700 dark:border-zinc-700">
+            @forelse ($today as $booking)
+                @php
+                    $started = $booking->starts_at->isPast();
+                    $isNext = $booking->id === $nextId;
+                    $missed = $noShows[$booking->customer_id] ?? 0;
+                @endphp
+                <div wire:key="today-{{ $booking->id }}" @class(['flex flex-wrap items-center gap-x-4 gap-y-3 p-4', 'bg-violet-50 dark:bg-violet-500/10' => $isNext, 'opacity-60' => ! $booking->isActive()])>
+                    <div class="w-14 shrink-0 text-sm">
+                        <div class="font-semibold tabular-nums">{{ $booking->localStart()->format('H:i') }}</div>
+                        <div class="text-xs text-zinc-500">{{ $booking->durationMinutes() }} min</div>
+                    </div>
+                    <span class="size-2.5 shrink-0 rounded-full" style="background: {{ $booking->staff->color }}"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <a href="{{ route('dashboard.customers.show', $booking->customer) }}" class="font-medium hover:underline" wire:navigate>{{ $booking->customer->name }}</a>
+                            @if ($isNext) <flux:badge size="sm" color="violet">Up next</flux:badge> @endif
+                            @if ($missed) <flux:badge size="sm" color="red">{{ $missed }} no-show{{ $missed > 1 ? 's' : '' }} before</flux:badge> @endif
+                        </div>
+                        <div class="truncate text-sm text-zinc-500">{{ $booking->serviceSummary() }}{{ $onlyMine ? '' : ' · '.$booking->staff->name }}</div>
+                        @if ($booking->customer_notes)
+                            <div class="mt-1 text-sm text-zinc-600 dark:text-zinc-300">“{{ Str::limit($booking->customer_notes, 120) }}”</div>
+                        @endif
+                    </div>
+                    <div class="flex w-full items-center gap-2 sm:w-auto">
+                        @if ($booking->customer->phone)
+                            <flux:button size="sm" icon="phone" :href="'tel:'.$booking->customer->phone" aria-label="Call {{ $booking->customer->name }}" />
+                        @endif
+                        @if ($booking->status === BookingStatus::Confirmed)
+                            <flux:button size="sm" variant="primary" icon="check" wire:click="mark({{ $booking->id }}, 'completed')" class="flex-1 sm:flex-none">Done</flux:button>
+                            @if ($started)
+                                <flux:button size="sm" icon="user-minus" wire:click="mark({{ $booking->id }}, 'no_show')" wire:confirm="Mark {{ $booking->customer->name }} as a no-show?" class="flex-1 sm:flex-none">No-show</flux:button>
+                            @endif
+                        @elseif (in_array($booking->status, [BookingStatus::Completed, BookingStatus::NoShow]))
+                            <flux:badge size="sm" :color="$booking->status->color()">{{ $booking->status->label() }}</flux:badge>
+                            <flux:button size="sm" variant="ghost" wire:click="mark({{ $booking->id }}, 'confirmed')">Undo</flux:button>
+                        @else
+                            <flux:badge size="sm" :color="$booking->status->color()">{{ $booking->status->label() }}</flux:badge>
+                        @endif
+                    </div>
+                </div>
+            @empty
+                <div class="p-8 text-center text-sm text-zinc-500">Nothing booked today.</div>
+            @endforelse
+        </div>
+    </div>
 
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         @foreach ($stats as [$label, $value, $hint])
@@ -97,7 +197,7 @@ new #[Title('Overview')] class extends Component {
 
     <div>
         <div class="mb-3 flex items-center justify-between">
-            <flux:heading size="lg">Upcoming appointments</flux:heading>
+            <flux:heading size="lg">Coming up</flux:heading>
             <flux:link :href="route('dashboard.bookings')" wire:navigate>View all</flux:link>
         </div>
         <div class="divide-y divide-zinc-200 rounded-xl border border-zinc-200 dark:divide-zinc-700 dark:border-zinc-700">
@@ -115,7 +215,7 @@ new #[Title('Overview')] class extends Component {
                     <flux:badge size="sm" :color="$booking->status->color()">{{ $booking->status->label() }}</flux:badge>
                 </div>
             @empty
-                <div class="p-8 text-center text-sm text-zinc-500">No upcoming appointments yet. Share your booking link to get started.</div>
+                <div class="p-8 text-center text-sm text-zinc-500">Nothing booked after today yet. Share your booking link to get started.</div>
             @endforelse
         </div>
     </div>

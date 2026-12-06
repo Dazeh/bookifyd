@@ -112,6 +112,15 @@ new class extends Component {
             </div>
         </form>
 
+        {{-- Team members link their own calendar here (their private address; managers can also do it on the Team page). --}}
+        @php($myStaff = ($shop = \App\Support\CurrentShop::get()) ? $shop->staff()->where('user_id', auth()->id())->where('is_active', true)->first() : null)
+        @if ($myStaff)
+            <div class="my-10 space-y-3">
+                <flux:heading size="lg">Your calendar</flux:heading>
+                <livewire:dashboard.staff-calendar :staff-id="$myStaff->id" />
+            </div>
+        @endif
+
         <livewire:settings.delete-user-form />
     </x-settings.layout>
 </section>

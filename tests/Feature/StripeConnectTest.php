@@ -76,6 +76,26 @@ class StripeConnectTest extends TestCase
         $this->assertCount(1, $this->stripe->sent('get', '/v1/accounts/acct_123'));
     }
 
+    public function test_settings_walks_the_owner_through_connecting_stripe_then_choosing_a_deposit(): void
+    {
+        $this->actingAs($this->owner);
+
+        $this->get(route('dashboard.settings'))->assertOk()
+            ->assertSeeInOrder(['Payments &amp; deposits', 'Not set up', 'Connect Stripe', 'About 5 minutes', 'Choose a deposit'], false)
+            ->assertDontSee('Connect Stripe to start taking deposits');   // no warning while deposits are off
+
+        // Picking a deposit before connecting is allowed, with a nudge at the top of the page.
+        Volt::test('dashboard.settings')->set('deposit_type', 'percent')->set('deposit_percent', 25)->call('saveDeposits')->assertHasNoErrors();
+        $this->assertSame([\App\Enums\DepositType::Percent, 25], [$this->shop->fresh()->deposit_type, $this->shop->fresh()->deposit_value]);
+        $this->get(route('dashboard.settings'))->assertSee('Connect Stripe to start taking deposits');
+
+        Volt::test('dashboard.settings')->set('deposit_type', 'fixed')->set('deposit_fixed', 'five')->call('saveDeposits')->assertHasErrors('deposit_fixed');
+
+        $this->shop->forceFill(['stripe_account_id' => 'acct_123', 'stripe_charges_enabled' => true])->save();
+        $this->get(route('dashboard.settings'))->assertSee('Taking payments')->assertSee('Stripe is connected')
+            ->assertDontSee('Connect Stripe to start taking deposits');
+    }
+
     public function test_status_checks_are_rate_limited(): void
     {
         $this->stripe->on('get', '/v1/accounts/acct_123', ['id' => 'acct_123', 'object' => 'account', 'charges_enabled' => false]);

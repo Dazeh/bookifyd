@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\BillingController;
 use App\Http\Controllers\BookingPaymentController;
+use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ImpersonationController;
 use App\Http\Controllers\StripeConnectController;
@@ -28,6 +29,7 @@ if ($shopDomain = config('booking.shop_domain')) {
         Volt::route('/', 'public.shop')->name('shop.site');
         Volt::route('book/{serviceSlug}', 'public.shop')->name('shop.service');
         Volt::route('booking/{booking}', 'public.booking')->name('shop.booking');
+        Volt::route('booking/{booking}/review', 'public.review')->name('shop.review');
         Volt::route('login', 'public.shop-login')->name('shop.login');
         Volt::route('my-bookings', 'public.shop-bookings')->name('shop.my-bookings');
     });
@@ -40,6 +42,28 @@ if ($shopDomain = config('booking.shop_domain')) {
 */
 
 Route::get('/', HomeController::class)->name('home');
+
+// The dashboard as an installable app (Add to Home Screen).
+Route::get('manifest.webmanifest', fn () => response()->json([
+    'name' => config('app.name'),
+    'short_name' => config('app.name'),
+    'description' => 'Your diary, clients and bookings.',
+    'start_url' => '/dashboard?source=app',
+    'scope' => '/',
+    'display' => 'standalone',
+    'orientation' => 'portrait',
+    'background_color' => '#ffffff',
+    'theme_color' => '#44314c',
+    'icons' => [
+        ['src' => '/icons/icon-192.png', 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any maskable'],
+        ['src' => '/icons/icon-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any maskable'],
+    ],
+    'shortcuts' => [
+        ['name' => 'Today', 'url' => '/dashboard'],
+        ['name' => 'Calendar', 'url' => '/dashboard/calendar'],
+        ['name' => 'Clients', 'url' => '/dashboard/customers'],
+    ],
+], 200, ['Content-Type' => 'application/manifest+json']))->name('manifest');
 
 Volt::route('explore', 'public.explore')->name('explore');
 Route::view('privacy', 'legal.privacy')->name('privacy');
@@ -59,9 +83,25 @@ if ($shopDomain) {
 // shop's own website; this main-site address forwards there (older emails link to it).
 if ($shopDomain) {
     Route::get('booking/{booking}', fn (Booking $booking) => redirect()->away($booking->manageUrl(), 301))->name('booking.show');
+    Route::get('booking/{booking}/review', fn (Request $request, Booking $booking) => redirect()->away($booking->reviewUrl((int) $request->query('rating') ?: null), 301))->name('booking.review');
 } else {
     Volt::route('booking/{booking}', 'public.booking')->name('booking.show');
+    Volt::route('booking/{booking}/review', 'public.review')->name('booking.review');
 }
+Route::get('booking/{booking}/calendar.ics', [CalendarController::class, 'booking'])->name('booking.calendar');
+
+// A team member's bookings, for their own calendar app to subscribe to (the token is the key).
+Route::get('calendar/{token}.ics', [CalendarController::class, 'staff'])->where('token', '[A-Za-z0-9]{40}')
+    ->middleware('throttle:60,1')->name('calendar.feed');
+
+// Clients stopping a shop's follow-up emails (review requests, "time to book again").
+Route::get('clients/{customer}/emails', fn (\App\Models\Customer $customer) => view('client-unsubscribe', ['customer' => $customer, 'subscribed' => ! $customer->emails_opt_out_at]))
+    ->middleware('signed')->name('client.unsubscribe');
+Route::post('clients/{customer}/emails', function (Request $request, \App\Models\Customer $customer) {
+    $customer->forceFill(['emails_opt_out_at' => $request->boolean('resubscribe') ? null : now()])->save();
+
+    return view('client-unsubscribe', ['customer' => $customer, 'subscribed' => ! $customer->emails_opt_out_at]);
+})->middleware('signed')->name('client.unsubscribe.update');
 Route::get('booking/{booking}/pay', [BookingPaymentController::class, 'pay'])->name('booking.pay');
 Route::get('booking/{booking}/paid', [BookingPaymentController::class, 'paid'])->name('booking.paid');
 
@@ -111,6 +151,7 @@ Route::middleware(['auth', 'shop', 'subscribed'])->prefix('dashboard')->group(fu
 
     Route::middleware('shop.manager')->group(function () {
         Volt::route('insights', 'dashboard.insights')->name('dashboard.insights');
+        Volt::route('reviews', 'dashboard.reviews')->name('dashboard.reviews');
         Volt::route('services', 'dashboard.services')->name('dashboard.services');
         Volt::route('team', 'dashboard.staff')->name('dashboard.staff');
         Volt::route('team/{staff}', 'dashboard.staff-edit')->name('dashboard.staff.edit');

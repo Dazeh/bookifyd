@@ -18,7 +18,32 @@ class Customer extends Model
     {
         return [
             'marketing_opt_in' => 'boolean',
+            'emails_opt_out_at' => 'datetime',
         ];
+    }
+
+    /** Appointments they didn't turn up for, at this shop. */
+    public function noShowCount(): int
+    {
+        return $this->bookings()->where('status', \App\Enums\BookingStatus::NoShow)->count();
+    }
+
+    /** Whether the shop may send them follow-ups (review requests, "time to book again"). */
+    public function wantsFollowUps(): bool
+    {
+        return filled($this->email) && $this->emails_opt_out_at === null;
+    }
+
+    /** The signed link in follow-up emails that stops them. */
+    public function unsubscribeUrl(): string
+    {
+        return \Illuminate\Support\Facades\URL::signedRoute('client.unsubscribe', $this);
+    }
+
+    /** First name, for "Hi Pat". */
+    public function firstName(): string
+    {
+        return strtok(trim($this->name), ' ') ?: $this->name;
     }
 
     public function shop(): BelongsTo

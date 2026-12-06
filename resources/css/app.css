@@ -188,3 +188,8 @@ select:focus[data-flux-control] {
 .legal-doc ul { @apply mt-4 list-disc space-y-2 pl-5 leading-7; }
 .legal-doc a { @apply font-medium text-zinc-900 underline underline-offset-2 dark:text-white; }
 .legal-doc .legal-updated { @apply mt-2 text-sm text-zinc-500; }
+
+/* Phone tab bar (layouts/app/sidebar): out of the way while the sidebar is open, so its profile menu can be reached. */
+body:has([data-flux-sidebar][data-flux-sidebar-on-mobile]:not([data-flux-sidebar-collapsed-mobile])) [data-app-tabbar] {
+    display: none;
+}

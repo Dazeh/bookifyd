@@ -136,6 +136,36 @@ new #[Title('Calendar')] class extends Component {
             ->get();
     }
 
+    /** Busy times from the team's own calendars (synced): shown like time off. */
+    #[Computed]
+    public function calendarBusy()
+    {
+        return \App\Models\CalendarBusyTime::whereIn('staff_id', $this->columns->pluck('id'))
+            ->where('starts_at', '<', $this->day->endOfDay()->utc())
+            ->where('ends_at', '>', $this->day->utc())
+            ->get();
+    }
+
+    /** Clients waiting for a time this day. */
+    #[Computed]
+    public function waitlist()
+    {
+        return $this->shop->waitlist()->with('service:id,name', 'staff:id,name')
+            ->whereDate('date', $this->day->format('Y-m-d'))
+            ->orderBy('id')
+            ->get();
+    }
+
+    /** No-shows per client in this day's bookings, to warn before they're due. */
+    #[Computed]
+    public function noShows(): array
+    {
+        $ids = $this->bookings->pluck('customer_id')->unique();
+
+        return $ids->isEmpty() ? [] : Booking::whereIn('customer_id', $ids)->where('status', BookingStatus::NoShow)
+            ->selectRaw('customer_id, count(*) as total')->groupBy('customer_id')->pluck('total', 'customer_id')->all();
+    }
+
     #[Computed]
     public function selected(): ?Booking
     {
@@ -298,7 +328,7 @@ new #[Title('Calendar')] class extends Component {
 
     private function resetDay(): void
     {
-        unset($this->day, $this->bookings, $this->windows, $this->range, $this->timeOff, $this->selected);
+        unset($this->day, $this->bookings, $this->windows, $this->range, $this->timeOff, $this->selected, $this->calendarBusy, $this->waitlist, $this->noShows);
     }
 }; ?>
 
@@ -319,6 +349,27 @@ new #[Title('Calendar')] class extends Component {
         <flux:spacer />
         <flux:button size="sm" variant="primary" icon="plus" wire:click="openNew">New booking</flux:button>
     </div>
+
+    @if ($this->waitlist->isNotEmpty())
+        <details class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm dark:border-amber-900 dark:bg-amber-950/30">
+            <summary class="flex cursor-pointer items-center gap-2 font-medium">
+                <flux:icon.bell-alert variant="mini" class="text-amber-600" />
+                {{ $this->waitlist->count() }} {{ Str::plural('client', $this->waitlist->count()) }} waiting for a time {{ $this->day->isToday() ? 'today' : 'this day' }}
+                <span class="font-normal text-zinc-500">· they're emailed automatically if a booking is cancelled or moved</span>
+            </summary>
+            <ul class="mt-2 space-y-1">
+                @foreach ($this->waitlist as $entry)
+                    <li wire:key="wait-{{ $entry->id }}">
+                        <span class="font-medium">{{ $entry->name }}</span>
+                        <span class="text-zinc-500">· {{ $entry->service?->name }}{{ $entry->staff ? ' with '.$entry->staff->name : '' }}</span>
+                        @if ($entry->phone) · <a href="tel:{{ $entry->phone }}" class="underline">{{ $entry->phone }}</a> @endif
+                        · <a href="mailto:{{ $entry->email }}" class="underline">{{ $entry->email }}</a>
+                        @if ($entry->notified_at) <flux:badge size="sm" color="green" class="ml-1">Told about a free time</flux:badge> @endif
+                    </li>
+                @endforeach
+            </ul>
+        </details>
+    @endif
 
     @if ($this->columns->isEmpty())
         <flux:callout icon="user-group">Add a team member to start using the calendar.</flux:callout>
@@ -371,6 +422,20 @@ new #[Title('Calendar')] class extends Component {
                                     <div class="pointer-events-none absolute inset-x-1 rounded-md bg-[repeating-linear-gradient(45deg,var(--color-zinc-200),var(--color-zinc-200)_6px,var(--color-zinc-100)_6px,var(--color-zinc-100)_12px)] p-1.5 text-xs text-zinc-600 dark:bg-[repeating-linear-gradient(45deg,var(--color-zinc-700),var(--color-zinc-700)_6px,var(--color-zinc-800)_6px,var(--color-zinc-800)_12px)] dark:text-zinc-300"
                                         style="top: {{ $this->offset($os) }}px; height: {{ $os->diffInMinutes($oe) * $px }}px">
                                         {{ $off->reason ?: 'Unavailable' }}
+                                    </div>
+                                @endif
+                            @endforeach
+
+                            {{-- Busy in their own calendar --}}
+                            @foreach ($this->calendarBusy->where('staff_id', $member->id) as $busy)
+                                @php
+                                    $bs = CarbonImmutable::instance($busy->starts_at)->setTimezone($this->shop->timezone)->max($this->day->setTime(intdiv($gridStart, 60), 0));
+                                    $be = CarbonImmutable::instance($busy->ends_at)->setTimezone($this->shop->timezone)->min($this->day->setTime(0, 0)->addMinutes($gridEnd));
+                                @endphp
+                                @if ($be->gt($bs))
+                                    <div class="pointer-events-none absolute inset-x-1 rounded-md border border-dashed border-zinc-300 bg-zinc-50/90 p-1.5 text-xs text-zinc-500 dark:border-zinc-600 dark:bg-zinc-800/90 dark:text-zinc-400"
+                                        style="top: {{ $this->offset($bs) }}px; height: {{ $bs->diffInMinutes($be) * $px }}px">
+                                        Busy (own calendar)
                                     </div>
                                 @endif
                             @endforeach
@@ -469,6 +534,9 @@ new #[Title('Calendar')] class extends Component {
                 <div class="flex items-start justify-between gap-4">
                     <div>
                         <flux:heading size="lg">{{ $b->customer->name }}</flux:heading>
+                        @if ($missed = $this->noShows[$b->customer_id] ?? 0)
+                            <flux:badge size="sm" color="red" icon="exclamation-triangle" class="my-1">{{ $missed }} missed {{ Str::plural('appointment', $missed) }} before</flux:badge>
+                        @endif
                         <flux:text>{{ $b->serviceSummary() }} with {{ $b->staff->name }}</flux:text>
                         <flux:text>{{ $b->localStart()->format('D j M, H:i') }}–{{ $b->localEnd()->format('H:i') }}</flux:text>
                     </div>

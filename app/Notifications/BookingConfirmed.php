@@ -32,6 +32,9 @@ class BookingConfirmed extends Notification implements ShouldQueueAfterCommit
 
         return $this->bookingLines($mail, $this->booking)
             ->action('View or manage booking', $this->booking->manageUrl())
-            ->line("Need to cancel? Open the link above and log in (or create an account) with this email address. Please give at least {$shop->cancellation_notice_hours} hours' notice.");
+            ->line(new \Illuminate\Support\HtmlString('Add it to your calendar: <a href="'.e($this->booking->googleCalendarUrl()).'">Google</a> · <a href="'.e($this->booking->calendarFileUrl()).'">Apple, Outlook and others</a>. The invite is attached too.'))
+            ->line("Need to cancel? Open the link above and log in (or create an account) with this email address. Please give at least {$shop->cancellation_notice_hours} hours' notice.")
+            // Most mail apps offer "Add to calendar" for an attached invite.
+            ->attachData(\App\Support\Ics::forBooking($this->booking), 'appointment.ics', ['mime' => 'text/calendar; charset=utf-8; method=PUBLISH']);
     }
 }

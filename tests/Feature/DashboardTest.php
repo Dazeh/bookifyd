@@ -30,6 +30,23 @@ class DashboardTest extends TestCase
         $this->get(route('shop.create'))->assertOk();
     }
 
+    public function test_the_stripe_step_is_only_ticked_once_stripe_is_connected(): void
+    {
+        $this->createShop(['is_published' => false, 'stripe_charges_enabled' => false]);
+        $this->actingAs($this->owner);
+
+        // A fresh shop without deposits: Stripe isn't connected, so it isn't ticked, just marked optional.
+        $this->get(route('dashboard'))->assertOk()
+            ->assertSeeInOrder(['Get ready to take bookings', 'href="'.route('dashboard.settings').'#payments"', 'Connect Stripe to take deposits', 'optional'], false);
+
+        // Optional steps don't keep the checklist open once everything else is done.
+        $this->shop->update(['is_published' => true]);
+        $this->get(route('dashboard'))->assertOk()->assertDontSee('Get ready to take bookings');
+
+        $this->shop->forceFill(['is_published' => false, 'stripe_charges_enabled' => true])->save();
+        $this->get(route('dashboard'))->assertOk()->assertDontSee('Connect Stripe to take deposits</a>', false);
+    }
+
     public function test_copy_booking_link_button_copies_the_shops_link(): void
     {
         $this->createShop();

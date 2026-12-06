@@ -73,8 +73,23 @@ new class extends Component {
     <div>
         <flux:link :href="route('dashboard.customers')" wire:navigate class="text-sm">← Clients</flux:link>
         <flux:heading size="xl" class="mt-2">{{ $customer->name }}</flux:heading>
-        <flux:subheading>Client since {{ $customer->created_at->format('F Y') }}{{ $customer->user_id ? ' · has an online account' : '' }}</flux:subheading>
+        <flux:subheading>Client since {{ $customer->created_at->format('F Y') }}{{ $customer->user_id ? ' · has an online account' : '' }}{{ $customer->emails_opt_out_at ? ' · turned off review and "book again" emails' : '' }}</flux:subheading>
     </div>
+
+    @php($missed = $stats['No-shows'])
+    @if ($missed > 0)
+        <flux:callout icon="exclamation-triangle" variant="warning" :heading="$customer->name.' has missed '.$missed.' '.Str::plural('appointment', $missed).'.'">
+            <flux:callout.text>
+                @if ($shop->deposit_type === \App\Enums\DepositType::None || ! $shop->canTakePayments())
+                    You can ask clients who miss appointments to pay a deposit when they book. <flux:link :href="route('dashboard.settings').'#payments'" wire:navigate>Set it up in Settings</flux:link>.
+                @elseif ($shop->asksDepositFrom($customer))
+                    They pay a deposit when they book online.
+                @else
+                    They'll be asked for a deposit once they've missed {{ $shop->deposit_no_show_threshold }}.
+                @endif
+            </flux:callout.text>
+        </flux:callout>
+    @endif
 
     <div class="grid gap-4 sm:grid-cols-4">
         @foreach ($stats as $label => $value)

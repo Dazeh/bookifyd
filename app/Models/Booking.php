@@ -25,6 +25,8 @@ class Booking extends Model
             'hold_expires_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'reminder_sent_at' => 'datetime',
+            'review_requested_at' => 'datetime',
+            'rebook_sent_at' => 'datetime',
             'text_reminder' => 'boolean',
             'status' => BookingStatus::class,
         ];
@@ -146,6 +148,45 @@ class Booking extends Model
     public function balanceDue(): int
     {
         return max(0, $this->price - ($this->deposit_paid_at ? $this->deposit_amount : 0));
+    }
+
+    public function review(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(Review::class);
+    }
+
+    /** The client can review it: they came (or it isn't marked otherwise), and not too long ago. */
+    public function canBeReviewed(): bool
+    {
+        return in_array($this->status, [BookingStatus::Confirmed, BookingStatus::Completed], true)
+            && $this->starts_at->isPast()
+            && $this->starts_at->gt(now()->subDays(Review::OPEN_DAYS));
+    }
+
+    public function reviewUrl(?int $rating = null): string
+    {
+        $query = $rating ? ['rating' => $rating] : [];
+
+        return config('booking.shop_domain')
+            ? route('shop.review', ['shop' => $this->shop->slug, 'booking' => $this, ...$query])
+            : route('booking.review', ['booking' => $this, ...$query]);
+    }
+
+    /** Download for Apple Calendar, Outlook and others (Google has its own link: googleCalendarUrl()). */
+    public function calendarFileUrl(): string
+    {
+        return \App\Support\MainSite::route('booking.calendar', $this);
+    }
+
+    public function googleCalendarUrl(): string
+    {
+        return 'https://calendar.google.com/calendar/render?'.http_build_query([
+            'action' => 'TEMPLATE',
+            'text' => $this->serviceSummary().' – '.$this->shop->name,
+            'dates' => $this->starts_at->utc()->format('Ymd\THis\Z').'/'.$this->ends_at->utc()->format('Ymd\THis\Z'),
+            'details' => 'Booking ref '.$this->reference.' with '.$this->staff->name.'. Manage: '.$this->manageUrl(),
+            'location' => $this->shop->fullAddress(),
+        ]);
     }
 
     /** The booking's page, on the shop's own website. */

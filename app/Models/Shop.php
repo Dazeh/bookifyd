@@ -40,6 +40,10 @@ class Shop extends Model
         'deposit_value' => 0,
         'sms_allowed' => false,
         'sms_reminders' => true,
+        'review_requests' => true,
+        'waitlist_enabled' => true,
+        'rebook_reminder_weeks' => 0,
+        'deposit_no_show_threshold' => 0,
     ];
 
     protected function casts(): array
@@ -50,6 +54,10 @@ class Shop extends Model
             'require_login' => 'boolean',
             'sms_allowed' => 'boolean',
             'sms_reminders' => 'boolean',
+            'review_requests' => 'boolean',
+            'waitlist_enabled' => 'boolean',
+            'rebook_reminder_weeks' => 'integer',
+            'deposit_no_show_threshold' => 'integer',
             'stripe_charges_enabled' => 'boolean',
             'deposit_type' => DepositType::class,
             'site' => 'array',
@@ -163,6 +171,24 @@ class Shop extends Model
     public function bookings(): HasMany
     {
         return $this->hasMany(Booking::class);
+    }
+
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(Review::class);
+    }
+
+    public function waitlist(): HasMany
+    {
+        return $this->hasMany(WaitlistEntry::class);
+    }
+
+    /** ['average' => 4.8, 'count' => 12]: every review counts, including any the shop has hidden. */
+    public function rating(): array
+    {
+        $row = $this->reviews()->toBase()->selectRaw('avg(rating) as average, count(*) as total')->first();
+
+        return ['average' => $row->total ? round((float) $row->average, 1) : null, 'count' => (int) $row->total];
     }
 
     /** Shops visitors can see: published, not suspended, and paid up (or in a trial / grace period) when billing is on. */
@@ -305,6 +331,27 @@ class Shop extends Model
     public function depositFor(Service $service): int
     {
         return $this->depositForPrice($service->price);
+    }
+
+    /**
+     * Whether this client is asked for the deposit. Shops can ask only clients who've missed
+     * appointments before (deposit_no_show_threshold of them); new clients then book without paying.
+     */
+    public function asksDepositFrom(?Customer $customer): bool
+    {
+        if ($this->deposit_no_show_threshold < 1) {
+            return true;
+        }
+
+        return $customer?->exists && $customer->noShowCount() >= $this->deposit_no_show_threshold;
+    }
+
+    /** The client record for an email address at this shop, if they've booked before. */
+    public function customerByEmail(?string $email): ?Customer
+    {
+        $email = strtolower(trim((string) $email));
+
+        return $email === '' ? null : $this->customers()->where('email', $email)->first();
     }
 
     /** Deposit (minor units) on a booking costing $price (a service plus any extras). */

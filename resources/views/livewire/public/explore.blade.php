@@ -57,7 +57,12 @@ new #[Layout('components.layouts.public')] #[Title('Find a salon')] class extend
         return [
             'shops' => $this->filtered()
                 ->when($type !== '', fn ($query) => $query->where('business_type', $type))
-                ->when($this->sort === 'newest', fn ($query) => $query->latest(), fn ($query) => $query->orderBy('name'))
+                ->withAvg('reviews', 'rating')->withCount('reviews')
+                ->when($this->sort === 'newest', fn ($query) => $query->latest())
+                // Top rated: shops with a few reviews first (one 5-star review shouldn't top the list), then by rating.
+                ->when($this->sort === 'rating', fn ($query) => $query->orderByRaw('case when reviews_count >= 3 then 1 else 0 end desc')
+                    ->orderByDesc('reviews_avg_rating')->orderByDesc('reviews_count'))
+                ->orderBy('name')
                 ->paginate(12),
             'counts' => $this->filtered()->toBase()->selectRaw('business_type, count(*) as total')->groupBy('business_type')->pluck('total', 'business_type'),
             'filtering' => trim($this->q) !== '' || $type !== '' || $this->openToday || $this->sort !== 'name',
@@ -104,6 +109,7 @@ new #[Layout('components.layouts.public')] #[Title('Find a salon')] class extend
             <span class="text-sm text-zinc-500">{{ $shops->total() }} {{ Str::plural('result', $shops->total()) }}</span>
             <flux:select wire:model.live="sort" size="sm" class="w-36">
                 <flux:select.option value="name">Name A–Z</flux:select.option>
+                <flux:select.option value="rating">Top rated</flux:select.option>
                 <flux:select.option value="newest">Newest</flux:select.option>
             </flux:select>
         </div>

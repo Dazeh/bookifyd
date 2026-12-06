@@ -7,6 +7,22 @@
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="dark">
     <head>
         @include('partials.head')
+        {{-- Installable as an app: Add to Home Screen (see public/sw.js). --}}
+        <link rel="manifest" href="{{ route('manifest') }}">
+        <meta name="theme-color" content="#44314c">
+        <link rel="apple-touch-icon" href="/icons/icon-180.png">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-status-bar-style" content="default">
+        <meta name="apple-mobile-web-app-title" content="{{ config('app.name') }}">
+        <script>
+            // The browser offers installing once, early: keep it for our own Install button (partials/install-app).
+            window.addEventListener('beforeinstallprompt', (event) => {
+                event.preventDefault();
+                window.installPrompt = event;
+                window.dispatchEvent(new Event('install-available'));
+            });
+        </script>
     </head>
     <body class="brand-app min-h-screen bg-white dark:bg-zinc-800">
         {{-- Trying out a purple sidebar: "dark brand-sidebar" (see app.css). To revert, put back:
@@ -49,6 +65,7 @@
                     @if ($canManage)
                         <flux:navlist.group heading="Business" class="grid">
                             <flux:navlist.item icon="chart-bar" :href="route('dashboard.insights')" :current="request()->routeIs('dashboard.insights')" wire:navigate>Insights</flux:navlist.item>
+                            <flux:navlist.item icon="star" :href="route('dashboard.reviews')" :current="request()->routeIs('dashboard.reviews')" wire:navigate>Reviews</flux:navlist.item>
                             <flux:navlist.item icon="scissors" :href="route('dashboard.services')" :current="request()->routeIs('dashboard.services')" wire:navigate>Services</flux:navlist.item>
                             <flux:navlist.item icon="user-group" :href="route('dashboard.staff')" :current="request()->routeIs('dashboard.staff*')" wire:navigate>Team</flux:navlist.item>
                             <flux:navlist.item icon="clock" :href="route('dashboard.hours')" :current="request()->routeIs('dashboard.hours')" wire:navigate>Opening hours</flux:navlist.item>
@@ -107,6 +124,39 @@
         </flux:header>
 
         {{ $slot }}
+
+        {{-- Phones: the main pages one tap away, like an app. --}}
+        @if ($currentShop)
+            @php
+                $tabs = [
+                    ['Today', 'home', route('dashboard'), request()->routeIs('dashboard')],
+                    ['Calendar', 'calendar-days', route('dashboard.calendar'), request()->routeIs('dashboard.calendar')],
+                    ['Bookings', 'queue-list', route('dashboard.bookings'), request()->routeIs('dashboard.bookings')],
+                    ['Clients', 'users', route('dashboard.customers'), request()->routeIs('dashboard.customers*')],
+                ];
+            @endphp
+            <nav data-app-tabbar class="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden dark:border-zinc-700 dark:bg-zinc-900/95" aria-label="Main">
+                <div class="grid grid-cols-5">
+                    @foreach ($tabs as [$label, $icon, $url, $current])
+                        <a href="{{ $url }}" wire:navigate @if ($current) aria-current="page" @endif
+                            @class(['flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium',
+                                'text-[#44314c] dark:text-violet-300' => $current, 'text-zinc-500 dark:text-zinc-400' => ! $current])>
+                            <flux:icon :icon="$icon" :variant="$current ? 'solid' : 'outline'" class="size-6" />
+                            {{ $label }}
+                        </a>
+                    @endforeach
+                    <flux:sidebar.toggle class="!h-auto flex-col !gap-0.5 !rounded-none py-2 text-[11px] font-medium text-zinc-500 dark:text-zinc-400" icon="bars-3">
+                        <span>More</span>
+                    </flux:sidebar.toggle>
+                </div>
+            </nav>
+        @endif
+
+        <script>
+            if ('serviceWorker' in navigator) {
+                window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+            }
+        </script>
 
         <flux:toast />
 

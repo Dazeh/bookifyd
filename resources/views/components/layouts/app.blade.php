@@ -27,5 +27,10 @@
         @include('partials.announcements')
 
         {{ $slot }}
+
+        {{-- Room for the phone tab bar (see app/sidebar). --}}
+        @if ($billingShop)
+            <div class="h-20 lg:hidden" aria-hidden="true"></div>
+        @endif
     </flux:main>
 </x-layouts.app.sidebar>

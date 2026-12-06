@@ -12,7 +12,7 @@ class HomeController extends Controller
     public function __invoke(BillingService $billing): View
     {
         return view('welcome', [
-            'featured' => Shop::published()->latest()->take(6)->get(),
+            'featured' => Shop::published()->withAvg('reviews', 'rating')->withCount('reviews')->latest()->take(6)->get(),
             // Towns with the most shops, as quick searches.
             'cities' => Shop::published()->whereNotNull('city')->where('city', '!=', '')
                 ->selectRaw('city, count(*) as shops')->groupBy('city')->orderByDesc('shops')->limit(5)->pluck('city'),
