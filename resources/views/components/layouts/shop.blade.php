@@ -14,7 +14,7 @@
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" @class(['scroll-smooth', 'dark' => $site->isDark()])>
     <head>
-        @include('partials.head', ['fullTitle' => $title ?? $site->pageTitle(), 'appearance' => false, 'dark' => $site->isDark()])
+        @include('partials.head', ['fullTitle' => $title ?? $site->pageTitle(), 'appearance' => false, 'dark' => $site->isDark(), 'ownFavicon' => (bool) $shop->logoUrl()])
         @foreach ($site->fontUrls() as $fontUrl)
             <link href="{{ $fontUrl }}" rel="stylesheet" />
         @endforeach

@@ -53,7 +53,7 @@ Route::get('manifest.webmanifest', fn () => response()->json([
     'scope' => '/',
     'display' => 'standalone',
     'orientation' => 'portrait',
-    'background_color' => '#ffffff',
+    'background_color' => '#44314c',   // the splash screen Android shows while the app opens
     'theme_color' => '#44314c',
     'icons' => [
         ['src' => '/icons/icon-192.png', 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],

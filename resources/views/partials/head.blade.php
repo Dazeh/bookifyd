@@ -4,6 +4,13 @@
 {{-- Shop websites pass $fullTitle so the platform name isn't appended. --}}
 <title>{{ $fullTitle ?? (isset($title) ? $title.' · '.config('app.name') : config('app.name')) }}</title>
 
+{{-- The platform's favicon. A shop website with its own logo uses that instead (layouts/shop). --}}
+@unless ($ownFavicon ?? false)
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+@endunless
+
 <link rel="preconnect" href="https://fonts.bunny.net">
 <link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600" rel="stylesheet" />
 

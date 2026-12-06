@@ -193,3 +193,12 @@ select:focus[data-flux-control] {
 body:has([data-flux-sidebar][data-flux-sidebar-on-mobile]:not([data-flux-sidebar-collapsed-mobile])) [data-app-tabbar] {
     display: none;
 }
+
+/* Phone sidebar (Flux puts it at z-20): above anything pinned in the page, like the calendar's time
+   column and the website builder's top bar, which otherwise show through the open menu. */
+[data-flux-sidebar][data-flux-sidebar-on-mobile] {
+    z-index: 50 !important;
+}
+[data-flux-sidebar-backdrop] {
+    z-index: 49 !important;
+}

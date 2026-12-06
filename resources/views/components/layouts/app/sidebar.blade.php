@@ -11,6 +11,11 @@
         <link rel="manifest" href="{{ route('manifest') }}">
         <meta name="theme-color" content="#44314c">
         <link rel="apple-touch-icon" href="/icons/icon-180.png">
+        {{-- iPhone splash screens (public/splash): one per screen size, or iOS shows white while the app opens. --}}
+        @foreach ([[440, 956, 3], [430, 932, 3], [402, 874, 3], [393, 852, 3], [428, 926, 3], [390, 844, 3], [375, 812, 3], [414, 896, 3], [414, 896, 2], [414, 736, 3], [375, 667, 2], [320, 568, 2]] as [$w, $h, $r])
+            <link rel="apple-touch-startup-image" href="/splash/iphone-{{ $w * $r }}x{{ $h * $r }}.png"
+                media="(device-width: {{ $w }}px) and (device-height: {{ $h }}px) and (-webkit-device-pixel-ratio: {{ $r }}) and (orientation: portrait)">
+        @endforeach
         <meta name="mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-status-bar-style" content="default">
