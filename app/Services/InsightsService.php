@@ -257,12 +257,12 @@ class InsightsService
     /* ------------------------------------------------------------------ helpers */
 
     /** Percentage change, or null when there's nothing to compare with. */
-    private function change(int|float $now, int|float $before): ?int
+    public function change(int|float $now, int|float $before): ?int
     {
         return $before > 0 ? (int) round(($now - $before) / $before * 100) : null;
     }
 
-    private function bucketKey(\DateTimeInterface $t, string $bucket): string
+    public function bucketKey(\DateTimeInterface $t, string $bucket): string
     {
         $t = CarbonImmutable::instance($t);
 
@@ -274,7 +274,7 @@ class InsightsService
     }
 
     /** Every day / week / month in the range, at zero, so gaps show as gaps. */
-    private function emptyBuckets(CarbonImmutable $start, CarbonImmutable $end, string $bucket): array
+    public function emptyBuckets(CarbonImmutable $start, CarbonImmutable $end, string $bucket): array
     {
         $buckets = [];
         $cursor = match ($bucket) {
@@ -308,7 +308,7 @@ class InsightsService
     }
 
     /** Buckets as chart points: money (with a count of $noun) or plain counts. */
-    private function points(array $buckets, ?string $currency, ?string $noun): array
+    public function points(array $buckets, ?string $currency, ?string $noun): array
     {
         return array_values(array_map(fn ($b) => [
             'label' => $b['label'],
@@ -320,7 +320,7 @@ class InsightsService
     }
 
     /** Largest first; the tail folds into "Other". */
-    private function ranked(array $totals, ?string $currency, int $limit = 7): array
+    public function ranked(array $totals, ?string $currency, int $limit = 7): array
     {
         arsort($totals);
         $totals = array_filter($totals, fn ($v) => $v > 0);

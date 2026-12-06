@@ -108,6 +108,7 @@ class BookingFlowTest extends TestCase
     public function test_deposit_puts_the_booking_on_hold_and_sends_to_payment(): void
     {
         config(['services.stripe.secret' => 'sk_test_dummy']);
+        $this->shop->forceFill(['stripe_account_id' => 'acct_test', 'stripe_charges_enabled' => true])->save();
         $this->shop->update(['deposit_type' => DepositType::Percent, 'deposit_value' => 25]);
 
         $component = Volt::test('public.shop', ['shop' => $this->shop])
@@ -141,9 +142,30 @@ class BookingFlowTest extends TestCase
         $this->assertSame(0, $this->shop->depositFor($this->haircut));
     }
 
+    public function test_no_deposit_is_taken_until_the_shop_connects_its_own_stripe_account(): void
+    {
+        config(['services.stripe.secret' => 'sk_test_dummy']);
+        $this->shop->update(['deposit_type' => DepositType::Full]);
+
+        // Never collected on the platform's account on the shop's behalf.
+        $this->assertSame(0, $this->shop->depositFor($this->haircut));
+        $booking = app(BookingService::class)->book($this->shop, $this->haircut, null, CarbonImmutable::parse('2027-01-06 10:00', 'Europe/London'), ['name' => 'Pat', 'email' => 'p@example.com']);
+        $this->assertSame(BookingStatus::Confirmed, $booking->status);
+        $this->assertSame(0, $booking->deposit_amount);
+
+        $this->actingAs($this->owner)->get(route('dashboard.settings'))->assertSee('Connect Stripe to start taking deposits');
+
+        $this->shop->forceFill(['stripe_account_id' => 'acct_test', 'stripe_charges_enabled' => false])->save();
+        $this->assertSame(0, $this->shop->fresh()->depositFor($this->haircut));   // set-up unfinished
+
+        $this->shop->forceFill(['stripe_charges_enabled' => true])->save();
+        $this->assertSame(2000, $this->shop->fresh()->depositFor($this->haircut));
+    }
+
     public function test_unpaid_holds_expire(): void
     {
         config(['services.stripe.secret' => 'sk_test_dummy']);
+        $this->shop->forceFill(['stripe_account_id' => 'acct_test', 'stripe_charges_enabled' => true])->save();
         $this->shop->update(['deposit_type' => DepositType::Fixed, 'deposit_value' => 500]);
 
         $booking = app(BookingService::class)->book($this->shop, $this->haircut, null, CarbonImmutable::parse('2027-01-06 10:00', 'Europe/London'), ['name' => 'Pat', 'email' => 'p@example.com']);

@@ -41,6 +41,10 @@ new #[Layout('components.layouts.admin'), Title('Users')] class extends Componen
         <flux:subheading>Everyone with an account: shop owners, their teams and clients.</flux:subheading>
     </div>
 
+    @if (session('status'))
+        <flux:callout icon="check-circle" variant="success" :heading="session('status')" />
+    @endif
+
     <div class="w-full sm:w-72">
         <flux:input wire:model.live.debounce.300ms="search" icon="magnifying-glass" placeholder="Name, email or phone" />
     </div>

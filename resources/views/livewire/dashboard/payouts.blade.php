@@ -42,7 +42,7 @@ new class extends Component {
         <flux:text>Stripe is connected. Deposits are paid straight into your Stripe account.</flux:text>
         <flux:button icon="arrow-top-right-on-square" :href="route('dashboard.stripe.dashboard')" target="_blank">Open Stripe dashboard</flux:button>
     @else
-        <flux:text>Connect a Stripe account so deposits are paid directly to you. Until you do, deposits are collected by {{ config('app.name') }} on your behalf.</flux:text>
+        <flux:text>Connect a Stripe account to take deposits. They're paid straight into your account. Until you connect, clients book without paying a deposit.</flux:text>
         <flux:button variant="primary" icon="banknotes" :href="route('dashboard.stripe.connect')" target="_blank">{{ $this->shop->stripe_account_id ? 'Continue Stripe setup' : 'Connect Stripe' }}</flux:button>
     @endif
 </section>

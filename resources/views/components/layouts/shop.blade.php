@@ -134,6 +134,9 @@
                     <span>&copy; {{ date('Y') }} {{ $shop->name }}</span>
                     <span class="flex flex-wrap items-center gap-4">
                         <a href="{{ $shop->myBookingsUrl() }}" class="hover:text-(--site-text)">My bookings</a>
+                        <a href="{{ \App\Support\MainSite::route('privacy') }}" class="hover:text-(--site-text)">Privacy</a>
+                        <a href="{{ \App\Support\MainSite::route('terms') }}" class="hover:text-(--site-text)">Terms</a>
+                        <a href="{{ \App\Support\MainSite::route('shop.report', $shop) }}" rel="nofollow" class="hover:text-(--site-text)">Report</a>
                         <a href="{{ \App\Support\MainSite::url() }}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 hover:text-(--site-text)">
                             Powered by <x-brand-logo class="h-3.5" />
                         </a>
@@ -142,6 +145,9 @@
             </div>
         </footer>
 
+        @unless ($preview)
+            @include('partials.impersonation-bar')
+        @endunless
         @fluxScripts
         @if ($preview)
             @include('shop-site.preview-bridge')

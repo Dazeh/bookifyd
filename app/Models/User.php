@@ -48,6 +48,7 @@ class User extends Authenticatable // implements MustVerifyEmail
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_admin' => 'boolean',
+            'email_opt_out_at' => 'datetime',
         ];
     }
 
@@ -60,6 +61,17 @@ class User extends Authenticatable // implements MustVerifyEmail
             ->explode(' ')
             ->map(fn (string $name) => Str::of($name)->substr(0, 1))
             ->implode('');
+    }
+
+    /** Owner admins can do everything; support admins can look, help and log in as users, but not change prices, settings or money. */
+    public function isAdminOwner(): bool
+    {
+        return $this->is_admin && $this->admin_role !== 'support';
+    }
+
+    public function adminRoleLabel(): ?string
+    {
+        return $this->is_admin ? ($this->admin_role === 'support' ? 'Support admin' : 'Owner admin') : null;
     }
 
     public function ownedShops(): HasMany

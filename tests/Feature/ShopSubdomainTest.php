@@ -169,6 +169,31 @@ class ShopSubdomainTest extends TestCase
         $this->get("http://other-shop.barber.test/booking/{$booking->uuid}")->assertNotFound();
     }
 
+    public function test_services_have_readable_booking_links(): void
+    {
+        $this->shop->update(['is_published' => true]);
+        $this->booking($this->shop)->delete();
+        $fade = $this->shop->services()->first();
+
+        $this->assertSame('http://sharp-fade.barber.test/book/skin-fade', $this->shop->serviceUrl($fade));
+
+        // Opens straight on that service.
+        $this->get('http://sharp-fade.barber.test/book/skin-fade')->assertOk()->assertSee('Skin fade');
+        Volt::test('public.shop', ['shop' => $this->shop, 'serviceSlug' => 'skin-fade'])->assertSet('serviceId', $fade->id)->assertNotSet('step', 'services');
+
+        // Older ?service= links still work; unknown ones just show the menu.
+        $this->get('http://sharp-fade.barber.test/?service='.$fade->id)->assertOk()->assertSee('&quot;serviceId&quot;:'.$fade->id, false);
+        Volt::test('public.shop', ['shop' => $this->shop, 'serviceSlug' => 'no-such-thing'])->assertSet('serviceId', null)->assertSet('step', 'services');
+
+        // Two services with the same name get told apart by id.
+        $twin = \App\Models\Service::factory()->create(['shop_id' => $this->shop->id, 'name' => 'Skin Fade', 'price' => 2500]);
+        $this->assertSame("skin-fade-{$twin->id}", $twin->urlSlug());
+        $this->assertSame($twin->id, $this->shop->serviceForSlug("skin-fade-{$twin->id}")->id);
+
+        // The old main-site address forwards to the shop's own site.
+        $this->get('http://barber.test/book/sharp-fade/skin-fade')->assertRedirect('http://sharp-fade.barber.test/book/skin-fade');
+    }
+
     public function test_a_shop_can_require_clients_to_log_in_to_book(): void
     {
         $this->booking($this->shop)->delete();
@@ -180,7 +205,7 @@ class ShopSubdomainTest extends TestCase
         $this->get('http://sharp-fade.barber.test/')->assertSee("You'll be asked to log in", false);
         Volt::test('public.shop', ['shop' => $this->shop])
             ->call('selectService', $haircut->id)
-            ->assertRedirect('http://sharp-fade.barber.test/login?return='.urlencode('/?service='.$haircut->id));
+            ->assertRedirect('http://sharp-fade.barber.test/login?return='.urlencode('/book/skin-fade'));
 
         // Booking can't be forced through without logging in.
         Volt::test('public.shop', ['shop' => $this->shop])

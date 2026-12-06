@@ -159,6 +159,10 @@ new #[Layout('components.layouts.auth')] class extends Component {
                 <flux:button type="submit" variant="primary" class="w-full">
                     {{ $account_type === 'business' ? __('Continue to business details') : __('Create account') }}
                 </flux:button>
+                <p class="text-center text-xs text-zinc-500">
+                    By continuing you agree to our <a href="{{ route('terms') }}" target="_blank" class="underline hover:text-zinc-800 dark:hover:text-white">terms</a>
+                    and <a href="{{ route('privacy') }}" target="_blank" class="underline hover:text-zinc-800 dark:hover:text-white">privacy policy</a>.
+                </p>
             </div>
         </form>
     @endif

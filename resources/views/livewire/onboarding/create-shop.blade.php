@@ -44,8 +44,16 @@ new #[Title('Set up your business')] class extends Component {
         }
     }
 
+    /** Owner admins can pause new businesses signing up (admin → Settings). Admins can still create shops. */
+    public function closed(): bool
+    {
+        return ! config('platform.signups_open') && ! Auth::user()?->is_admin;
+    }
+
     public function create(): void
     {
+        abort_if($this->closed(), 403, "We're not taking new businesses right now.");
+
         $validated = $this->validate([
             'name' => ['required', 'string', 'max:120'],
             'business_type' => ['required', 'in:'.implode(',', array_keys(Shop::BUSINESS_TYPES))],
@@ -112,6 +120,16 @@ new #[Title('Set up your business')] class extends Component {
     <flux:heading size="xl">Set up your business</flux:heading>
     <flux:subheading>It takes about a minute. You can change everything later.</flux:subheading>
 
+    @if ($this->closed())
+        <flux:callout icon="pause-circle" variant="warning" class="mt-8" heading="We're not taking new businesses right now">
+            <flux:callout.text>
+                Please check back soon.
+                @if (config('platform.support_email'))
+                    Questions? Email <flux:link href="mailto:{{ config('platform.support_email') }}">{{ config('platform.support_email') }}</flux:link>.
+                @endif
+            </flux:callout.text>
+        </flux:callout>
+    @else
     <form wire:submit="create" class="mt-8 space-y-6">
         <flux:input wire:model="name" label="Business name" placeholder="e.g. Sharp Fade Barbers" required autofocus />
 
@@ -139,4 +157,5 @@ new #[Title('Set up your business')] class extends Component {
 
         <flux:button type="submit" variant="primary">Create business</flux:button>
     </form>
+    @endif
 </div>

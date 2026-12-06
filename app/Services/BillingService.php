@@ -203,6 +203,39 @@ class BillingService
             ->sum(fn ($shop) => ($shop->plan_base_amount ?? $prices['base']) + $shop->billed_extra_barbers * ($shop->plan_extra_amount ?? $prices['extra'])) : null;
     }
 
+    /* ---------------------------------------------------------------- admin goodwill */
+
+    /** Move a trialling shop's first payment to a later date. */
+    public function extendTrial(Shop $shop, Carbon $until): void
+    {
+        abort_unless($shop->subscription_id && $shop->subscription_status === 'trialing', 422, 'Only shops on a trial can have it extended.');
+
+        $subscription = $this->client()->subscriptions->update($shop->subscription_id, [
+            'trial_end' => $until->getTimestamp(),
+            'proration_behavior' => 'none',
+        ]);
+
+        $this->syncSubscription($subscription);
+    }
+
+    /** The next $months payments free, with a 100% off coupon on their subscription. */
+    public function giveFreeMonths(Shop $shop, int $months): void
+    {
+        abort_unless($shop->subscription_id && in_array($shop->subscription_status, ['trialing', 'active', 'past_due'], true), 422, 'They need a running subscription first.');
+
+        $coupon = $this->client()->coupons->create([
+            'percent_off' => 100,
+            'duration' => 'repeating',
+            'duration_in_months' => $months,
+            'name' => $months === 1 ? '1 month free' : "$months months free",
+            'metadata' => ['shop_id' => $shop->id, 'given_by' => 'platform admin'],
+        ]);
+
+        $subscription = $this->client()->subscriptions->update($shop->subscription_id, ['discounts' => [['coupon' => $coupon->id]]]);
+
+        $this->syncSubscription($subscription);
+    }
+
     /** Mirror a Stripe subscription onto its shop (checkout return and webhooks). */
     public function syncSubscription(Subscription|string $subscription): ?Shop
     {
@@ -238,6 +271,10 @@ class BillingService
             'plan_base_amount' => $baseItem?->price->unit_amount,
             'plan_extra_amount' => $extraItem?->price->unit_amount
                 ?? ($baseItem ? PriceChange::where('base_price_id', $baseItem->price->id)->value('extra_amount') : null),
+            // Set when they cancel (now or at the end of the period), with the reason they gave in Stripe's portal.
+            'canceled_at' => ($subscription->canceled_at ?? null) ? Carbon::createFromTimestamp($subscription->canceled_at) : null,
+            'cancel_reason' => ($subscription->canceled_at ?? null) ? ($subscription->cancellation_details->feedback ?? null) : null,
+            'cancel_comment' => ($subscription->canceled_at ?? null) ? mb_substr((string) ($subscription->cancellation_details->comment ?? ''), 0, 500) ?: null : null,
         ])->save();
 
         // The team may have changed while they were in Checkout.

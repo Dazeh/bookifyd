@@ -42,4 +42,9 @@ return [
         'connect_webhook_secret' => env('STRIPE_CONNECT_WEBHOOK_SECRET'),  // "Connected accounts" endpoint (deposits)
     ],
 
+    // Google Tag Manager (GA4) on Bookifyd's own pages only, after cookie consent. See partials/cookie-consent.
+    'gtm' => [
+        'id' => env('GTM_ID'),
+    ],
+
 ];

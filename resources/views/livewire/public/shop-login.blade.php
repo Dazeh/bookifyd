@@ -149,6 +149,12 @@ new class extends Component {
             <button type="submit" class="w-full rounded-(--site-radius) bg-(--brand) px-4 py-3 text-sm font-semibold text-(--brand-fg) transition hover:opacity-90 disabled:opacity-60" wire:loading.attr="disabled">
                 {{ $creating ? 'Create account' : 'Log in' }}
             </button>
+            @if ($creating)
+                <p class="text-center text-xs text-(--site-muted)">
+                By creating an account you agree to {{ config('app.name') }}'s <a href="{{ \App\Support\MainSite::route('terms') }}" target="_blank" class="underline hover:text-(--site-text)">terms</a>
+                and <a href="{{ \App\Support\MainSite::route('privacy') }}" target="_blank" class="underline hover:text-(--site-text)">privacy policy</a>.
+            </p>
+            @endif
         </form>
 
         <p class="mt-6 text-center text-sm text-(--site-muted)">

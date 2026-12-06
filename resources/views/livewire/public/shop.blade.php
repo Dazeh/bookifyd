@@ -25,7 +25,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
 
     public string $step = 'services';
 
-    #[Url(as: 'service', except: null)]
+    /** Chosen service. Shown in the address bar as /book/{its-name}, so a refresh or a shared link keeps it. */
     public ?int $serviceId = null;
 
     /** Extras (add-ons) the client chose to add to the service. */
@@ -49,7 +49,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
     #[Locked]
     public bool $preview = false;
 
-    public function mount(Shop $shop): void
+    public function mount(Shop $shop, ?string $serviceSlug = null): void
     {
         // The builder's preview link is signed; "t" (cache-buster) and "y" (scroll position) are added after signing.
         $this->preview = request()->query('preview') === 'draft' && request()->hasValidSignatureWhileIgnoring(['t', 'y']);
@@ -63,6 +63,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
         }
 
         $this->shop = $shop;
+        $this->track('view');
 
         if ($user = Auth::user()) {
             $this->name = $user->name;
@@ -70,11 +71,27 @@ new #[Layout('components.layouts.shop')] class extends Component {
             $this->phone = (string) $user->phone;
         }
 
+        // /book/skin-fade, or an older ?service=12 link. A link to a renamed or removed service just opens the menu.
+        $this->serviceId = $serviceSlug !== null
+            ? $shop->serviceForSlug($serviceSlug)?->id
+            : (ctype_digit((string) request()->query('service')) ? (int) request()->query('service') : null);
+
         if ($this->serviceId && $this->service) {
             $this->selectService($this->serviceId);
         } else {
             $this->serviceId = null;
         }
+    }
+
+    /** Keep the address bar in step: /book/skin-fade while booking a service, / on the menu. */
+    private function syncAddress(bool $onService): void
+    {
+        if ($this->preview) {
+            return;   // the builder's preview has its own signed address
+        }
+
+        $path = $onService && $this->service ? $this->shop->servicePath($this->service) : (parse_url($this->shop->bookingUrl(), PHP_URL_PATH) ?: '/');
+        $this->js('if (location.pathname !== '.\Illuminate\Support\Js::from($path).') history.replaceState(history.state, "", '.\Illuminate\Support\Js::from($path).' + location.hash)');
     }
 
     public function rendering($view): void
@@ -249,8 +266,18 @@ new #[Layout('components.layouts.shop')] class extends Component {
         return $this->shop->require_login && ! Auth::check() && ! $this->preview;
     }
 
+    /** Website visitor numbers for Insights (not in the builder's preview; see SiteAnalytics). */
+    private function track(string $kind): void
+    {
+        if (! $this->preview) {
+            app(\App\Services\SiteAnalytics::class)->record($this->shop, $kind);
+        }
+    }
+
     public function selectService(int $id): void
     {
+        $this->track('start');
+
         // Logging in first: they come back to this service afterwards.
         if ($this->mustLogIn) {
             abort_unless($this->shop->services()->active()->bookableAlone()->whereKey($id)->exists(), 404);
@@ -268,6 +295,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
 
         $this->time = null;
         $this->date = null;
+        $this->syncAddress(onService: true);
 
         // Offer the shop's suggested extras first, if it has any for this service.
         if ($this->extraOptions->isNotEmpty()) {
@@ -360,6 +388,8 @@ new #[Layout('components.layouts.shop')] class extends Component {
             default => 'services',
         };
 
+        $this->syncAddress(onService: $this->step !== 'services');
+
         // Back on the home page, land on the menu rather than the top of the hero.
         $this->step === 'services'
             ? $this->js("document.getElementById('services')?.scrollIntoView()")
@@ -368,8 +398,9 @@ new #[Layout('components.layouts.shop')] class extends Component {
 
     public function login(): void
     {
-        $return = $this->serviceId ? '/?service='.$this->serviceId : '/#services';
-        session()->put('url.intended', $this->shop->bookingUrl(array_filter(['service' => $this->serviceId])));   // for the main-site login
+        $service = $this->serviceId ? $this->shop->services()->find($this->serviceId) : null;
+        $return = $service ? $this->shop->servicePath($service) : '/#services';
+        session()->put('url.intended', $service ? $this->shop->serviceUrl($service) : $this->shop->bookingUrl());   // for the main-site login
         $this->redirect($this->shop->loginUrl($return));
     }
 
@@ -418,6 +449,8 @@ new #[Layout('components.layouts.shop')] class extends Component {
 
             return;
         }
+
+        $this->track('book');
 
         if (Auth::check() && ! Auth::user()->phone) {
             Auth::user()->update(['phone' => $this->phone]);
@@ -641,6 +674,10 @@ new #[Layout('components.layouts.shop')] class extends Component {
                             <span wire:loading.remove wire:target="book">{{ $this->deposit > 0 ? 'Continue to pay '.$shop->formatMoney($this->deposit).' deposit' : 'Confirm booking' }}</span>
                             <span wire:loading wire:target="book">Booking…</span>
                         </button>
+                        <p class="text-center text-xs text-(--site-muted)">
+                By booking you agree to {{ config('app.name') }}'s <a href="{{ \App\Support\MainSite::route('terms') }}" target="_blank" class="underline hover:text-(--site-text)">terms</a>
+                and <a href="{{ \App\Support\MainSite::route('privacy') }}" target="_blank" class="underline hover:text-(--site-text)">privacy policy</a>.
+            </p>
                     </form>
                 @endif
             </div>

@@ -4,25 +4,45 @@ namespace App\Notifications\Concerns;
 
 use App\Models\Booking;
 use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Support\HtmlString;
 
 trait DescribesBooking
 {
-    protected function bookingLines(MailMessage $mail, Booking $booking): MailMessage
+    /** The booking's details as a card in the email. $before adds rows at the top (e.g. the client, for the shop). */
+    protected function bookingLines(MailMessage $mail, Booking $booking, array $before = []): MailMessage
     {
         $booking->loadMissing('shop', 'service', 'extras', 'staff');
         $shop = $booking->shop;
 
-        $mail->line('**'.$booking->serviceSummary().'** with '.$booking->staff->name)
-            ->line($booking->localStart()->format('l j F Y').' at '.$booking->localStart()->format('H:i'))
-            ->line($shop->name.($shop->fullAddress() ? ', '.$shop->fullAddress() : ''))
-            ->line('Booking reference: '.$booking->reference);
+        $rows = array_filter($before, fn ($value) => filled($value)) + [
+            'Booking' => $booking->serviceSummary(),
+            'With' => $booking->staff->name,
+            'When' => $booking->localStart()->format('l j F Y').' at '.$booking->localStart()->format('H:i'),
+            'Where' => $shop->name.($shop->fullAddress() ? "\n".$shop->fullAddress() : ''),
+            'Reference' => $booking->reference,
+        ];
 
         if ($booking->deposit_paid_at) {
-            $mail->line('Deposit paid: '.$shop->formatMoney($booking->deposit_amount).' · Balance due in shop: '.$shop->formatMoney($booking->balanceDue()));
+            $rows['Deposit paid'] = $shop->formatMoney($booking->deposit_amount);
+            $rows['To pay in shop'] = $shop->formatMoney($booking->balanceDue());
         } else {
-            $mail->line('Price: '.$booking->service->formattedPrice());
+            $rows['Price'] = $booking->service->formattedPrice();
         }
 
-        return $mail;
+        return $mail->line(static::detailsTable($rows));
+    }
+
+    /**
+     * A label / value table, styled by "details" in the mail theme. Kept on one line so the
+     * email's Markdown passes it through as HTML; every value is escaped.
+     */
+    public static function detailsTable(array $rows): HtmlString
+    {
+        $html = '<table class="details" width="100%" cellpadding="0" cellspacing="0" role="presentation">';
+        foreach ($rows as $label => $value) {
+            $html .= '<tr><td class="details-label">'.e($label).'</td><td class="details-value">'.nl2br(e($value), false).'</td></tr>';
+        }
+
+        return new HtmlString($html.'</table>');
     }
 }

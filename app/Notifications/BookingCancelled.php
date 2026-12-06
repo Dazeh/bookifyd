@@ -5,10 +5,13 @@ namespace App\Notifications;
 use App\Models\Booking;
 use App\Notifications\Concerns\DescribesBooking;
 use Illuminate\Notifications\Messages\MailMessage;
+use App\Notifications\Concerns\SentInBackground;
+use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Illuminate\Notifications\Notification;
 
-class BookingCancelled extends Notification
+class BookingCancelled extends Notification implements ShouldQueueAfterCommit
 {
+    use SentInBackground;
     use DescribesBooking;
 
     public function __construct(public Booking $booking, public bool $forShop = false) {}

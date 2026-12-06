@@ -3,6 +3,7 @@
 use App\Http\Controllers\BillingController;
 use App\Http\Controllers\BookingPaymentController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\ImpersonationController;
 use App\Http\Controllers\StripeConnectController;
 use App\Http\Controllers\StripeWebhookController;
 use App\Http\Controllers\SwitchShopController;
@@ -25,6 +26,7 @@ use Livewire\Volt\Volt;
 if ($shopDomain = config('booking.shop_domain')) {
     Route::domain('{shop}.'.$shopDomain)->group(function () {
         Volt::route('/', 'public.shop')->name('shop.site');
+        Volt::route('book/{serviceSlug}', 'public.shop')->name('shop.service');
         Volt::route('booking/{booking}', 'public.booking')->name('shop.booking');
         Volt::route('login', 'public.shop-login')->name('shop.login');
         Volt::route('my-bookings', 'public.shop-bookings')->name('shop.my-bookings');
@@ -40,12 +42,17 @@ if ($shopDomain = config('booking.shop_domain')) {
 Route::get('/', HomeController::class)->name('home');
 
 Volt::route('explore', 'public.explore')->name('explore');
+Route::view('privacy', 'legal.privacy')->name('privacy');
+Route::view('terms', 'legal.terms')->name('terms');
+Volt::route('report/{shop}', 'public.report-shop')->name('shop.report');
 if ($shopDomain) {
     // Old /book/{slug} links keep working by forwarding to the shop's subdomain.
     Route::get('book/{shop}', fn (Request $request, Shop $shop) => redirect()->away($shop->bookingUrl($request->query()), 301))
         ->name('shop.show');
+    Route::get('book/{shop}/{serviceSlug}', fn (Shop $shop, string $serviceSlug) => redirect()->away(Shop::urlForSlug($shop->slug).'/book/'.$serviceSlug, 301));
 } else {
     Volt::route('book/{shop}', 'public.shop')->name('shop.show');
+    Volt::route('book/{shop}/{serviceSlug}', 'public.shop')->name('shop.show.service');
 }
 
 // Guests manage their booking via the unguessable UUID link emailed to them. It lives on the
@@ -74,7 +81,7 @@ Route::middleware(['auth'])->group(function () {
 
     Route::redirect('settings', 'settings/profile');
     Volt::route('settings/profile', 'settings.profile')->name('settings.profile');
-    Volt::route('settings/password', 'settings.password')->name('settings.password');
+    Volt::route('settings/password', 'settings.password')->middleware('not-impersonating')->name('settings.password');
     Volt::route('settings/appearance', 'settings.appearance')->name('settings.appearance');
 });
 
@@ -87,9 +94,11 @@ Route::middleware(['auth'])->group(function () {
 // Billing stays reachable without a subscription: it's where they start or restore one.
 Route::middleware(['auth', 'shop'])->prefix('dashboard/billing')->group(function () {
     Volt::route('/', 'dashboard.billing')->name('dashboard.billing');
+    Route::middleware('not-impersonating')->group(function () {
     Route::get('checkout', [BillingController::class, 'checkout'])->name('dashboard.billing.checkout');
     Route::get('return', [BillingController::class, 'return'])->name('dashboard.billing.return');
     Route::get('portal', [BillingController::class, 'portal'])->name('dashboard.billing.portal');
+    });
 });
 
 Route::middleware(['auth', 'shop', 'subscribed'])->prefix('dashboard')->group(function () {
@@ -108,9 +117,11 @@ Route::middleware(['auth', 'shop', 'subscribed'])->prefix('dashboard')->group(fu
         Volt::route('settings', 'dashboard.settings')->name('dashboard.settings');
         Volt::route('website', 'dashboard.website')->name('dashboard.website');
 
-        Route::get('stripe/connect', [StripeConnectController::class, 'connect'])->name('dashboard.stripe.connect');
-        Route::get('stripe/return', [StripeConnectController::class, 'return'])->name('dashboard.stripe.return');
-        Route::get('stripe/dashboard', [StripeConnectController::class, 'dashboard'])->name('dashboard.stripe.dashboard');
+        Route::middleware('not-impersonating')->group(function () {
+            Route::get('stripe/connect', [StripeConnectController::class, 'connect'])->name('dashboard.stripe.connect');
+            Route::get('stripe/return', [StripeConnectController::class, 'return'])->name('dashboard.stripe.return');
+            Route::get('stripe/dashboard', [StripeConnectController::class, 'dashboard'])->name('dashboard.stripe.dashboard');
+        });
     });
 });
 
@@ -123,11 +134,37 @@ Route::middleware(['auth', 'shop', 'subscribed'])->prefix('dashboard')->group(fu
 Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Volt::route('/', 'admin.overview')->name('admin.overview');
     Volt::route('insights', 'admin.insights')->name('admin.insights');
+    Volt::route('growth', 'admin.growth')->name('admin.growth');
     Volt::route('shops', 'admin.shops')->name('admin.shops');
     Volt::route('shops/{shop:id}', 'admin.shop')->name('admin.shops.show');
+    Volt::route('shop-health', 'admin.shop-health')->name('admin.shop-health');
+    Volt::route('review', 'admin.review')->name('admin.review');
     Volt::route('users', 'admin.users')->name('admin.users');
     Volt::route('users/{user}', 'admin.user')->name('admin.users.show');
-    Volt::route('pricing', 'admin.pricing')->name('admin.pricing');
+    Volt::route('bookings', 'admin.bookings')->name('admin.bookings');
+    Volt::route('emails', 'admin.emails')->name('admin.emails');
+    Volt::route('activity', 'admin.activity')->name('admin.activity');
+    Volt::route('system', 'admin.system')->name('admin.system');
+    Route::post('users/{user}/impersonate', [ImpersonationController::class, 'start'])->name('admin.impersonate');
+
+    // Owner admins only.
+    Route::middleware('admin:owner')->group(function () {
+        Volt::route('pricing', 'admin.pricing')->name('admin.pricing');
+        Volt::route('settings', 'admin.settings')->name('admin.settings');
+        Volt::route('announcements', 'admin.announcements')->name('admin.announcements');
+        Volt::route('broadcasts', 'admin.broadcasts')->name('admin.broadcasts');
+    });
 });
+
+Route::post('impersonate/stop', [ImpersonationController::class, 'stop'])->middleware('auth')->name('impersonate.stop');
+
+// Shop owners unsubscribing from platform updates (the link in those emails).
+Route::get('email/unsubscribe/{user}', fn (\App\Models\User $user) => view('email-unsubscribe', ['user' => $user, 'subscribed' => ! $user->email_opt_out_at]))
+    ->middleware('signed')->name('email.unsubscribe');
+Route::post('email/unsubscribe/{user}', function (Request $request, \App\Models\User $user) {
+    $user->forceFill(['email_opt_out_at' => $request->boolean('resubscribe') ? null : now()])->save();
+
+    return view('email-unsubscribe', ['user' => $user, 'subscribed' => ! $user->email_opt_out_at, 'changed' => true]);
+})->middleware('signed')->name('email.unsubscribe.update');
 
 require __DIR__.'/auth.php';

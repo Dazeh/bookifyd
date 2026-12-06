@@ -5,11 +5,14 @@ namespace App\Notifications;
 use App\Models\PriceChange;
 use App\Models\Shop;
 use Illuminate\Notifications\Messages\MailMessage;
+use App\Notifications\Concerns\SentInBackground;
+use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Illuminate\Notifications\Notification;
 
 /** Tells a shop owner their subscription price is changing, ahead of the change. */
-class SubscriptionPriceChanging extends Notification
+class SubscriptionPriceChanging extends Notification implements ShouldQueueAfterCommit
 {
+    use SentInBackground;
     /** @param  int  $current  @param  int  $new  their monthly total now and after, at their current team size (minor units) */
     public function __construct(public Shop $shop, public PriceChange $change, public int $current, public int $new) {}
 

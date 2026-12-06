@@ -14,6 +14,15 @@ class SubscriptionPayment extends Model
         return ['paid_at' => 'datetime'];
     }
 
+    protected static function booted(): void
+    {
+        static::created(function (self $payment) {
+            if ($payment->shop) {
+                ActivityLog::record('billing.paid', 'Paid '.\App\Support\Money::format($payment->amount, $payment->currency), $payment->shop);
+            }
+        });
+    }
+
     public function shop(): BelongsTo
     {
         return $this->belongsTo(Shop::class);

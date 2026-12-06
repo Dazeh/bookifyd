@@ -67,4 +67,17 @@ class Service extends Model
 
         return trim(($h ? $h.'h ' : '').($m ? $m.'min' : ''));
     }
+
+    /**
+     * The service's part of its booking link ("skin-fade" in /book/skin-fade), from its name.
+     * If another service in the shop has the same name, its id is added to tell them apart.
+     */
+    public function urlSlug(): string
+    {
+        $base = \Illuminate\Support\Str::slug($this->name) ?: 'service';
+        $clash = static::where('shop_id', $this->shop_id)->whereKeyNot($this->id)->pluck('name')
+            ->contains(fn ($name) => \Illuminate\Support\Str::slug($name) === $base);
+
+        return $clash ? "$base-{$this->id}" : $base;
+    }
 }

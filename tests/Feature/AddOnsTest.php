@@ -38,6 +38,7 @@ class AddOnsTest extends TestCase
     public function test_clients_can_add_a_suggested_extra_while_booking(): void
     {
         config(['services.stripe.secret' => 'sk_test_dummy']);
+        $this->shop->forceFill(['stripe_account_id' => 'acct_test', 'stripe_charges_enabled' => true])->save();
         $this->shop->update(['deposit_type' => DepositType::Percent, 'deposit_value' => 25]);
 
         Volt::test('public.shop', ['shop' => $this->shop])

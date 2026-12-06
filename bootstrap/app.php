@@ -16,6 +16,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'shop.manager' => \App\Http\Middleware\EnsureShopManager::class,
             'subscribed' => \App\Http\Middleware\EnsureShopSubscribed::class,
             'admin' => \App\Http\Middleware\EnsureAdmin::class,
+            'not-impersonating' => \App\Http\Middleware\BlockWhileImpersonating::class,
         ]);
 
         $middleware->validateCsrfTokens(except: ['stripe/webhook']);

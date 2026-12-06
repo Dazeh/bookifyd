@@ -39,6 +39,9 @@ class StripeService
         $shop = $booking->shop;
         $options = $this->accountOptions($shop);
 
+        // Never take a client's money on the platform's own account.
+        abort_unless($options, 409, "This business can't take card payments right now.");
+
         $paymentIntentData = [
             'description' => "Deposit {$booking->reference} – {$booking->serviceSummary()}",
             'metadata' => ['booking_id' => $booking->id, 'reference' => $booking->reference],

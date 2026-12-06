@@ -65,6 +65,20 @@ new #[Title('Calendar')] class extends Component {
         return $this->shop->staff()->where('is_active', true)->get();
     }
 
+    /**
+     * Calendar columns: the active team, plus anyone switched off who still has bookings this day,
+     * so no booking is ever hidden. (New bookings and moves only offer the active team.)
+     */
+    #[Computed]
+    public function columns()
+    {
+        $withBookings = $this->bookings->pluck('staff_id')->unique()->all();
+
+        return $this->shop->staff()
+            ->where(fn ($q) => $q->where('is_active', true)->orWhereIn('id', $withBookings))
+            ->get();
+    }
+
     #[Computed]
     public function services()
     {
@@ -74,7 +88,7 @@ new #[Title('Calendar')] class extends Component {
     #[Computed]
     public function windows(): array
     {
-        return app(AvailabilityService::class)->workingWindows($this->shop, $this->staff, $this->day);
+        return app(AvailabilityService::class)->workingWindows($this->shop, $this->columns, $this->day);
     }
 
     /** Visible hours: earliest start to latest finish across the team, with a default of 9–18. */
@@ -234,7 +248,12 @@ new #[Title('Calendar')] class extends Component {
 
         $this->rsDate = $this->selected->localStart()->format('Y-m-d');
         $this->rsTime = $this->selected->localStart()->format('H:i');
-        $this->rsStaffId = $this->selected->staff_id;
+        // Someone who's been switched off can't take bookings: start with someone on the team instead
+        // (by the same name if there is one, e.g. a duplicate), so what the menu shows is what's chosen.
+        $current = $this->selected->staff;
+        $this->rsStaffId = $this->staff->contains('id', $current?->id)
+            ? $current->id
+            : ($this->staff->firstWhere('name', $current?->name) ?? $this->staff->first())?->id;
         $this->resetErrorBag();
         Flux::modal('booking-details')->show();
     }
@@ -251,10 +270,17 @@ new #[Title('Calendar')] class extends Component {
 
     public function reschedule(BookingService $bookings): void
     {
-        $this->validate(['rsDate' => 'required|date', 'rsTime' => 'required|date_format:H:i', 'rsStaffId' => 'required|integer']);
+        $this->validate(
+            ['rsDate' => 'required|date', 'rsTime' => 'required|date_format:H:i', 'rsStaffId' => 'required|integer'],
+            ['rsStaffId.required' => 'Choose who the booking is with.'],
+        );
 
         $booking = $this->selected ?? abort(404);
-        $staff = $this->staff->firstWhere('id', $this->rsStaffId) ?? abort(404);
+        if (! $staff = $this->staff->firstWhere('id', $this->rsStaffId)) {
+            $this->addError('rsStaffId', 'Choose someone who is on the team.');
+
+            return;
+        }
 
         try {
             $bookings->reschedule($booking, CarbonImmutable::parse($this->rsDate.' '.$this->rsTime, $this->shop->timezone), $staff);
@@ -294,7 +320,7 @@ new #[Title('Calendar')] class extends Component {
         <flux:button size="sm" variant="primary" icon="plus" wire:click="openNew">New booking</flux:button>
     </div>
 
-    @if ($this->staff->isEmpty())
+    @if ($this->columns->isEmpty())
         <flux:callout icon="user-group">Add a team member to start using the calendar.</flux:callout>
     @else
         <div class="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-700">
@@ -309,11 +335,16 @@ new #[Title('Calendar')] class extends Component {
                     </div>
                 </div>
 
-                @foreach ($this->staff as $member)
+                @foreach ($this->columns as $member)
                     <div class="w-56 shrink-0 border-r border-zinc-200 last:border-r-0 dark:border-zinc-700" wire:key="col-{{ $member->id }}">
                         <div class="sticky top-0 z-10 flex h-14 items-center gap-2 border-b border-zinc-200 bg-white px-3 dark:border-zinc-700 dark:bg-zinc-900">
                             <span class="flex size-8 items-center justify-center rounded-full text-xs font-semibold text-white" style="background: {{ $member->color }}">{{ $member->initials() }}</span>
-                            <span class="truncate text-sm font-medium">{{ $member->name }}</span>
+                            <span class="min-w-0">
+                                <span class="block truncate text-sm font-medium">{{ $member->name }}</span>
+                                @unless ($member->is_active)
+                                    <span class="block text-xs text-amber-600 dark:text-amber-400">Not active · move these bookings</span>
+                                @endunless
+                            </span>
                         </div>
 
                         <div class="relative bg-zinc-100 dark:bg-zinc-800/60" style="height: {{ ($gridEnd - $gridStart) * $px }}px">
@@ -322,8 +353,8 @@ new #[Title('Calendar')] class extends Component {
                                 <div class="absolute inset-x-0 bg-white dark:bg-zinc-900" style="top: {{ $this->offset($ws) }}px; height: {{ $ws->diffInMinutes($we) * $px }}px"></div>
                             @endforeach
 
-                            {{-- Clickable 15-minute cells --}}
-                            @for ($m = $gridStart; $m < $gridEnd; $m += 15)
+                            {{-- Clickable 15-minute cells (not for someone who's switched off) --}}
+                            @for ($m = $gridStart; $member->is_active && $m < $gridEnd; $m += 15)
                                 <button type="button" wire:click="openNew({{ $member->id }}, '{{ sprintf('%02d:%02d', intdiv($m, 60), $m % 60) }}')"
                                     class="absolute inset-x-0 border-t {{ $m % 60 === 0 ? 'border-zinc-200 dark:border-zinc-700' : 'border-zinc-100 dark:border-zinc-800' }} hover:bg-violet-50 dark:hover:bg-violet-500/10"
                                     style="top: {{ ($m - $gridStart) * $px }}px; height: {{ 15 * $px }}px"
@@ -482,6 +513,7 @@ new #[Title('Calendar')] class extends Component {
                             </flux:select>
                         </div>
                         <flux:error name="rsTime" />
+                        <flux:error name="rsStaffId" />
                         <flux:button size="sm" type="submit">Move</flux:button>
                     </form>
                 @elseif ($b->status !== BookingStatus::Cancelled)

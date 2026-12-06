@@ -91,6 +91,7 @@ class WebsiteBuilderExtrasTest extends TestCase
     {
         $this->shop->update(['deposit_type' => DepositType::Percent, 'deposit_value' => 20, 'cancellation_notice_hours' => 48]);
         config(['services.stripe.secret' => 'sk_test_x']);
+        $this->shop->forceFill(['stripe_account_id' => 'acct_test', 'stripe_charges_enabled' => true])->save();
         $other = Service::factory()->create(['shop_id' => Shop::factory()->create()->id]);
 
         $builder = Volt::test('dashboard.website');

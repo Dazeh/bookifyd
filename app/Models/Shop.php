@@ -3,10 +3,12 @@
 namespace App\Models;
 
 use App\Enums\DepositType;
+use App\Observers\ShopActivity;
 use App\Services\BillingService;
 use App\Support\Color;
 use App\Support\Money;
 use App\Support\ShopSite;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,6 +18,7 @@ use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
+#[ObservedBy(ShopActivity::class)]
 class Shop extends Model
 {
     use HasFactory;
@@ -28,6 +31,7 @@ class Shop extends Model
         // Platform admin controls.
         'billing_exempt', 'suspended_at', 'suspension_reason',
         'plan_base_amount', 'plan_extra_amount',
+        'site_reviewed_at', 'canceled_at', 'cancel_reason', 'cancel_comment', 'nudged_at',
     ];
 
     // Mirror the column defaults so a freshly created shop has them before it is reloaded.
@@ -51,6 +55,9 @@ class Shop extends Model
             'payment_failed_at' => 'datetime',
             'billing_exempt' => 'boolean',
             'suspended_at' => 'datetime',
+            'site_reviewed_at' => 'datetime',
+            'canceled_at' => 'datetime',
+            'nudged_at' => 'datetime',
         ];
     }
 
@@ -257,6 +264,33 @@ class Shop extends Model
         return $this->payment_failed_at?->copy()->addDays(config('billing.grace_days'));
     }
 
+    /** What's stopping this shop taking bookings, in words for the owner (empty when it's all done). */
+    public function setupGaps(): array
+    {
+        return array_values(array_filter([
+            $this->services()->active()->exists() ? null : 'Add the services you offer, with prices',
+            $this->staff()->bookable()->exists() ? null : 'Add at least one team member clients can book',
+            $this->openingHours()->exists() ? null : 'Set your opening hours',
+            $this->is_published ? null : 'Publish your website so clients can find you and book',
+        ]));
+    }
+
+    /** Things a good booking website usually has that this one is missing, for admin → Shop health. */
+    public function qualityFlags(): array
+    {
+        $sections = collect($this->site()->visibleSections());
+        $visit = $sections->firstWhere('type', 'visit');
+
+        return array_values(array_filter([
+            $this->logo_path ? null : 'No logo',
+            $sections->contains(fn ($s) => $s['type'] === 'gallery' && ! empty($s['settings']['images'])) || $this->cover_path ? null : 'No photos',
+            filled($this->description) || $sections->contains(fn ($s) => $s['type'] === 'about' && filled($s['settings']['body'] ?? null)) ? null : 'No description',
+            $this->fullAddress() ? null : 'No address',
+            $visit && ShopSite::pin($visit) ? null : 'No map pin',
+            $this->phone || $this->email ? null : 'No phone or email',
+        ]));
+    }
+
     /** Visitors can see the site: published and subscribed. */
     public function isLive(): bool
     {
@@ -289,10 +323,13 @@ class Shop extends Model
         return $amount >= config('booking.minimum_charge') ? $amount : 0;
     }
 
-    /** Online payments are possible when the platform has Stripe keys configured. */
+    /**
+     * Deposits are only taken once the shop's own Stripe account is connected and can take
+     * payments, so clients' money always goes straight to the business, never to the platform.
+     */
     public function canTakePayments(): bool
     {
-        return filled(config('services.stripe.secret'));
+        return filled(config('services.stripe.secret')) && $this->stripe_account_id && $this->stripe_charges_enabled;
     }
 
     public function formatMoney(int $minor): string
@@ -366,6 +403,32 @@ class Shop extends Model
     public function bookingUrl(array $query = []): string
     {
         return static::urlForSlug($this->slug, $query);
+    }
+
+    /** A link straight to booking one service: sharp-fade.example.com/book/skin-fade. */
+    public function serviceUrl(Service $service): string
+    {
+        return config('booking.shop_domain')
+            ? route('shop.service', ['shop' => $this->slug, 'serviceSlug' => $service->urlSlug()])
+            : route('shop.show.service', ['shop' => $this->slug, 'serviceSlug' => $service->urlSlug()]);
+    }
+
+    /** The same, as a path on the shop's own site (for coming back after logging in). */
+    public function servicePath(Service $service): string
+    {
+        return parse_url($this->serviceUrl($service), PHP_URL_PATH);
+    }
+
+    /** The bookable service a link's slug points to ("skin-fade", or "skin-fade-12" when two share a name). */
+    public function serviceForSlug(string $slug): ?Service
+    {
+        $services = $this->services()->active()->bookableAlone()->get();
+
+        if (preg_match('/-(\d+)$/', $slug, $m) && ($byId = $services->firstWhere('id', (int) $m[1])) && $byId->urlSlug() === $slug) {
+            return $byId;
+        }
+
+        return $services->first(fn (Service $s) => Str::slug($s->name) === $slug);
     }
 
     /**

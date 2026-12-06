@@ -7,6 +7,7 @@ use App\Models\Booking;
 use App\Models\Shop;
 use App\Services\BillingService;
 use App\Services\BookingService;
+use App\Support\Health;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Stripe\Exception\SignatureVerificationException;
@@ -34,6 +35,8 @@ class StripeWebhookController extends Controller
         foreach ($secrets as $secret) {
             try {
                 $event = Webhook::constructEvent($request->getContent(), (string) $request->header('Stripe-Signature'), $secret);
+                // For admin → System: when each endpoint last heard from Stripe.
+                Health::mark($secret === config('services.stripe.webhook_secret') ? 'webhook:platform' : 'webhook:connect', ['type' => $event->type]);
                 break;
             } catch (SignatureVerificationException) {
                 continue;

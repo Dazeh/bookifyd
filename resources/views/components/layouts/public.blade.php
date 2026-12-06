@@ -57,10 +57,21 @@
                 </div>
             </div>
             <div class="border-t border-zinc-200 dark:border-zinc-800">
-                <div class="mx-auto max-w-6xl px-4 py-6 text-zinc-500">&copy; {{ date('Y') }} {{ config('app.name') }}</div>
+                <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-zinc-500">
+                    <span>&copy; {{ date('Y') }} {{ config('app.name') }}</span>
+                    <span class="flex gap-5">
+                        <a href="{{ \App\Support\MainSite::route('privacy') }}" class="hover:text-zinc-900 dark:hover:text-white">Privacy</a>
+                        <a href="{{ \App\Support\MainSite::route('terms') }}" class="hover:text-zinc-900 dark:hover:text-white">Terms</a>
+                        @if (config('services.gtm.id'))
+                            <button type="button" x-data x-on:click="$dispatch('cookie-settings')" class="hover:text-zinc-900 dark:hover:text-white">Cookie settings</button>
+                        @endif
+                    </span>
+                </div>
             </div>
         </footer>
 
+        @include('partials.cookie-consent')
+        @include('partials.impersonation-bar')
         @fluxScripts
     </body>
 </html>

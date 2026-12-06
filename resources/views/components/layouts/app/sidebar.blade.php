@@ -110,6 +110,7 @@
 
         <flux:toast />
 
+        @include('partials.impersonation-bar')
         @fluxScripts
     </body>
 </html>

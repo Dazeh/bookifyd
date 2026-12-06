@@ -2,6 +2,7 @@
 
 use App\Services\InsightsExport;
 use App\Services\InsightsService;
+use App\Services\SiteAnalytics;
 use App\Support\CurrentShop;
 use App\Support\Money;
 use Illuminate\Support\Str;
@@ -12,12 +13,13 @@ use Livewire\Volt\Component;
 new #[Title('Insights')] class extends Component {
     use PicksInsightsRange;
 
-    public function with(InsightsService $insights): array
+    public function with(InsightsService $insights, SiteAnalytics $analytics): array
     {
         [$range, $from, $to] = $this->insightsPeriod();
         $shop = CurrentShop::getOrFail();
+        $i = $insights->forShop($shop, $range, $from, $to);
 
-        return ['shop' => $shop, 'i' => $insights->forShop($shop, $range, $from, $to)];
+        return ['shop' => $shop, 'i' => $i, 'web' => $analytics->report($shop, $i['period'])];
     }
 
     protected function insightsTimezone(): string
@@ -84,6 +86,49 @@ new #[Title('Insights')] class extends Component {
             <flux:heading size="lg">Earnings by {{ $i['period']['bucket'] }}</flux:heading>
             <flux:text class="mb-5 text-sm">Value of bookings that went ahead, by appointment date.</flux:text>
             <x-charts.columns :points="$i['series']" :format="fn ($v) => Money::compact((int) $v, $shop->currency)" :min-step="100" title="Earnings by {{ $i['period']['bucket'] }}" />
+        </section>
+
+        {{-- Website visitors (App\Services\SiteAnalytics) --}}
+        <section class="min-w-0 space-y-6 rounded-xl border border-zinc-200 p-5 dark:border-zinc-700">
+            <div>
+                <flux:heading size="lg">Your website</flux:heading>
+                <flux:text class="text-sm">
+                    People who visited <flux:link :href="$shop->bookingUrl()" target="_blank">your booking site</flux:link>. Counted without cookies; visits by you and your team aren't included.
+                </flux:text>
+            </div>
+
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <x-charts.stat label="Visitors" :value="number_format($web['visitors'])" :change="$web['visitorsChange']" :hint="$vs" />
+                <x-charts.stat label="Page views" :value="number_format($web['views'])" :change="$web['viewsChange']" :hint="$vs" />
+                <x-charts.stat label="Started booking" :value="$web['startRate'].'%'"
+                    :hint="number_format($web['starts']).' '.Str::plural('visitor', $web['starts']).' picked a service'" />
+                <x-charts.stat label="Booked online" :value="$web['bookRate'].'%'" :change="$web['booksChange']"
+                    :hint="number_format($web['books']).' '.Str::plural('booking', $web['books']).' from the website'" />
+            </div>
+
+            <div>
+                <flux:heading>Visitors by {{ $i['period']['bucket'] }}</flux:heading>
+                <flux:text class="mb-4 text-sm">Each person counts once a day.</flux:text>
+                <x-charts.columns :points="$web['series']" title="Visitors by {{ $i['period']['bucket'] }}" />
+            </div>
+
+            <div class="grid gap-6 lg:grid-cols-3">
+                <div class="min-w-0">
+                    <flux:heading>Where they came from</flux:heading>
+                    <flux:text class="mb-4 text-sm">Add your <flux:link :href="route('dashboard.website', ['tab' => 'sharing'])" wire:navigate>tracked links</flux:link> to Instagram and TikTok to see those properly.</flux:text>
+                    <x-charts.bars :rows="$web['sources']" title="Visitors by source" empty="No visitors in this period yet." />
+                </div>
+                <div class="min-w-0">
+                    <flux:heading>Device</flux:heading>
+                    <flux:text class="mb-4 text-sm">Phone, tablet or computer.</flux:text>
+                    <x-charts.bars :rows="$web['devices']" title="Visitors by device" empty="No visitors in this period yet." />
+                </div>
+                <div class="min-w-0">
+                    <flux:heading>Country</flux:heading>
+                    <flux:text class="mb-4 text-sm">Where they were browsing from.</flux:text>
+                    <x-charts.bars :rows="$web['countries']" title="Visitors by country" empty="No visitors in this period yet." />
+                </div>
+            </div>
         </section>
 
         <div class="grid gap-6 lg:grid-cols-2">

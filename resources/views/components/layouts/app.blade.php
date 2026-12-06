@@ -24,6 +24,8 @@
             </flux:callout>
         @endif
 
+        @include('partials.announcements')
+
         {{ $slot }}
     </flux:main>
 </x-layouts.app.sidebar>

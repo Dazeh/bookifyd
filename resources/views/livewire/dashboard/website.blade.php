@@ -10,6 +10,7 @@ use Flux\Flux;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Volt\Component;
 use Livewire\WithFileUploads;
 
@@ -34,6 +35,7 @@ new #[Title('Website')] class extends Component {
     /** Id of the section whose settings are open. */
     public ?string $editing = null;
 
+    #[Url(except: 'sections')]
     public string $tab = 'sections';
 
     public bool $showHistory = false;
@@ -1096,6 +1098,25 @@ new #[Title('Website')] class extends Component {
             @else
                 {{-- Search & sharing --}}
                 @php($host = parse_url($this->shop->bookingUrl(), PHP_URL_HOST))
+                <div class="space-y-3">
+                    <div>
+                        <flux:heading>Tracked links</flux:heading>
+                        <flux:text class="text-sm">Use these in your bio and posts, and Insights shows how many visitors each one brings. Instagram and TikTok don't say where visitors came from otherwise.</flux:text>
+                    </div>
+                    @foreach (['instagram' => 'Instagram', 'tiktok' => 'TikTok', 'facebook' => 'Facebook', 'whatsapp' => 'WhatsApp', 'qr' => 'QR code or flyer'] as $ref => $label)
+                        @php($link = $this->shop->bookingUrl(['ref' => $ref]))
+                        <div class="flex items-center gap-2 rounded-lg border border-zinc-200 p-2 pl-3 dark:border-zinc-700" wire:key="ref-{{ $ref }}">
+                            <div class="min-w-0 flex-1">
+                                <div class="text-sm font-medium">{{ $label }}</div>
+                                <div class="truncate text-xs text-zinc-500">{{ $link }}</div>
+                            </div>
+                            <x-copy-button size="sm" icon="link" :text="$link" />
+                        </div>
+                    @endforeach
+                </div>
+
+                <flux:separator />
+
                 <div class="space-y-4">
                     <div>
                         <flux:heading>Google</flux:heading>

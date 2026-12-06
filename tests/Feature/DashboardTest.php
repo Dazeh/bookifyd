@@ -176,4 +176,34 @@ class DashboardTest extends TestCase
             ->call('save')
             ->assertHasErrors('days.2');
     }
+
+    public function test_the_calendar_still_shows_bookings_with_someone_who_was_switched_off(): void
+    {
+        $this->createShop();
+        $this->actingAs($this->owner);
+        $booking = app(\App\Services\BookingService::class)->book($this->shop, $this->haircut, $this->barber,
+            \Carbon\CarbonImmutable::parse('2027-01-06 14:00', 'Europe/London'), ['name' => 'Dessie Client', 'email' => 'dessie@example.com']);
+        $this->barber->update(['is_active' => false]);
+
+        Volt::test('dashboard.calendar', ['date' => '2027-01-06'])
+            ->set('date', '2027-01-06')
+            ->assertSee('Dessie Client')
+            ->assertSee('Not active')
+            ->assertDontSeeHtml('aria-label="Book Jo at');
+
+        // Moving it: they can't keep it, so the form starts with someone on the team, preferring the same name.
+        $sam = \App\Models\Staff::factory()->create(['shop_id' => $this->shop->id, 'name' => 'Sam']);
+        $jo = \App\Models\Staff::factory()->create(['shop_id' => $this->shop->id, 'name' => 'Jo']);   // a duplicate
+        foreach ([$sam, $jo] as $member) {
+            $member->services()->attach($this->haircut);
+        }
+        Volt::test('dashboard.calendar')->set('date', '2027-01-06')
+            ->call('select', $booking->id)->assertSet('rsStaffId', $jo->id)
+            ->set('rsStaffId', $this->barber->id)->call('reschedule')->assertHasErrors('rsStaffId')
+            ->set('rsStaffId', $jo->id)->call('reschedule')->assertHasNoErrors();
+        $this->assertSame($jo->id, $booking->fresh()->staff_id);
+
+        // A day with nothing for them: no column.
+        Volt::test('dashboard.calendar')->set('date', '2027-01-07')->assertDontSee('Not active');
+    }
 }

@@ -33,12 +33,41 @@ new #[Layout('components.layouts.admin'), Title('Admin')] class extends Componen
                     ->orWhereIn('id', Shop::inBillingState('suspended')->select('id')))
                 ->orderByDesc('payment_failed_at')->take(10)->get(),
             'recent' => Shop::with('owner')->latest()->take(8)->get(),
+            'endingSoon' => Shop::inBillingState('trialing')->whereBetween('trial_ends_at', [now(), now()->addDays(7)])->count(),
+            'openReports' => \App\Models\ShopReport::where('status', 'open')->count(),
+            'failedEmails' => \App\Models\EmailLog::where('status', 'failed')->where('created_at', '>=', now()->subDay())->count(),
+            'schedulerDown' => ! (($beat = \App\Support\Health::get('scheduler')) && $beat['at']->gt(now()->subMinutes(3))),
         ];
     }
 }; ?>
 
 <div class="space-y-8">
     <flux:heading size="xl">Platform overview</flux:heading>
+
+    @if ($schedulerDown || $failedEmails || $openReports || $endingSoon)
+        <div class="grid gap-3 md:grid-cols-2">
+            @if ($schedulerDown)
+                <flux:callout icon="exclamation-triangle" variant="danger" heading="The scheduler isn't running">
+                    <flux:callout.text>Emails and reminders won't send. <flux:link :href="route('admin.system')" wire:navigate>System health</flux:link></flux:callout.text>
+                </flux:callout>
+            @endif
+            @if ($failedEmails)
+                <flux:callout icon="envelope" variant="danger" heading="{{ $failedEmails }} {{ Str::plural('email', $failedEmails) }} failed today">
+                    <flux:callout.text><flux:link :href="route('admin.emails', ['status' => 'failed'])" wire:navigate>See the email log</flux:link></flux:callout.text>
+                </flux:callout>
+            @endif
+            @if ($openReports)
+                <flux:callout icon="flag" variant="warning" heading="{{ $openReports }} open {{ Str::plural('report', $openReports) }}">
+                    <flux:callout.text><flux:link :href="route('admin.review')" wire:navigate>Review them</flux:link></flux:callout.text>
+                </flux:callout>
+            @endif
+            @if ($endingSoon)
+                <flux:callout icon="clock" variant="secondary" heading="{{ $endingSoon }} {{ Str::plural('trial', $endingSoon) }} ending this week">
+                    <flux:callout.text><flux:link :href="route('admin.growth')" wire:navigate>See who</flux:link></flux:callout.text>
+                </flux:callout>
+            @endif
+        </div>
+    @endif
 
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         @foreach ([

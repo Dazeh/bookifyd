@@ -24,6 +24,8 @@ window.siteMap = async (element, { pin = null, colour = '#7c3aed', picker = fals
     const [{ default: L }] = await Promise.all([import('leaflet'), import('leaflet/dist/leaflet.css')]);
 
     const map = L.map(element, { scrollWheelZoom: false }).setView(pin ?? IRELAND, pin ? 16 : 6);
+    // Leaflet's credit without its flag; the OpenStreetMap credit (which their licence requires) stays.
+    map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',

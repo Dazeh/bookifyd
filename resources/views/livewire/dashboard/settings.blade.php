@@ -310,6 +310,12 @@ new #[Title('Settings')] class extends Component {
 
         @unless ($stripeEnabled)
             <flux:callout variant="warning" icon="exclamation-triangle" heading="Online payments are not configured on this platform yet (STRIPE_SECRET is missing). Deposits are skipped until it is." />
+        @else
+            @if ($deposit_type !== 'none' && ! $this->shop->canTakePayments())
+                <flux:callout variant="warning" icon="exclamation-triangle" heading="Connect Stripe to start taking deposits">
+                    <flux:callout.text>Deposits are paid straight into your own Stripe account. Until you connect it (Payouts, below), clients book without paying a deposit.</flux:callout.text>
+                </flux:callout>
+            @endif
         @endunless
 
         <flux:radio.group wire:model.live="deposit_type" variant="cards" class="grid grid-cols-2 sm:grid-cols-4">

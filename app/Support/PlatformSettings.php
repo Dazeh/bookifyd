@@ -12,9 +12,14 @@ use Illuminate\Support\Facades\DB;
 class PlatformSettings
 {
     /** Config keys an admin may change. */
-    public const KEYS = ['billing.base_price', 'billing.extra_barber_price', 'billing.trial_days', 'billing.grace_days'];
+    public const KEYS = [
+        'billing.base_price', 'billing.extra_barber_price', 'billing.trial_days', 'billing.grace_days',
+        'platform.signups_open', 'platform.nudges', 'platform.support_email',
+    ];
 
     private const INTEGERS = ['billing.trial_days', 'billing.grace_days'];
+
+    private const BOOLEANS = ['platform.signups_open', 'platform.nudges'];
 
     private const CACHE_KEY = 'platform-settings';
 
@@ -29,7 +34,11 @@ class PlatformSettings
 
         foreach ($saved as $key => $value) {
             if (in_array($key, self::KEYS, true)) {
-                config([$key => in_array($key, self::INTEGERS, true) ? (int) $value : $value]);
+                config([$key => match (true) {
+                    in_array($key, self::INTEGERS, true) => (int) $value,
+                    in_array($key, self::BOOLEANS, true) => (bool) $value,
+                    default => $value,
+                }]);
             }
         }
     }
@@ -40,6 +49,7 @@ class PlatformSettings
         foreach ($values as $key => $value) {
             abort_unless(in_array($key, self::KEYS, true), 500, "Unknown setting $key");
 
+            $value = is_bool($value) ? (int) $value : $value;
             DB::table('platform_settings')->updateOrInsert(['key' => $key], ['value' => $value, 'updated_at' => now(), 'created_at' => now()]);
         }
 

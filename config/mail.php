@@ -108,6 +108,9 @@ return [
     |
     */
 
+    // Spaces out queued emails, for providers with a per-second limit (e.g. Mailtrap's free plan: 1).
+    'max_per_second' => env('MAIL_MAX_PER_SECOND'),
+
     'from' => [
         'address' => env('MAIL_FROM_ADDRESS', 'hello@example.com'),
         'name' => env('MAIL_FROM_NAME', 'Example'),

@@ -12,6 +12,8 @@ new class extends Component {
      */
     public function deleteUser(Logout $logout): void
     {
+        abort_if(\App\Support\Impersonation::active(), 403, "This isn't available while you're logged in as someone else.");
+
         $this->validate([
             'password' => ['required', 'string', 'current_password'],
         ]);
