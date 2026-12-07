@@ -3,6 +3,7 @@
     $legal = config('legal');
     $email = $legal['email'];
     $ga = (bool) config('services.gtm.id');   // Google Analytics on our own pages, with consent
+    $ads = $ga && config('services.gtm.advertising');   // and the Meta Pixel, with the same consent
 @endphp
 
 <x-layouts.public :full-title="'Privacy policy – '.$app" description="How {{ $app }} collects, uses and protects personal information when you book or run a business on it.">
@@ -81,6 +82,14 @@
                 location (town or country) and how long you stayed. We see this as statistics, not as information about you. If you don't accept,
                 Google Analytics doesn't run at all. It's never used on businesses' booking websites or in the business dashboard.
             </p>
+            @if ($ads)
+                <p>
+                    If you accept, we also use the Meta Pixel on those same pages, so Meta (Facebook and Instagram) can tell us how well our adverts
+                    work and show them to people likely to be interested. Meta receives the pages you visit, your IP address and browser, and an
+                    identifier stored in a cookie, and may link this to your Facebook or Instagram account if you have one. It never runs on
+                    businesses' booking websites or in the business dashboard, and we don't send Meta your bookings or contact details.
+                </p>
+            @endif
         @endif
 
         <h3>If you report a business</h3>
@@ -119,9 +128,12 @@
             @if ($ga)
                 <li><strong>To understand and improve our own website</strong> with Google Analytics (consent, which you can withdraw at any time).</li>
             @endif
+            @if ($ads)
+                <li><strong>To measure and improve our own adverts</strong> with the Meta Pixel (consent, which you can withdraw at any time).</li>
+            @endif
             <li><strong>To meet legal duties</strong> (legal obligation): for example keeping financial records for tax.</li>
         </ul>
-        <p>We don't sell your information, use it for advertising, or make decisions about you by automated means that have legal or similar effects.</p>
+        <p>We don't sell your information, {{ $ads ? 'use your bookings or contact details for advertising' : 'use it for advertising' }}, or make decisions about you by automated means that have legal or similar effects.</p>
 
         <h2>4. Who we share it with</h2>
         <ul>
@@ -131,7 +143,10 @@
             <li><strong>Our email delivery provider</strong>, to send booking and account emails.</li>
             <li><strong>Twilio</strong>, to send appointment reminder texts, if the business uses them. It receives your mobile number and the reminder.</li>
             @if ($ga)
-                <li><strong>Google</strong>, which provides Google Analytics and Google Tag Manager on our own website, only if you accept analytics cookies.</li>
+                <li><strong>Google</strong>, which provides Google Analytics and Google Tag Manager on our own website, only if you accept {{ $ads ? 'cookies' : 'analytics cookies' }}.</li>
+            @endif
+            @if ($ads)
+                <li><strong>Meta Platforms Ireland</strong>, which provides the Meta Pixel on our own website, only if you accept cookies. Meta is a joint controller with us for collecting this information and is responsible for what it does with it afterwards, under its own privacy policy (facebook.com/privacy/policy).</li>
             @endif
             <li>
                 <strong>Services that booking websites load</strong>, which receive your IP address when you view a page that uses them:
@@ -157,15 +172,22 @@
             Stripe and use their own cookies to prevent fraud.
         </p>
         @if ($ga)
-            <h3>Analytics cookies (only if you accept)</h3>
+            <h3>{{ $ads ? 'Analytics and advertising cookies' : 'Analytics cookies' }} (only if you accept)</h3>
             <p>
                 On our own website we ask before using Google Analytics, which sets the cookies <code>_ga</code> and <code>_ga_…</code> to tell visits
                 apart. They last up to two years. Nothing from Google loads until you choose "Accept", and choosing "Reject" is just as easy.
-                Advertising features are switched off. Google may process this information in the United States, under the UK–US data bridge.
+                {{ $ads ? 'Google Analytics' : 'Advertising features are switched off. Google' }} may process this information in the United States, under the UK–US data bridge.
             </p>
+            @if ($ads)
+                <p>
+                    With the same choice we use the Meta Pixel, which sets the cookies <code>_fbp</code> (three months) and, when you arrive from a
+                    Facebook or Instagram advert, <code>_fbc</code> (three months). Meta may process this information in the United States, under the
+                    UK–US data bridge.
+                </p>
+            @endif
             <p>
                 Your choice is remembered for 12 months. You can change it at any time with "Cookie settings" at the bottom of our pages; if you
-                withdraw consent, we delete the Google Analytics cookies. Businesses' booking websites never use analytics or advertising cookies.
+                withdraw consent, we delete the {{ $ads ? 'Google Analytics and Meta' : 'Google Analytics' }} cookies. Businesses' booking websites never use analytics or advertising cookies.
             </p>
         @else
             <p>We use no analytics, advertising or tracking cookies.</p>
@@ -185,6 +207,9 @@
             <li><strong>Reports about businesses:</strong> as long as needed to deal with them and keep a record of what we did.</li>
             @if ($ga)
                 <li><strong>Google Analytics:</strong> 14 months, after which Google deletes it.</li>
+            @endif
+            @if ($ads)
+                <li><strong>Meta Pixel:</strong> Meta keeps this under its own policy; the cookies on your device last three months.</li>
             @endif
         </ul>
 

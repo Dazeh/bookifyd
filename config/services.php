@@ -52,6 +52,9 @@ return [
     // Google Tag Manager (GA4) on Bookifyd's own pages only, after cookie consent. See partials/cookie-consent.
     'gtm' => [
         'id' => env('GTM_ID'),
+        // Advertising tags in the container (the Meta Pixel): the banner and privacy policy then ask about,
+        // and describe, advertising cookies too, and accepting allows them (Consent Mode's ad_storage).
+        'advertising' => (bool) env('GTM_ADVERTISING', false),
     ],
 
 ];

@@ -38,6 +38,16 @@ class LegalPagesTest extends TestCase
         $this->get(route('privacy'))->assertSee('Google Analytics')->assertSee('_ga')->assertSee('only if you accept')
             ->assertDontSee('We use no analytics');
 
+        // Advertising (the Meta Pixel) off: tags are told advertising cookies are refused, and the policy says so.
+        $this->get('/')->assertSee("const ads = false ?", false)->assertDontSee('improve our adverts');
+        $this->get(route('privacy'))->assertSee('Advertising features are switched off.')->assertDontSee('Meta Pixel');
+
+        // On: the banner asks about Meta too, accepting allows advertising cookies, and the policy covers it.
+        config(['services.gtm.advertising' => true]);
+        $this->get('/')->assertSee('improve our adverts')->assertSee("const ads = true ?", false);
+        $this->get(route('privacy'))->assertSee('Meta Pixel')->assertSee('_fbp')->assertDontSee('Advertising features are switched off.');
+        config(['services.gtm.advertising' => false]);
+
         // Never on shop websites or the dashboard.
         $this->createShop(['is_published' => true]);
         $this->get($this->shop->bookingUrl())->assertOk()->assertDontSee('GTM-ABC1234', false);
