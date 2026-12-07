@@ -137,8 +137,11 @@ new #[Layout('components.layouts.shop')] class extends Component {
 
     public function rendering($view): void
     {
-        $view->layoutData(['shop' => $this->shop, 'site' => $this->site, 'preview' => $this->preview])
-            ->title($this->site->pageTitle());
+        // A service's own link (/book/skin-fade) gets its own title, description and canonical address.
+        $service = $this->serviceId ? $this->service : null;
+
+        $view->layoutData(['shop' => $this->shop, 'site' => $this->site, 'preview' => $this->preview, 'service' => $service, 'indexed' => true])
+            ->title($service ? $service->name.' – '.$this->shop->name : $this->site->pageTitle());
     }
 
     #[Computed]

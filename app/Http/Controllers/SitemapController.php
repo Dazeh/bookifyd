@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\BusinessType;
 use App\Models\Shop;
 use App\Support\MainSite;
 use Illuminate\Http\Response;
@@ -19,7 +20,10 @@ class SitemapController extends Controller
     {
         $xml = Cache::remember('sitemap', now()->addHour(), function () {
             $urls = collect(['home', 'explore', 'contact', 'privacy', 'terms'])
-                ->map(fn ($name) => ['loc' => MainSite::route($name), 'lastmod' => null]);
+                ->map(fn ($name) => ['loc' => MainSite::route($name), 'lastmod' => null])
+                // Each type of business has its own Explore page ("Nail salons – book online").
+                ->merge(collect(array_keys(BusinessType::plurals()))
+                    ->map(fn ($type) => ['loc' => MainSite::route('explore', ['type' => $type]), 'lastmod' => null]));
 
             Shop::published()
                 ->with(['services' => fn ($q) => $q->active()->bookableAlone()])

@@ -365,4 +365,24 @@ class ShopSubdomainTest extends TestCase
         $this->assertMatchesRegularExpression('/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/', $slug);
         $this->assertSame('www-2', Shop::uniqueSlug('www'));
     }
+
+    public function test_each_shop_site_has_an_llms_txt_and_hidden_shops_do_not(): void
+    {
+        \App\Models\Service::factory()->for($this->shop)->create(['name' => 'Skin fade', 'price' => 2000, 'duration_minutes' => 30]);
+        \App\Models\WorkingHour::create(['shop_id' => $this->shop->id, 'day_of_week' => 1, 'starts_at' => '09:00', 'ends_at' => '17:30']);
+
+        $this->get('http://sharp-fade.barber.test/llms.txt')->assertOk()
+            ->assertHeader('Content-Type', 'text/plain; charset=UTF-8')
+            ->assertSee('# Sharp Fade Barbers', false)
+            ->assertSee('- Monday: 09:00–17:30', false)
+            ->assertSee('[Skin fade](http://sharp-fade.barber.test/book/skin-fade): £20, 30min', false);
+
+        Shop::factory()->create(['slug' => 'hidden-cuts', 'is_published' => false]);
+        $this->get('http://hidden-cuts.barber.test/llms.txt')->assertNotFound();
+
+        // The platform's lists the shop, with a link to its own.
+        $this->get('http://barber.test/llms.txt')->assertOk()
+            ->assertSee('[Sharp Fade Barbers](http://sharp-fade.barber.test)', false)
+            ->assertSee('http://sharp-fade.barber.test/llms.txt', false);
+    }
 }

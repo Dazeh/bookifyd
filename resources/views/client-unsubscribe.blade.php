@@ -1,4 +1,4 @@
-<x-layouts.public :title="'Email preferences – '.$customer->shop->name">
+<x-layouts.public :title="'Email preferences – '.$customer->shop->name" noindex>
     <div class="mx-auto max-w-lg px-4 py-20 text-center">
         <flux:heading size="xl">{{ $subscribed ? "You're getting follow-up emails" : "You won't get follow-up emails" }}</flux:heading>
         <flux:text class="mt-3">

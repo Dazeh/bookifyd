@@ -7,7 +7,7 @@
     $included = config('billing.included_barbers');
 @endphp
 
-<x-layouts.public :title="'Terms and conditions – '.$app">
+<x-layouts.public :full-title="'Terms and conditions – '.$app" description="The terms for booking appointments and running a business on {{ $app }}.">
     <article class="legal-doc mx-auto max-w-3xl px-4 py-16">
         <h1>Terms and conditions</h1>
         <p class="legal-updated">Last updated {{ $legal['updated'] }}</p>

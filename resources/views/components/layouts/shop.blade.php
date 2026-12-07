@@ -1,14 +1,25 @@
-@props(['shop', 'site', 'preview' => false, 'title' => null])
+{{-- indexed: the shop's website itself (its home and service pages), for search engines. Its other pages
+     (a client's booking, logging in, leaving a review) are kept out of search. --}}
+@props(['shop', 'site', 'preview' => false, 'title' => null, 'service' => null, 'indexed' => false])
 
 @php
     /** @var \App\Models\Shop $shop */
     /** @var \App\Support\ShopSite $site */
+    /** @var ?\App\Models\Service $service */
     $socials = $shop->socialLinks();
     $template = $site->templateConfig();
     // In the builder's preview, links must keep showing the draft.
     $home = $preview ? $shop->previewUrl() : $shop->bookingUrl();
-    $shareImage = $site->shareImageUrl();
-    $description = $site->pageDescription();
+    $shopImage = $site->shareImageUrl();
+    // Without a picture of their own, links to the shop still show a preview: the platform's.
+    $shareImage = $shopImage ?? \App\Support\MainSite::url('images/share.png');
+    $description = $service
+        ? ($service->description ?: 'Book '.$service->name.' at '.$shop->name.($shop->city ? ' in '.$shop->city : '').' online. '
+            .$service->formattedDuration().', '.$service->formattedPrice().'.')
+        : $site->pageDescription();
+    $description = \Illuminate\Support\Str::limit(trim(preg_replace('/\s+/', ' ', $description)), 300);
+    $canonical = $service ? $shop->serviceUrl($service) : $shop->bookingUrl();
+    $pageTitle = $title ?? $site->pageTitle();
 @endphp
 
 <!DOCTYPE html>
@@ -22,18 +33,27 @@
         <meta name="description" content="{{ $description }}" />
         <meta property="og:type" content="website" />
         <meta property="og:site_name" content="{{ $shop->name }}" />
-        <meta property="og:title" content="{{ $title ?? $site->pageTitle() }}" />
+        <meta property="og:title" content="{{ $pageTitle }}" />
         <meta property="og:description" content="{{ $description }}" />
-        <meta property="og:url" content="{{ $shop->bookingUrl() }}" />
-        @if ($shareImage)
-            <meta property="og:image" content="{{ $shareImage }}" />
-            <meta name="twitter:card" content="summary_large_image" />
+        <meta property="og:url" content="{{ $canonical }}" />
+        <meta property="og:image" content="{{ $shareImage }}" />
+        @unless ($shopImage)
+            <meta property="og:image:width" content="1200" />
+            <meta property="og:image:height" content="630" />
+        @endunless
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content="{{ $pageTitle }}" />
+        <meta name="twitter:description" content="{{ $description }}" />
+        <meta name="twitter:image" content="{{ $shareImage }}" />
+        @if ($indexed && ! $preview)
+            <link rel="canonical" href="{{ $canonical }}" />
+            {!! \App\Support\StructuredData::tags([\App\Support\StructuredData::shop($shop, $site->pageDescription(), $shopImage)]) !!}
         @endif
         @if ($shop->logoUrl())
             <link rel="icon" href="{{ $shop->logoUrl() }}" />
             <link rel="apple-touch-icon" href="{{ $shop->logoUrl() }}" />
         @endif
-        @if ($preview)
+        @if ($preview || ! $indexed)
             <meta name="robots" content="noindex" />
         @endif
     </head>

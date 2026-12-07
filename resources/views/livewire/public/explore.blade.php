@@ -2,12 +2,11 @@
 
 use App\Models\Shop;
 use Livewire\Attributes\Layout;
-use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Volt\Component;
 use Livewire\WithPagination;
 
-new #[Layout('components.layouts.public')] #[Title('Explore')] class extends Component {
+new #[Layout('components.layouts.public')] class extends Component {
     use WithPagination;
 
     /** Shop name, town, postcode or a service ("gel manicure", "skin fade"). */
@@ -48,6 +47,24 @@ new #[Layout('components.layouts.public')] #[Title('Explore')] class extends Com
                 ->orWhereHas('services', fn ($s) => $s->where('is_active', true)->where('name', 'like', "%{$term}%"))))
             // Shop opening hours use 0 = Sunday … 6 = Saturday.
             ->when($this->openToday, fn ($query) => $query->whereHas('openingHours', fn ($h) => $h->where('day_of_week', now('Europe/London')->dayOfWeek)));
+    }
+
+    /**
+     * Each business type's page (?type=nail_salon) is its own page for search engines, with its own title.
+     * Searches, filters, sorting and later pages point back to it, so they aren't indexed as copies.
+     */
+    public function rendering($view): void
+    {
+        $plural = \App\Models\BusinessType::plurals()[$this->type] ?? null;
+        $app = config('app.name');
+
+        $view->title($plural ? "$plural – book online" : 'Explore local businesses')
+            ->layoutData([
+                'description' => $plural
+                    ? "Find $plural near you and book online with $app. See prices, opening hours and reviews, and book any hour."
+                    : "Find barbers, hair and nail salons, beauty studios and personal trainers near you, and book online with $app.",
+                'canonical' => \App\Support\MainSite::route('explore', $plural ? ['type' => $this->type] : []),
+            ]);
     }
 
     public function with(): array

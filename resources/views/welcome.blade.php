@@ -5,9 +5,24 @@
     $textsForAll = config('platform.sms') === 'all';   // only promise texts when every shop gets them
     $joinUrl = auth()->check() ? route('shop.create') : route('register', ['type' => 'business']);
     $money = fn (int $minor) => Money::format($minor, $prices['currency'] ?? 'gbp');
+    $siteAddress = config('booking.shop_domain') ? 'your-name.'.config('booking.shop_domain') : 'its own page on '.$app;
+
+    // Shown on the page and given to search engines and AI assistants as an FAQ (StructuredData::faq).
+    $faq = [
+        "What is $app?" => "$app is an online booking platform for barbers, hair and nail salons, beauty studios, personal trainers and other local businesses. Clients find a business and book an appointment online at any hour; businesses get their own booking website, a diary for their team, card deposits and automatic reminders.",
+        "How do I book an appointment on $app?" => "Search by business name, town, postcode or service, pick a business, choose a service and a time, and confirm. You get a confirmation email straight away and a reminder before your appointment, and you can change or cancel from the link in the email.",
+        "Does it cost anything to book?" => "No. Booking is free for clients. Some businesses ask for a card deposit when you book, which is paid to the business and comes off the price of your appointment.",
+        "What kinds of businesses use $app?" => 'Barbers, hair salons, nail salons, beauty and lash studios, personal trainers and other appointment-based businesses.',
+        "How much does $app cost for a business?" => $prices
+            ? 'One plan: '.$money($prices['base']).' a month, including '.$included.' '.Str::plural('team member', $included).', and '.$money($prices['extra']).' a month for each extra team member. There are no booking fees'.($trialDays ? ", and the first $trialDays days are free" : '').'. Cancel any time.'
+            : "$app is free for businesses while we're getting started. No card is needed to sign up.",
+        'Do I need my own website?' => "No. Every business gets a booking website at $siteAddress, with a choice of designs, its services and prices, team, reviews, opening hours and a map. Clients book straight from it.",
+        'How do deposits work?' => "Businesses can take a card deposit, a fixed amount or a percentage, when a client books. It is paid through Stripe straight into the business's own account, which helps stop no-shows.",
+    ];
 @endphp
 
-<x-layouts.public :title="$app.' – Book local appointments online'">
+<x-layouts.public :full-title="$app.' – Book local appointments online'"
+    :schema="[...\App\Support\StructuredData::platform(), \App\Support\StructuredData::faq($faq)]">
 
     {{-- ============================================================ Hero --}}
     {{-- Lilac Mist with Plum Ink type and Bookifyd Purple accents, as in the logo lockup. --}}
@@ -285,6 +300,27 @@
                 @if ($prices && $trialDays)
                     <p class="mt-3 text-center text-xs text-zinc-500">Cancel any time before the trial ends and you won't be charged.</p>
                 @endif
+            </div>
+        </div>
+    </section>
+
+    {{-- ============================================================ FAQ --}}
+    <section id="faq" class="scroll-mt-16 py-24">
+        <div class="mx-auto max-w-3xl px-4">
+            <div class="text-center">
+                <p class="text-sm font-semibold text-brand dark:text-brand-light">Questions</p>
+                <h2 class="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Frequently asked questions</h2>
+            </div>
+            <div class="mt-12 divide-y divide-zinc-200 dark:divide-zinc-800">
+                @foreach ($faq as $question => $answer)
+                    <details class="group py-5">
+                        <summary class="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold [&::-webkit-details-marker]:hidden">
+                            <h3>{{ $question }}</h3>
+                            <flux:icon.chevron-down class="size-5 shrink-0 text-zinc-400 transition group-open:rotate-180" />
+                        </summary>
+                        <p class="mt-3 text-zinc-600 dark:text-zinc-400">{{ $answer }}</p>
+                    </details>
+                @endforeach
             </div>
         </div>
     </section>

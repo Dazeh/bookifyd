@@ -27,6 +27,7 @@ use Livewire\Volt\Volt;
 if ($shopDomain = config('booking.shop_domain')) {
     Route::domain('{shop}.'.$shopDomain)->group(function () {
         Volt::route('/', 'public.shop')->name('shop.site');
+        Route::get('llms.txt', [\App\Http\Controllers\LlmsController::class, 'shop'])->name('shop.llms');
         Volt::route('book/{serviceSlug}', 'public.shop')->name('shop.service');
         Volt::route('booking/{booking}', 'public.booking')->name('shop.booking');
         Volt::route('booking/{booking}/review', 'public.review')->name('shop.review');
@@ -43,6 +44,7 @@ if ($shopDomain = config('booking.shop_domain')) {
 
 Route::get('/', HomeController::class)->name('home');
 Route::get('sitemap.xml', \App\Http\Controllers\SitemapController::class)->name('sitemap');
+Route::get('llms.txt', [\App\Http\Controllers\LlmsController::class, 'platform'])->name('llms');
 
 // The dashboard as an installable app (Add to Home Screen).
 Route::get('manifest.webmanifest', fn () => response()->json([

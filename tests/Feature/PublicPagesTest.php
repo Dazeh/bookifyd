@@ -76,4 +76,47 @@ class PublicPagesTest extends TestCase
             ->assertDontSee('old-cut')
             ->assertDontSee('hidden-cuts');
     }
+
+    public function test_main_site_pages_describe_themselves_to_search_engines(): void
+    {
+        $home = $this->get('/')->assertOk();
+        $home->assertSee('<title>'.config('app.name').' – Book local appointments online</title>', false)
+            ->assertSee('<link rel="canonical" href="'.url('/').'"', false)
+            ->assertSee('<meta property="og:image" content="'.url('images/share.png').'"', false)
+            ->assertSee('"@type":"Organization"', false)
+            ->assertSee('"@type":"FAQPage"', false)
+            ->assertSee('Frequently asked questions');
+
+        // A type of business gets its own title and canonical address; searches point back to it.
+        $this->get(route('explore', ['type' => 'nail_salon', 'q' => 'newry']))->assertOk()
+            ->assertSee('<title>Nail salons – book online · '.config('app.name').'</title>', false)
+            ->assertSee('<link rel="canonical" href="'.route('explore', ['type' => 'nail_salon']).'"', false);
+
+        // Pages that already name the platform don't name it twice; private ones stay out of search.
+        $this->get(route('privacy'))->assertSee('<title>Privacy policy – '.config('app.name').'</title>', false);
+        $this->get('/no-such-page')->assertNotFound()->assertSee('<meta name="robots" content="noindex"', false);
+    }
+
+    public function test_shop_pages_carry_business_details_for_search_engines(): void
+    {
+        $shop = Shop::factory()->create(['name' => 'Polished Nails', 'slug' => 'polished', 'business_type' => 'nail_salon', 'city' => 'Newry', 'currency' => 'gbp']);
+        $service = \App\Models\Service::factory()->for($shop)->create(['name' => 'Gel manicure', 'price' => 3000, 'duration_minutes' => 45, 'description' => null]);
+        $staff = \App\Models\Staff::factory()->for($shop)->create();
+        $staff->services()->attach($service);
+        \App\Models\WorkingHour::create(['shop_id' => $shop->id, 'day_of_week' => 2, 'starts_at' => '10:00', 'ends_at' => '18:00']);
+
+        $this->get($shop->bookingUrl())->assertOk()
+            ->assertSee('<link rel="canonical" href="'.$shop->bookingUrl().'"', false)
+            ->assertSee('"@type":"NailSalon"', false)
+            ->assertSee('"dayOfWeek":"Tuesday","opens":"10:00","closes":"18:00"', false)
+            ->assertSee('"name":"Gel manicure"', false)
+            ->assertSee('"price":"30.00","priceCurrency":"GBP"', false)
+            // No picture of its own yet: links still get a preview.
+            ->assertSee('<meta property="og:image" content="'.url('images/share.png').'"', false);
+
+        $this->get($shop->serviceUrl($service))->assertOk()
+            ->assertSee('<title>Gel manicure – Polished Nails</title>', false)
+            ->assertSee('Book Gel manicure at Polished Nails in Newry online. 45min, £30.', false)
+            ->assertSee('<link rel="canonical" href="'.$shop->serviceUrl($service).'"', false);
+    }
 }

@@ -1,4 +1,4 @@
-<x-layouts.public :title="'Email preferences – '.config('app.name')">
+<x-layouts.public :full-title="'Email preferences – '.config('app.name')" noindex>
     <div class="mx-auto max-w-lg px-4 py-20 text-center">
         <flux:heading size="xl">{{ $subscribed ? "You're getting updates" : "You're unsubscribed" }}</flux:heading>
         <flux:text class="mt-3">

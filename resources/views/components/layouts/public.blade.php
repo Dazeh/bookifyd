@@ -1,7 +1,41 @@
+{{-- title: the page's name, followed by the platform's. fullTitle: the whole title, as is.
+     description: the snippet under the title in Google and in link previews.
+     canonical: the page's one true address (defaults to this one, without its query).
+     schema: structured data for search engines and AI assistants (App\Support\StructuredData).
+     noindex: keep the page out of search results (private links, errors). --}}
+@props(['title' => null, 'fullTitle' => null, 'description' => null, 'canonical' => null, 'schema' => [], 'noindex' => false])
+
+@php
+    $pageTitle = $fullTitle ?? ($title ? $title.' · '.config('app.name') : config('app.name'));
+    $description ??= \App\Support\StructuredData::platformDescription();
+    $canonical ??= url()->current();
+    $shareImage = \App\Support\MainSite::url('images/share.png');
+@endphp
+
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
     <head>
-        @include('partials.head')
+        @include('partials.head', ['fullTitle' => $pageTitle])
+        <meta name="description" content="{{ $description }}" />
+        @if ($noindex)
+            <meta name="robots" content="noindex" />
+        @else
+            <link rel="canonical" href="{{ $canonical }}" />
+        @endif
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="{{ config('app.name') }}" />
+        <meta property="og:title" content="{{ $pageTitle }}" />
+        <meta property="og:description" content="{{ $description }}" />
+        <meta property="og:url" content="{{ $canonical }}" />
+        <meta property="og:image" content="{{ $shareImage }}" />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta property="og:image:alt" content="{{ config('app.name') }}: Booked. Done. {{ \App\Support\StructuredData::platformDescription() }}" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content="{{ $pageTitle }}" />
+        <meta name="twitter:description" content="{{ $description }}" />
+        <meta name="twitter:image" content="{{ $shareImage }}" />
+        {!! \App\Support\StructuredData::tags($schema) !!}
     </head>
     <body class="flex min-h-screen flex-col bg-zinc-50 text-zinc-900 antialiased dark:bg-zinc-900 dark:text-zinc-100">
         <header class="sticky top-0 z-30 border-b border-zinc-200 bg-white/90 backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/90">

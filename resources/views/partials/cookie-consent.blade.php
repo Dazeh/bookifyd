@@ -33,6 +33,13 @@
             load() {
                 if (window.__bookifydGtm) return;
                 window.__bookifydGtm = true;
+                // wire:navigate swaps pages without reloading, so the tags would keep running, and GA4
+                // keep counting page views, into the dashboard and admin (pages without this banner).
+                // Once they're loaded, every move is a real page load: only pages with this banner load them again.
+                document.addEventListener('livewire:navigate', (event) => {
+                    event.preventDefault();
+                    event.detail.history ? location.reload() : location.assign(event.detail.url);
+                });
                 window.dataLayer = window.dataLayer || [];
                 window.gtag = function () { dataLayer.push(arguments); };
                 gtag('consent', 'default', { analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });

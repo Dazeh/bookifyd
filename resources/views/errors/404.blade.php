@@ -1,5 +1,5 @@
 {{-- Page not found: on brand, with a way back (search, home, contact). --}}
-<x-layouts.public :title="'Page not found – '.config('app.name')">
+<x-layouts.public :full-title="'Page not found – '.config('app.name')" noindex>
     <section class="relative isolate overflow-hidden bg-mist text-ink dark:bg-ink dark:text-white">
         <div class="absolute inset-0 -z-10 [background:radial-gradient(40rem_24rem_at_80%_0%,rgb(130_76_156/0.16),transparent)] dark:[background:radial-gradient(40rem_24rem_at_80%_0%,rgb(130_76_156/0.35),transparent)]"></div>
 

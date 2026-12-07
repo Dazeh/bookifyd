@@ -5,7 +5,7 @@
     $ga = (bool) config('services.gtm.id');   // Google Analytics on our own pages, with consent
 @endphp
 
-<x-layouts.public :title="'Privacy policy – '.$app">
+<x-layouts.public :full-title="'Privacy policy – '.$app" description="How {{ $app }} collects, uses and protects personal information when you book or run a business on it.">
     <article class="legal-doc mx-auto max-w-3xl px-4 py-16">
         <h1>Privacy policy</h1>
         <p class="legal-updated">Last updated {{ $legal['updated'] }}</p>

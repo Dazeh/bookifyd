@@ -18,5 +18,6 @@ Disallow: /register
 Disallow: /forgot-password
 Disallow: /reset-password
 Disallow: /report/
+Disallow: /email/
 
 Sitemap: https://bookifyd.com/sitemap.xml
