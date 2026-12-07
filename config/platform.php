@@ -26,4 +26,10 @@ return [
 
     // Shown in emails and to suspended shops as the way to get help.
     'support_email' => env('PLATFORM_SUPPORT_EMAIL', env('LEGAL_EMAIL')),
+
+    // Social profiles linked from the main site's header. Blank hides the icon.
+    'social' => [
+        'facebook' => env('SOCIAL_FACEBOOK', 'https://www.facebook.com/people/Bookifyd/61597516791886/'),
+        'instagram' => env('SOCIAL_INSTAGRAM', 'https://www.instagram.com/bookifyd/'),
+    ],
 ];
