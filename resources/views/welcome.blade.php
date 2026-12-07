@@ -251,7 +251,7 @@
                 <p class="mt-4 text-zinc-600 dark:text-zinc-400">Everything included. Pay for the team you have, and nothing for the bookings you take.</p>
             </div>
 
-            <div class="mx-auto mt-12 max-w-lg rounded-3xl border border-brand/15 bg-mist p-8 dark:border-zinc-800 dark:bg-zinc-900 sm:p-10">
+            <div class="mx-auto mt-12 max-w-lg rounded-3xl bg-mist p-8 dark:bg-zinc-900 sm:p-10">
                 @if ($prices)
                     <div class="flex items-baseline gap-2">
                         <span class="text-5xl font-bold tracking-tight">{{ $money($prices['base']) }}</span>
