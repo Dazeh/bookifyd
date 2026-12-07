@@ -14,6 +14,8 @@
                     <a href="{{ \App\Support\MainSite::route('explore') }}" class="hover:text-zinc-900 dark:hover:text-white" wire:navigate>Explore</a>
                     <a href="{{ \App\Support\MainSite::url('/#for-business') }}" class="hover:text-zinc-900 dark:hover:text-white">For business</a>
                     <a href="{{ \App\Support\MainSite::url('/#pricing') }}" class="hover:text-zinc-900 dark:hover:text-white">Pricing</a>
+                    {{-- From md up: at sm the signed-in buttons need the room. --}}
+                    <a href="{{ \App\Support\MainSite::route('contact') }}" class="hidden hover:text-zinc-900 md:inline dark:hover:text-white" wire:navigate>Contact</a>
                 </nav>
 
                 {{-- On phones the signed-in buttons are icons, so the bar fits beside the logo. --}}
