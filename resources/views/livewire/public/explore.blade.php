@@ -7,7 +7,7 @@ use Livewire\Attributes\Url;
 use Livewire\Volt\Component;
 use Livewire\WithPagination;
 
-new #[Layout('components.layouts.public')] #[Title('Find a salon')] class extends Component {
+new #[Layout('components.layouts.public')] #[Title('Explore')] class extends Component {
     use WithPagination;
 
     /** Shop name, town, postcode or a service ("gel manicure", "skin fade"). */
@@ -52,7 +52,7 @@ new #[Layout('components.layouts.public')] #[Title('Find a salon')] class extend
 
     public function with(): array
     {
-        $type = array_key_exists($this->type, Shop::BUSINESS_TYPES) ? $this->type : '';
+        $type = array_key_exists($this->type, \App\Models\BusinessType::names()) ? $this->type : '';
 
         return [
             'shops' => $this->filtered()
@@ -77,11 +77,11 @@ new #[Layout('components.layouts.public')] #[Title('Find a salon')] class extend
 @endphp
 
 <div class="mx-auto max-w-6xl px-4 py-10">
-    <h1 class="text-3xl font-semibold tracking-tight">Find a salon</h1>
-    <p class="mt-1 text-zinc-500">Barbers, hair and nail salons, and more. Book online in a few taps.</p>
+    <h1 class="text-3xl font-bold tracking-tight">Find somewhere to book</h1>
+    <p class="mt-1 text-zinc-500">Barbers, salons and local professionals. Book online in a few taps.</p>
 
     <div class="mt-6">
-        <flux:input wire:model.live.debounce.300ms="q" icon="magnifying-glass" placeholder="Salon name, town, postcode or a service like “gel manicure”" clearable />
+        <flux:input wire:model.live.debounce.300ms="q" icon="magnifying-glass" placeholder="Business name, town, postcode or a service like “gel manicure”" clearable />
     </div>
 
     {{-- Business type --}}
@@ -89,7 +89,7 @@ new #[Layout('components.layouts.public')] #[Title('Find a salon')] class extend
         <button type="button" wire:click="$set('type', '')" @class([$chip, $type === '' ? $on : $off]) aria-pressed="{{ $type === '' ? 'true' : 'false' }}">
             All <span class="opacity-60">{{ $counts->sum() }}</span>
         </button>
-        @foreach (Shop::BUSINESS_TYPES as $value => $label)
+        @foreach (\App\Models\BusinessType::names() as $value => $label)
             <button type="button" wire:click="$set('type', '{{ $value }}')" wire:key="type-{{ $value }}"
                 @class([$chip, $type === $value ? $on : $off]) aria-pressed="{{ $type === $value ? 'true' : 'false' }}">
                 {{ $label }} <span class="opacity-60">{{ $counts[$value] ?? 0 }}</span>
@@ -120,7 +120,7 @@ new #[Layout('components.layouts.public')] #[Title('Find a salon')] class extend
             <div wire:key="shop-{{ $shop->id }}">@include('partials.shop-card', ['shop' => $shop])</div>
         @empty
             <div class="col-span-full rounded-2xl border border-dashed border-zinc-300 py-14 text-center dark:border-zinc-700">
-                <p class="text-zinc-500">No businesses match{{ $q ? ' "'.$q.'"' : '' }}{{ $type ? ' in '.Str::lower(Shop::BUSINESS_TYPE_PLURALS[$type] ?? '') : '' }}{{ $openToday ? ' that are open today' : '' }}.</p>
+                <p class="text-zinc-500">No businesses match{{ $q ? ' "'.$q.'"' : '' }}{{ $type ? ' in '.Str::lower(\App\Models\BusinessType::plurals()[$type] ?? '') : '' }}{{ $openToday ? ' that are open today' : '' }}.</p>
                 @if ($filtering)
                     <flux:button class="mt-4" size="sm" wire:click="clearFilters">Clear filters</flux:button>
                 @endif

@@ -10,7 +10,7 @@ use Livewire\Attributes\Url;
 use Livewire\Volt\Component;
 
 new #[Layout('components.layouts.auth')] class extends Component {
-    /** 'customer' books appointments; 'business' runs a barbershop or salon. */
+    /** 'customer' books appointments; 'business' runs a barbershop, salon or studio. */
     #[Url(as: 'type')]
     public string $account_type = '';
 
@@ -76,20 +76,20 @@ new #[Layout('components.layouts.auth')] class extends Component {
 
         <div class="flex flex-col gap-3">
             <button type="button" wire:click="chooseType('customer')"
-                class="flex items-start gap-4 rounded-xl border border-zinc-200 p-4 text-left transition hover:border-violet-500 hover:bg-violet-50 dark:border-zinc-700 dark:hover:bg-violet-500/10">
-                <flux:icon.calendar-days class="mt-0.5 size-7 shrink-0 text-violet-500" />
+                class="flex items-start gap-4 rounded-xl border border-zinc-200 p-4 text-left transition hover:border-brand hover:bg-mist dark:border-zinc-700 dark:hover:border-brand-light dark:hover:bg-brand/10">
+                <flux:icon.calendar-days class="mt-0.5 size-7 shrink-0 text-brand dark:text-brand-light" />
                 <span>
-                    <span class="block font-semibold">I'm a customer</span>
-                    <span class="mt-1 block text-sm text-zinc-500 dark:text-zinc-400">I want to find a salon or barber and book appointments.</span>
+                    <span class="block font-semibold">I'm booking an appointment</span>
+                    <span class="mt-1 block text-sm text-zinc-500 dark:text-zinc-400">I want to find a barber, salon or studio and book in.</span>
                 </span>
             </button>
 
             <button type="button" wire:click="chooseType('business')"
-                class="flex items-start gap-4 rounded-xl border border-zinc-200 p-4 text-left transition hover:border-violet-500 hover:bg-violet-50 dark:border-zinc-700 dark:hover:bg-violet-500/10">
-                <flux:icon.building-storefront class="mt-0.5 size-7 shrink-0 text-violet-500" />
+                class="flex items-start gap-4 rounded-xl border border-zinc-200 p-4 text-left transition hover:border-brand hover:bg-mist dark:border-zinc-700 dark:hover:border-brand-light dark:hover:bg-brand/10">
+                <flux:icon.building-storefront class="mt-0.5 size-7 shrink-0 text-brand dark:text-brand-light" />
                 <span>
-                    <span class="block font-semibold">I'm a barbershop or salon</span>
-                    <span class="mt-1 block text-sm text-zinc-500 dark:text-zinc-400">I want to take bookings, manage my team and get paid deposits.</span>
+                    <span class="block font-semibold">I run a business</span>
+                    <span class="mt-1 block text-sm text-zinc-500 dark:text-zinc-400">A barbershop, salon or studio. I want to take bookings, manage my team and get paid deposits.</span>
                 </span>
             </button>
         </div>

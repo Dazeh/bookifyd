@@ -14,7 +14,7 @@ class ShopActivity
     /** Columns that change all the time, or are covered by a more specific entry. */
     private const QUIET = [
         'updated_at', 'site_draft', 'site', 'subscription_renews_at', 'billed_extra_barbers', 'plan_base_amount', 'plan_extra_amount',
-        'billing_customer_id', 'subscription_id', 'payment_failed_at', 'nudged_at', 'site_reviewed_at',
+        'billing_customer_id', 'subscription_id', 'payment_failed_at', 'nudged_at', 'site_reviewed_at', 'referral_code',
         'canceled_at', 'cancel_reason', 'cancel_comment', 'suspension_reason', 'trial_ends_at',
         'is_published', 'subscription_status', 'suspended_at', 'billing_exempt', 'stripe_charges_enabled', 'stripe_account_id',
     ];

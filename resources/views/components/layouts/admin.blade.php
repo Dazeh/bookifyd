@@ -44,6 +44,7 @@
                     <flux:navlist.item icon="clipboard-document-list" :href="route('admin.activity')" :current="request()->routeIs('admin.activity')" wire:navigate>Activity log</flux:navlist.item>
                     @if ($me->isAdminOwner())
                         <flux:navlist.item icon="currency-pound" :href="route('admin.pricing')" :current="request()->routeIs('admin.pricing')" wire:navigate>Plans & pricing</flux:navlist.item>
+                        <flux:navlist.item icon="tag" :href="route('admin.business-types')" :current="request()->routeIs('admin.business-types')" wire:navigate>Business types</flux:navlist.item>
                         <flux:navlist.item icon="cog-6-tooth" :href="route('admin.settings')" :current="request()->routeIs('admin.settings')" wire:navigate>Settings</flux:navlist.item>
                     @endif
                 </flux:navlist.group>

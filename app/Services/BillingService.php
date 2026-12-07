@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Models\PriceChange;
 use App\Models\Shop;
+use App\Models\Referral;
 use App\Models\SubscriptionPayment;
 use App\Models\User;
+use App\Notifications\ReferralRewarded;
 use App\Notifications\SubscriptionPriceChanging;
 use App\Support\PlatformSettings;
 use Illuminate\Support\Carbon;
@@ -113,8 +115,8 @@ class BillingService
 
         $subscriptionData = ['metadata' => ['shop_id' => $shop->id]];
         // One free trial per shop: not again after cancelling and coming back.
-        if (! $shop->trial_ends_at && config('billing.trial_days') > 0) {
-            $subscriptionData['trial_period_days'] = config('billing.trial_days');
+        if (! $shop->trial_ends_at && ($days = $this->trialDaysFor($shop)) > 0) {
+            $subscriptionData['trial_period_days'] = $days;
         }
 
         return $this->client()->checkout->sessions->create([
@@ -128,6 +130,23 @@ class BillingService
             'success_url' => route('dashboard.billing.return').'?session_id={CHECKOUT_SESSION_ID}',
             'cancel_url' => route('dashboard.billing'),
         ])->url;
+    }
+
+    /** Free days before the first payment: longer for a business another one invited. */
+    public function trialDaysFor(Shop $shop): int
+    {
+        $days = (int) config('billing.trial_days');
+
+        if ($this->referralsEnabled() && $shop->referredBy()->exists()) {
+            $days += (int) config('billing.referral_bonus_days');
+        }
+
+        return min($days, 730);   // Stripe's limit
+    }
+
+    public function referralsEnabled(): bool
+    {
+        return $this->enabled() && config('billing.referral_bonus_days') > 0;
     }
 
     /** After Checkout: confirm the session belongs to this shop and record the subscription. */
@@ -186,12 +205,72 @@ class BillingService
 
         $paidAt = $invoice->status_transitions->paid_at ?? $invoice->created ?? time();
 
-        return SubscriptionPayment::updateOrCreate(['stripe_invoice_id' => $invoice->id], [
+        $payment = SubscriptionPayment::updateOrCreate(['stripe_invoice_id' => $invoice->id], [
             'shop_id' => $shop->id,
             'amount' => (int) $invoice->amount_paid,
             'currency' => strtolower((string) $invoice->currency),
             'paid_at' => Carbon::createFromTimestamp($paidAt),
         ]);
+
+        // Their first real payment: thank whoever invited them. A hiccup here mustn't lose the payment record.
+        rescue(fn () => $this->rewardReferrer($shop), report: true);
+
+        return $payment;
+    }
+
+    /**
+     * A business someone invited has paid for the first time: take a month off the inviter's bill,
+     * as credit on their Stripe balance (it covers their next invoice, and adds up if several sign up).
+     */
+    public function rewardReferrer(Shop $referred): ?Referral
+    {
+        $referral = $referred->referredBy()->with('referrer.owner')->first();
+
+        if (! $referral || $referral->isRewarded() || ! $referral->referrer) {
+            return null;
+        }
+
+        // Claim it first, so Stripe retrying the webhook can't credit them twice.
+        $claimed = Referral::whereKey($referral->id)->where('status', 'pending')->update(['status' => 'rewarding']);
+        if (! $claimed) {
+            return null;
+        }
+
+        $referrer = $referral->referrer;
+
+        try {
+            // Free accounts have nothing to take off.
+            if (! $referrer->billing_exempt) {
+                $prices = $this->pricesFor($referrer);
+                $amount = $prices ? $prices['base'] + $this->extraBarbers($referrer) * $prices['extra'] : 0;
+
+                if ($amount > 0) {
+                    $transaction = $this->client()->customers->createBalanceTransaction($this->customerId($referrer), [
+                        'amount' => -$amount,
+                        'currency' => $prices['currency'],
+                        'description' => "1 month free: {$referred->name} joined with your invite",
+                        'metadata' => ['referral_id' => $referral->id, 'referred_shop_id' => $referred->id],
+                    ]);
+
+                    $referral->forceFill([
+                        'credit_amount' => $amount,
+                        'credit_currency' => $prices['currency'],
+                        'stripe_balance_transaction_id' => $transaction->id,
+                    ]);
+                }
+            }
+
+            $referral->forceFill(['status' => 'rewarded', 'rewarded_at' => now()])->save();
+        } catch (\Throwable $e) {
+            Referral::whereKey($referral->id)->update(['status' => 'pending']);   // try again on their next payment
+            throw $e;
+        }
+
+        if ($referral->credit_amount) {
+            $referrer->owner?->notify(new ReferralRewarded($referral));
+        }
+
+        return $referral;
     }
 
     /** Monthly recurring revenue: every paying shop at the prices it's on, in minor units. */

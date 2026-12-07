@@ -181,7 +181,7 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
                 @endunless
             </div>
             <flux:subheading>
-                {{ \App\Models\Shop::BUSINESS_TYPES[$shop->business_type] ?? 'Business' }}{{ $shop->city ? ' in '.$shop->city : '' }} · joined {{ $shop->created_at->format('j F Y') }}
+                {{ $shop->typeName() }}{{ $shop->city ? ' in '.$shop->city : '' }} · joined {{ $shop->created_at->format('j F Y') }}
             </flux:subheading>
         </div>
 
@@ -287,6 +287,8 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
                     'Payment failed' => $shop->payment_failed_at?->format('j M Y').($shop->payment_failed_at ? ' (grace ends '.$shop->graceEndsAt()->format('j M').')' : ''),
                     'Extra team members billed' => $shop->subscription_id ? $shop->billed_extra_barbers : null,
                     'Monthly price' => $monthly,
+                    'Invited by' => $shop->referredBy?->referrer?->name,
+                    'Businesses invited' => ($invited = $shop->referrals()->count()) ? $invited.' ('.$shop->referrals()->where('status', 'rewarded')->count().' paying)' : null,
                 ] as $label => $value)
                     <div class="flex justify-between gap-4">
                         <dt class="text-zinc-500">{{ $label }}</dt>

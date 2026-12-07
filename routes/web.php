@@ -53,8 +53,8 @@ Route::get('manifest.webmanifest', fn () => response()->json([
     'scope' => '/',
     'display' => 'standalone',
     'orientation' => 'portrait',
-    'background_color' => '#44314c',   // the splash screen Android shows while the app opens
-    'theme_color' => '#44314c',
+    'background_color' => '#201521',   // the splash screen Android shows while the app opens
+    'theme_color' => '#201521',
     'icons' => [
         ['src' => '/icons/icon-192.png', 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
         ['src' => '/icons/icon-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
@@ -68,9 +68,25 @@ Route::get('manifest.webmanifest', fn () => response()->json([
     ],
 ], 200, ['Content-Type' => 'application/manifest+json']))->name('manifest');
 
+// A shop's invite link for other businesses: remember who sent them, then on to signing up.
+Route::get('join/{code}', function (Request $request, string $code) {
+    $shop = Shop::where('referral_code', strtolower($code))->first();
+    $next = $request->user() ? redirect()->route('shop.create') : redirect()->route('register', ['type' => 'business']);
+
+    if (! $shop || ! app(\App\Services\BillingService::class)->referralsEnabled()) {
+        return $next;
+    }
+
+    return $next->withCookie(cookie(\App\Models\Referral::COOKIE, $shop->referral_code, \App\Models\Referral::COOKIE_DAYS * 24 * 60));
+})->where('code', '[A-Za-z0-9]{4,16}')->middleware('throttle:30,1')->name('referral');
+
+// A new team member's emailed invite: set up a login (or sign in) and land in the shop's diary.
+Volt::route('team/join/{staff}', 'team-join')->middleware(['signed:relative', 'throttle:30,1'])->name('team.join');
+
 Volt::route('explore', 'public.explore')->name('explore');
 Route::view('privacy', 'legal.privacy')->name('privacy');
 Route::view('terms', 'legal.terms')->name('terms');
+Volt::route('contact', 'public.contact')->name('contact');
 Volt::route('report/{shop}', 'public.report-shop')->name('shop.report');
 if ($shopDomain) {
     // Old /book/{slug} links keep working by forwarding to the shop's subdomain.
@@ -155,6 +171,7 @@ Route::middleware(['auth', 'shop', 'subscribed'])->prefix('dashboard')->group(fu
     Route::middleware('shop.manager')->group(function () {
         Volt::route('insights', 'dashboard.insights')->name('dashboard.insights');
         Volt::route('reviews', 'dashboard.reviews')->name('dashboard.reviews');
+        Volt::route('invite', 'dashboard.referrals')->name('dashboard.referrals');
         Volt::route('services', 'dashboard.services')->name('dashboard.services');
         Volt::route('team', 'dashboard.staff')->name('dashboard.staff');
         Volt::route('team/{staff}', 'dashboard.staff-edit')->name('dashboard.staff.edit');
@@ -197,6 +214,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::middleware('admin:owner')->group(function () {
         Volt::route('pricing', 'admin.pricing')->name('admin.pricing');
         Volt::route('settings', 'admin.settings')->name('admin.settings');
+        Volt::route('business-types', 'admin.business-types')->name('admin.business-types');
         Volt::route('announcements', 'admin.announcements')->name('admin.announcements');
         Volt::route('broadcasts', 'admin.broadcasts')->name('admin.broadcasts');
     });

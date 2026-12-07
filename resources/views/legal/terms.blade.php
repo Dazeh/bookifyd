@@ -118,7 +118,7 @@
         <h3>Your content and website</h3>
         <p>
             You keep ownership of everything you upload. You give us permission to host, copy and show it for as long as you use {{ $app }}, so we can
-            run your booking website, your listing on our "Find a salon" pages, and booking emails. We may remove content that breaks these terms or
+            run your booking website, your listing on our "Explore" pages, and booking emails. We may remove content that breaks these terms or
             the law. Your website address is provided as part of the service and can't be transferred.
         </p>
 

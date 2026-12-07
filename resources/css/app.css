@@ -9,7 +9,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
 
     --color-zinc-50: #fafafa;
     --color-zinc-100: #f5f5f5;
@@ -23,9 +23,33 @@
     --color-zinc-900: #171717;
     --color-zinc-950: #0a0a0a;
 
-    --color-accent: var(--color-neutral-800);
-    --color-accent-content: var(--color-neutral-800);
+    /* Brand colours (logo lockup): Bookifyd Purple, Plum Ink, Lilac Mist. */
+    --color-brand: #824c9c;
+    --color-brand-dark: #6c3d83;    /* hover on purple buttons */
+    --color-brand-light: #c9a8d9;   /* purple text on dark backgrounds */
+    --color-ink: #201521;
+    --color-mist: #f6f1f8;
+
+    --color-accent: var(--color-ink);
+    --color-accent-content: var(--color-ink);
     --color-accent-foreground: var(--color-white);
+}
+
+/*
+ * The platform's black is Plum Ink: in light mode the near-black greys (text, headings, dark
+ * buttons, switches) all become #201521. Shop websites keep their own colours, and dark mode keeps
+ * its greys, where these shades are background surfaces rather than ink.
+ */
+@layer theme {
+    html:not(.dark) body:not(.shop-site) {
+        --color-zinc-800: var(--color-ink);
+        --color-zinc-900: var(--color-ink);
+        --color-zinc-950: var(--color-ink);
+        --color-neutral-800: var(--color-ink);
+        --color-neutral-900: var(--color-ink);
+        --color-neutral-950: var(--color-ink);
+        --color-black: var(--color-ink);
+    }
 }
 
 /* Charts (Insights). Validated: series clears 3:1 on both surfaces; heat ramps are one hue, light→dark, ends clear 2:1. */
@@ -56,7 +80,7 @@
     .dark {
         --color-accent: var(--color-white);
         --color-accent-content: var(--color-white);
-        --color-accent-foreground: var(--color-neutral-800);
+        --color-accent-foreground: var(--color-ink);
     }
 }
 
@@ -107,13 +131,13 @@ select:focus[data-flux-control] {
 }
 
 /*
- * Trial: purple shop dashboard sidebar with white text and logo.
+ * Shop dashboard sidebar in Plum Ink, with white text, the logo's purple icon and a purple current page.
  * The sidebar has the "dark" class, so Flux draws its contents light-on-dark; these rules set
  * the colour. To revert: delete this block, and restore the sidebar classes noted in
  * resources/views/components/layouts/app/sidebar.blade.php (and drop "brand-sidebar-switcher").
  */
 .brand-sidebar {
-    background-color: #44314c;
+    background-color: var(--color-ink);
     border-color: rgb(255 255 255 / 0.08);
     color: #fff;
 }
@@ -122,20 +146,22 @@ select:focus[data-flux-control] {
 .brand-sidebar [data-flux-profile] span {
     color: #fff;
 }
-.brand-sidebar [data-flux-navlist-item]:hover,
+.brand-sidebar [data-flux-navlist-item]:hover {
+    background-color: rgb(255 255 255 / 0.08);
+}
 .brand-sidebar [data-flux-navlist-item][data-current] {
-    background-color: rgb(255 255 255 / 0.12);
+    background-color: rgb(130 76 156 / 0.45);   /* Bookifyd Purple */
 }
 .brand-sidebar .brand-sidebar-switcher {
     background-color: rgb(255 255 255 / 0.08);
     border-color: rgb(255 255 255 / 0.15);
 }
 .brand-sidebar .brand-sidebar-switcher .text-zinc-400 {
-    color: rgb(255 255 255 / 0.7);
+    color: rgb(255 255 255 / 0.72);
 }
-/* Menus that open from the sidebar (account, shop switcher): a lighter shade of the same purple. */
+/* Menus that open from the sidebar (account, shop switcher): a lifted shade of Plum Ink. */
 .brand-sidebar ui-menu[data-flux-menu] {
-    background-color: #553f5e;
+    background-color: #33233a;
     border-color: rgb(255 255 255 / 0.14);
     box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
     color: #fff;
@@ -145,7 +171,7 @@ select:focus[data-flux-control] {
 }
 .brand-sidebar ui-menu[data-flux-menu] [data-flux-menu-item-icon],
 .brand-sidebar ui-menu[data-flux-menu] .text-xs {
-    color: rgb(255 255 255 / 0.72);
+    color: rgb(255 255 255 / 0.82);
 }
 .brand-sidebar ui-menu[data-flux-menu] [data-flux-separator] {
     background-color: rgb(255 255 255 / 0.14) !important;
@@ -160,17 +186,17 @@ select:focus[data-flux-control] {
  * it stays visible on the dark background.
  */
 .brand-app {
-    --color-violet-50: #f5f2f6;
-    --color-violet-200: #d9cfdd;
-    --color-violet-500: #44314c;
-    --color-violet-600: #44314c;
+    --color-violet-50: var(--color-mist);
+    --color-violet-200: #e2d3e9;
+    --color-violet-500: var(--color-brand);
+    --color-violet-600: var(--color-brand);
 }
 .dark .brand-app {
-    --color-violet-400: #b9a2c3;
-    --color-violet-500: #a78bb3;
-    --color-violet-600: #a78bb3;
-    --color-violet-900: #3a2a41;
-    --color-violet-950: #241a29;
+    --color-violet-400: var(--color-brand-light);
+    --color-violet-500: var(--color-brand-light);
+    --color-violet-600: var(--color-brand-light);
+    --color-violet-900: #3d2448;
+    --color-violet-950: #26162e;
 }
 
 /* Shop websites: a section's background choice in the builder (see ShopSite::sectionStyle()).

@@ -34,9 +34,11 @@ new #[Title('Bookings')] class extends Component {
         $shop = CurrentShop::getOrFail();
         $today = CarbonImmutable::now($shop->timezone)->startOfDay();
         $term = trim($this->search);
+        $only = CurrentShop::onlyStaffId();   // staff who can only see their own
 
         $query = Booking::with('customer', 'service', 'extras', 'staff')
             ->where('shop_id', $shop->id)
+            ->when($only !== null, fn ($q) => $q->where('staff_id', $only))
             ->when($this->when === 'upcoming', fn ($q) => $q->where('starts_at', '>=', now())->orderBy('starts_at'))
             ->when($this->when === 'today', fn ($q) => $q->whereBetween('starts_at', [$today->utc(), $today->endOfDay()->utc()])->orderBy('starts_at'))
             ->when($this->when === 'past', fn ($q) => $q->where('starts_at', '<', now())->orderByDesc('starts_at'))
@@ -50,7 +52,7 @@ new #[Title('Bookings')] class extends Component {
         return [
             'shop' => $shop,
             'bookings' => $query->paginate(25),
-            'staff' => $shop->staff,
+            'staff' => $only === null ? $shop->staff : collect(),
         ];
     }
 }; ?>
@@ -74,12 +76,14 @@ new #[Title('Bookings')] class extends Component {
                 <flux:select.option :value="$s->value">{{ $s->label() }}</flux:select.option>
             @endforeach
         </flux:select>
-        <flux:select wire:model.live="staffId" class="sm:max-w-44">
-            <flux:select.option value="">Whole team</flux:select.option>
-            @foreach ($staff as $member)
-                <flux:select.option :value="$member->id">{{ $member->name }}</flux:select.option>
-            @endforeach
-        </flux:select>
+        @if ($staff->isNotEmpty())
+            <flux:select wire:model.live="staffId" class="sm:max-w-44">
+                <flux:select.option value="">Whole team</flux:select.option>
+                @foreach ($staff as $member)
+                    <flux:select.option :value="$member->id">{{ $member->name }}</flux:select.option>
+                @endforeach
+            </flux:select>
+        @endif
     </div>
 
     <div class="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-700">

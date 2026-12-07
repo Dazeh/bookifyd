@@ -248,7 +248,7 @@ class InsightsService
             'topShops' => $this->ranked($topShops->mapWithKeys(fn ($total, $id) => [$names[$id] ?? 'Deleted shop' => (int) $total])->all(), $currency, limit: 8),
             'byType' => $this->ranked(
                 Shop::published()->toBase()->selectRaw('business_type, count(*) as total')->groupBy('business_type')->pluck('total', 'business_type')
-                    ->mapWithKeys(fn ($total, $type) => [Shop::BUSINESS_TYPES[$type] ?? ucfirst((string) $type) => (int) $total])->all(),
+                    ->mapWithKeys(fn ($total, $type) => [(\App\Models\BusinessType::names(true)[$type] ?? ucfirst((string) $type)) => (int) $total])->all(),
                 null,
             ),
         ];

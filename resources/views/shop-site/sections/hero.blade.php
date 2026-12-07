@@ -7,7 +7,7 @@
     $alt = $section['settings']['image_alt'] ?? '';
     $focus = \App\Support\ShopSite::focusPosition($section);
     $centred = ($section['settings']['align'] ?? 'left') === 'center';   // full-width photo only
-    $eyebrow = (\App\Models\Shop::BUSINESS_TYPES[$shop->business_type] ?? 'Barbershop').($shop->city ? ' · '.$shop->city : '');
+    $eyebrow = $shop->typeName('Barbershop').($shop->city ? ' · '.$shop->city : '');
 @endphp
 
 @if ($layout === 'split')

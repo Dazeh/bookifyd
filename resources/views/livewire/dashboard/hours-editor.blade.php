@@ -116,28 +116,29 @@ new class extends Component {
     @endif
 
     @unless ($staffId && $useShopHours)
-        <div class="divide-y divide-zinc-200 rounded-xl border border-zinc-200 dark:divide-zinc-700 dark:border-zinc-700">
+        {{-- Sized by its own width (it sits in a narrow side column on a team member's page). --}}
+        <div class="@container divide-y divide-zinc-200 rounded-xl border border-zinc-200 dark:divide-zinc-700 dark:border-zinc-700">
             @foreach (\App\Models\WorkingHour::DAYS as $dow => $label)
-                <div class="flex flex-col gap-3 p-4 sm:flex-row sm:items-start" wire:key="day-{{ $dow }}">
-                    <div class="w-36 pt-1.5">
+                <div class="flex flex-col gap-3 p-4 @lg:flex-row @lg:items-start" wire:key="day-{{ $dow }}">
+                    <div class="shrink-0 @lg:w-36 @lg:pt-1.5">
                         <flux:switch wire:model.live="days.{{ $dow }}.open" :label="$label" align="left" />
                     </div>
-                    <div class="flex-1 space-y-2">
+                    <div class="min-w-0 flex-1 space-y-2">
                         @if ($days[$dow]['open'])
                             @foreach ($days[$dow]['ranges'] as $i => $range)
                                 <div class="flex items-center gap-2" wire:key="r-{{ $dow }}-{{ $i }}">
-                                    <flux:input type="time" step="300" size="sm" wire:model="days.{{ $dow }}.ranges.{{ $i }}.start" class="max-w-32" />
-                                    <span class="text-zinc-500">to</span>
-                                    <flux:input type="time" step="300" size="sm" wire:model="days.{{ $dow }}.ranges.{{ $i }}.end" class="max-w-32" />
+                                    <flux:input type="time" step="300" size="sm" wire:model="days.{{ $dow }}.ranges.{{ $i }}.start" class="min-w-0 flex-1 @lg:max-w-32" />
+                                    <span class="shrink-0 text-sm text-zinc-500">to</span>
+                                    <flux:input type="time" step="300" size="sm" wire:model="days.{{ $dow }}.ranges.{{ $i }}.end" class="min-w-0 flex-1 @lg:max-w-32" />
                                     <flux:button size="sm" variant="ghost" icon="x-mark" wire:click="removeRange({{ $dow }}, {{ $i }})" aria-label="Remove period" />
                                 </div>
                             @endforeach
-                            <div class="flex gap-3 text-sm">
-                                <button type="button" class="text-violet-600 hover:underline dark:text-violet-400" wire:click="addRange({{ $dow }})">+ Add break / split shift</button>
-                                <button type="button" class="text-zinc-500 hover:underline" wire:click="copyToAll({{ $dow }})">Copy to all open days</button>
+                            <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                                <button type="button" class="whitespace-nowrap text-violet-600 hover:underline dark:text-violet-400" wire:click="addRange({{ $dow }})">+ Add a break</button>
+                                <button type="button" class="whitespace-nowrap text-zinc-500 hover:underline" wire:click="copyToAll({{ $dow }})">Copy to all open days</button>
                             </div>
                         @else
-                            <div class="pt-1.5 text-sm text-zinc-500">Closed</div>
+                            <div class="text-sm text-zinc-500 @lg:pt-1.5">Closed</div>
                         @endif
                         <flux:error name="days.{{ $dow }}" />
                     </div>

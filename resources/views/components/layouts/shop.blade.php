@@ -118,7 +118,7 @@
 
                 <div>
                     <div class="text-sm font-semibold uppercase tracking-wide text-(--site-muted)">Book with us</div>
-                    <p class="mt-4 text-sm">Pick a service, choose your time and you're in the chair.</p>
+                    <p class="mt-4 text-sm">Pick a service, choose your time and you're booked in.</p>
                     <a href="{{ $home }}#services" class="mt-4 inline-block rounded-(--site-radius) bg-(--brand) px-4 py-2 text-sm font-semibold text-(--brand-fg) hover:opacity-90">Book an appointment</a>
 
                     @if ($socials)
@@ -143,7 +143,7 @@
                         <a href="{{ \App\Support\MainSite::route('terms') }}" class="hover:text-(--site-text)">Terms</a>
                         <a href="{{ \App\Support\MainSite::route('shop.report', $shop) }}" rel="nofollow" class="hover:text-(--site-text)">Report</a>
                         <a href="{{ \App\Support\MainSite::url() }}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 hover:text-(--site-text)">
-                            Powered by <x-brand-logo class="h-3.5" />
+                            Powered by <x-brand-logo mono class="h-3.5" />
                         </a>
                     </span>
                 </div>

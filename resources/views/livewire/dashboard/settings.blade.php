@@ -95,7 +95,7 @@ new #[Title('Settings')] class extends Component {
         $data = $this->validate([
             'name' => ['required', 'string', 'max:120'],
             'slug' => Shop::slugRules($shop->id),
-            'business_type' => ['required', Rule::in(array_keys(Shop::BUSINESS_TYPES))],
+            'business_type' => ['required', Rule::in(array_keys($this->businessTypes()))],
             'description' => ['nullable', 'string', 'max:2000'],
             'phone' => ['nullable', 'string', 'max:40'],
             'email' => ['nullable', 'email', 'max:255'],
@@ -244,6 +244,15 @@ new #[Title('Settings')] class extends Component {
         $this->shop->update(['is_published' => $this->is_published]);
 
         Flux::toast(variant: 'success', text: $this->is_published ? 'Your website is live!' : 'Website hidden.');
+    }
+
+    /** Types on offer, plus this shop's own if admins have since hidden it (so saving doesn't change it). */
+    public function businessTypes(): array
+    {
+        $types = \App\Models\BusinessType::names();
+        $current = $this->shop()->business_type;
+
+        return isset($types[$current]) ? $types : $types + [$current => $this->shop()->typeName()];
     }
 
     public function with(): array
@@ -415,7 +424,7 @@ new #[Title('Settings')] class extends Component {
                 <div class="grid gap-5 sm:grid-cols-2">
                     <flux:input wire:model="name" label="Business name" required />
                     <flux:select wire:model="business_type" label="Type">
-                        @foreach (Shop::BUSINESS_TYPES as $value => $label)
+                        @foreach ($this->businessTypes() as $value => $label)
                             <flux:select.option :value="$value">{{ $label }}</flux:select.option>
                         @endforeach
                     </flux:select>

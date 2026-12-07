@@ -66,6 +66,22 @@ class CurrentShop
         return $shop !== null && (bool) Auth::user()?->canManageShop($shop);
     }
 
+    /**
+     * The team member whose bookings and clients the signed-in user is limited to, or null if they
+     * see everyone's: owners and managers always do, other staff only if the shop allows it.
+     * Staff with no team record here get 0, which matches nothing.
+     */
+    public static function onlyStaffId(): ?int
+    {
+        $shop = self::get();
+
+        if (! $shop || self::canManage() || $shop->staff_see_all_bookings) {
+            return null;
+        }
+
+        return (int) $shop->staff()->where('user_id', Auth::id())->value('id');
+    }
+
     public static function forget(): void
     {
         request()->attributes->remove(self::CACHE_KEY);

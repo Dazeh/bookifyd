@@ -77,7 +77,7 @@
             <h3>When you use our own website</h3>
             <p>
                 If you accept analytics cookies, we use Google Analytics to understand how people use the {{ $app }} website itself (our home page,
-                "Find a salon", pricing, sign up and log in): pages visited, how you found us, the device and browser you used, your approximate
+                "Explore", pricing, sign up and log in): pages visited, how you found us, the device and browser you used, your approximate
                 location (town or country) and how long you stayed. We see this as statistics, not as information about you. If you don't accept,
                 Google Analytics doesn't run at all. It's never used on businesses' booking websites or in the business dashboard.
             </p>

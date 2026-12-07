@@ -30,7 +30,10 @@ new #[Title('Billing')] class extends Component {
             'included' => config('billing.included_barbers'),
             'total' => $prices ? $prices['base'] + $billing->extraBarbers($shop) * $prices['extra'] : null,
             'money' => fn (int $minor) => Money::format($minor, $prices['currency'] ?? 'gbp'),
-            'trialAvailable' => ! $shop->trial_ends_at && config('billing.trial_days') > 0,
+            'trialDays' => $trialDays = $billing->trialDaysFor($shop),
+            'trialAvailable' => ! $shop->trial_ends_at && $trialDays > 0,
+            'referrals' => $billing->referralsEnabled(),
+            'invitedBy' => $billing->referralsEnabled() ? $shop->referredBy?->referrer : null,
             'priceChange' => \App\Models\PriceChange::pendingFor($shop),
         ];
     }
@@ -64,10 +67,13 @@ new #[Title('Billing')] class extends Component {
         {{-- Where they stand --}}
         @switch($state)
             @case('none')
-                <flux:callout icon="sparkles" heading="{{ $trialAvailable ? 'Start your '.config('billing.trial_days').'-day free trial' : 'Choose your plan' }}">
+                <flux:callout icon="sparkles" heading="{{ $trialAvailable ? 'Start your '.$trialDays.'-day free trial' : 'Choose your plan' }}">
                     <flux:callout.text>
                         @if ($trialAvailable)
-                            Add a card to get started. You won't be charged until {{ now()->addDays(config('billing.trial_days'))->format('j F') }}, and you can cancel any time before then.
+                            Add a card to get started. You won't be charged until {{ now()->addDays($trialDays)->format('j F') }}, and you can cancel any time before then.
+                            @if ($invitedBy)
+                                That includes an extra {{ config('billing.referral_bonus_days') }} days because {{ $invitedBy->name }} invited you.
+                            @endif
                         @else
                             Subscribe to use your dashboard and keep your website online.
                         @endif
@@ -154,6 +160,16 @@ new #[Title('Billing')] class extends Component {
             </div>
         @else
             <flux:text>Only the owner of {{ $this->shop->name }} can manage billing.</flux:text>
+        @endif
+
+        @if ($isOwner && $referrals && in_array($state, ['trialing', 'active', 'grace'], true))
+            <flux:callout icon="gift" variant="secondary">
+                <flux:callout.heading>Get a month free</flux:callout.heading>
+                <flux:callout.text>
+                    Invite another business. When they start paying, a month comes off your bill.
+                    <flux:link :href="route('dashboard.referrals')" wire:navigate>Get your invite link</flux:link>
+                </flux:callout.text>
+            </flux:callout>
         @endif
     @endif
 </div>

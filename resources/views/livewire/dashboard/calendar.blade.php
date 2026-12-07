@@ -59,10 +59,17 @@ new #[Title('Calendar')] class extends Component {
         return CarbonImmutable::parse($this->date, $this->shop->timezone)->startOfDay();
     }
 
+    /** Staff without access to everyone's diary see (and book) only their own column. */
+    private function onlyStaffId(): ?int
+    {
+        return CurrentShop::onlyStaffId();
+    }
+
     #[Computed]
     public function staff()
     {
-        return $this->shop->staff()->where('is_active', true)->get();
+        return $this->shop->staff()->where('is_active', true)
+            ->when($this->onlyStaffId() !== null, fn ($q) => $q->whereKey($this->onlyStaffId()))->get();
     }
 
     /**
@@ -76,6 +83,7 @@ new #[Title('Calendar')] class extends Component {
 
         return $this->shop->staff()
             ->where(fn ($q) => $q->where('is_active', true)->orWhereIn('id', $withBookings))
+            ->when($this->onlyStaffId() !== null, fn ($q) => $q->whereKey($this->onlyStaffId()))
             ->get();
     }
 
@@ -123,6 +131,7 @@ new #[Title('Calendar')] class extends Component {
             ->where('shop_id', $this->shop->id)
             ->where('status', '!=', BookingStatus::Cancelled)
             ->whereBetween('starts_at', [$this->day->utc(), $this->day->endOfDay()->utc()])
+            ->when($this->onlyStaffId() !== null, fn ($q) => $q->where('staff_id', $this->onlyStaffId()))
             ->orderBy('starts_at')
             ->get();
     }
@@ -152,6 +161,7 @@ new #[Title('Calendar')] class extends Component {
     {
         return $this->shop->waitlist()->with('service:id,name', 'staff:id,name')
             ->whereDate('date', $this->day->format('Y-m-d'))
+            ->when($this->onlyStaffId() !== null, fn ($q) => $q->where(fn ($q) => $q->whereNull('staff_id')->orWhere('staff_id', $this->onlyStaffId())))
             ->orderBy('id')
             ->get();
     }
@@ -170,7 +180,9 @@ new #[Title('Calendar')] class extends Component {
     public function selected(): ?Booking
     {
         return $this->selectedId
-            ? Booking::with('customer', 'service', 'extras', 'staff')->where('shop_id', $this->shop->id)->find($this->selectedId)
+            ? Booking::with('customer', 'service', 'extras', 'staff')->where('shop_id', $this->shop->id)
+                ->when($this->onlyStaffId() !== null, fn ($q) => $q->where('staff_id', $this->onlyStaffId()))
+                ->find($this->selectedId)
             : null;
     }
 
@@ -185,6 +197,7 @@ new #[Title('Calendar')] class extends Component {
 
         return Customer::where('shop_id', $this->shop->id)
             ->where(fn ($q) => $q->where('name', 'like', "%{$term}%")->orWhere('phone', 'like', "%{$term}%")->orWhere('email', 'like', "%{$term}%"))
+            ->when($this->onlyStaffId() !== null, fn ($q) => $q->whereHas('bookings', fn ($b) => $b->where('staff_id', $this->onlyStaffId())))
             ->limit(6)
             ->get();
     }
@@ -221,7 +234,9 @@ new #[Title('Calendar')] class extends Component {
 
     public function chooseCustomer(int $id): void
     {
-        $customer = Customer::where('shop_id', $this->shop->id)->findOrFail($id);
+        $customer = Customer::where('shop_id', $this->shop->id)
+            ->when($this->onlyStaffId() !== null, fn ($q) => $q->whereHas('bookings', fn ($b) => $b->where('staff_id', $this->onlyStaffId())))
+            ->findOrFail($id);
         $this->customerId = $customer->id;
         $this->newName = $customer->name;
         $this->newPhone = (string) $customer->phone;

@@ -611,7 +611,7 @@ new #[Title('Website')] class extends Component {
             'fonts' => $draft->fontUrls(),
             'name' => $shop->name,
             'logo' => $shop->logoUrl(),
-            'eyebrow' => (Shop::BUSINESS_TYPES[$shop->business_type] ?? 'Barbershop').($shop->city ? ' · '.$shop->city : ''),
+            'eyebrow' => $shop->typeName('Barbershop').($shop->city ? ' · '.$shop->city : ''),
             'tagline' => $shop->tagline ?: 'Book your next appointment online in seconds.',
             'about' => $shop->description ?: 'Tell clients who you are: how you started, what you\'re known for, and what to expect when they walk through the door. A friendly few lines go a long way.',
             'photo' => ShopSite::imageUrl($sections->firstWhere('type', 'hero')['settings']['image'] ?? null) ?? $shop->coverUrl(),

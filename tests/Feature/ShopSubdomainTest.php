@@ -76,7 +76,7 @@ class ShopSubdomainTest extends TestCase
     {
         $this->get('http://barber.test/')
             ->assertOk()
-            ->assertSee('Everything you need to fill your chair');
+            ->assertSee('Everything you need to fill your diary');
     }
 
     public function test_unknown_and_unpublished_subdomains_are_not_found(): void

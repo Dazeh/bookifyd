@@ -9,7 +9,7 @@
         @include('partials.head')
         {{-- Installable as an app: Add to Home Screen (see public/sw.js). --}}
         <link rel="manifest" href="{{ route('manifest') }}">
-        <meta name="theme-color" content="#44314c">
+        <meta name="theme-color" content="#201521">
         <link rel="apple-touch-icon" href="/icons/icon-180.png">
         {{-- iPhone splash screens (public/splash): one per screen size, or iOS shows white while the app opens. --}}
         @foreach ([[440, 956, 3], [430, 932, 3], [402, 874, 3], [393, 852, 3], [428, 926, 3], [390, 844, 3], [375, 812, 3], [414, 896, 3], [414, 896, 2], [414, 736, 3], [375, 667, 2], [320, 568, 2]] as [$w, $h, $r])
@@ -79,6 +79,9 @@
                             @if ($currentShop->owner_id === auth()->id() && $currentShop->billingState() !== 'free')
                                 <flux:navlist.item icon="credit-card" :href="route('dashboard.billing')" :current="request()->routeIs('dashboard.billing')" wire:navigate>Billing</flux:navlist.item>
                             @endif
+                            @if ($currentShop->owner_id === auth()->id() && app(\App\Services\BillingService::class)->referralsEnabled())
+                                <flux:navlist.item icon="gift" :href="route('dashboard.referrals')" :current="request()->routeIs('dashboard.referrals')" wire:navigate>Invite a business</flux:navlist.item>
+                            @endif
                         </flux:navlist.group>
                     @endif
                 </flux:navlist>
@@ -86,7 +89,7 @@
                 <flux:navlist variant="outline">
                     <flux:navlist.group heading="Account" class="grid">
                         <flux:navlist.item icon="calendar" :href="route('my-bookings')" :current="request()->routeIs('my-bookings')" wire:navigate>My bookings</flux:navlist.item>
-                        <flux:navlist.item icon="magnifying-glass" :href="route('explore')" wire:navigate>Find a salon</flux:navlist.item>
+                        <flux:navlist.item icon="magnifying-glass" :href="route('explore')" wire:navigate>Explore</flux:navlist.item>
                         <flux:navlist.item icon="building-storefront" :href="route('shop.create')" :current="request()->routeIs('shop.create')" wire:navigate>List your business</flux:navlist.item>
                     </flux:navlist.group>
                 </flux:navlist>
@@ -145,7 +148,7 @@
                     @foreach ($tabs as [$label, $icon, $url, $current])
                         <a href="{{ $url }}" wire:navigate @if ($current) aria-current="page" @endif
                             @class(['flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium',
-                                'text-[#44314c] dark:text-violet-300' => $current, 'text-zinc-500 dark:text-zinc-400' => ! $current])>
+                                'text-brand dark:text-brand-light' => $current, 'text-zinc-500 dark:text-zinc-400' => ! $current])>
                             <flux:icon :icon="$icon" :variant="$current ? 'solid' : 'outline'" class="size-6" />
                             {{ $label }}
                         </a>

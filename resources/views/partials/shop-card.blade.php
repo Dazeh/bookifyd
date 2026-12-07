@@ -6,7 +6,7 @@
     @endif
     <div class="min-w-0">
         <h3 class="truncate font-semibold group-hover:underline">{{ $shop->name }}</h3>
-        <p class="text-sm text-zinc-500">{{ \App\Models\Shop::BUSINESS_TYPES[$shop->business_type] ?? 'Barbershop' }}</p>
+        <p class="text-sm text-zinc-500">{{ $shop->typeName('Barbershop') }}</p>
         @if (($shop->reviews_count ?? 0) > 0)
             <p class="mt-1 flex items-center gap-1.5 text-sm">
                 <x-stars :rating="$shop->reviews_avg_rating" size="size-3.5" />

@@ -8,7 +8,11 @@
 <div class="flex items-center gap-4">
     <div class="relative shrink-0">
         @if ($shown)
-            <img src="{{ $shown }}" alt="" class="size-16 rounded-full object-cover" />
+            {{-- Falls back to initials if the saved picture can't be loaded. --}}
+            <span x-data="{ broken: false }" class="block">
+                <img src="{{ $shown }}" alt="" class="size-16 rounded-full object-cover" x-show="! broken" x-on:error="broken = true" />
+                <span x-show="broken" x-cloak class="flex size-16 items-center justify-center rounded-full text-lg font-semibold text-white" style="background: {{ $color ?? '#a1a1aa' }}">{{ $initials ?? '?' }}</span>
+            </span>
         @else
             <span class="flex size-16 items-center justify-center rounded-full text-lg font-semibold text-white" style="background: {{ $color ?? '#a1a1aa' }}">
                 @if ($initials ?? null) {{ $initials }} @else <flux:icon.user class="size-7" /> @endif

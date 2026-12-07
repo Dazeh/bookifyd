@@ -51,7 +51,42 @@ class Staff extends Model
             'is_bookable' => 'boolean',
             'calendar_feed_url' => 'encrypted',
             'calendar_synced_at' => 'datetime',
+            'invited_at' => 'datetime',
         ];
+    }
+
+    /** How long an emailed team invite link keeps working. */
+    public const INVITE_DAYS = 14;
+
+    /**
+     * The link in their invite email. It carries a fingerprint of the email it was sent to,
+     * so changing their email makes older links stop working.
+     */
+    public function inviteUrl(): string
+    {
+        return \App\Support\MainSite::url(\Illuminate\Support\Facades\URL::temporarySignedRoute(
+            'team.join', now()->addDays(self::INVITE_DAYS), ['staff' => $this->id, 'for' => $this->inviteFingerprint()], absolute: false,
+        ));
+    }
+
+    public function inviteFingerprint(): string
+    {
+        return substr(hash_hmac('sha256', strtolower((string) $this->email), config('app.key')), 0, 16);
+    }
+
+    /** Email them a link to set up their login (or, if they have one, to sign in and see the diary). */
+    public function sendInvite(): void
+    {
+        abort_unless($this->email, 422, 'Add their email first.');
+
+        \Illuminate\Support\Facades\Notification::route('mail', $this->email)->notify(new \App\Notifications\TeamInvite($this));
+        $this->forceFill(['invited_at' => now()])->save();
+    }
+
+    /** Invited, but hasn't set up their login yet. */
+    public function invitePending(): bool
+    {
+        return $this->invited_at && ! $this->user_id;
     }
 
     /** Busy times from their own calendar (see App\Services\CalendarSync). */

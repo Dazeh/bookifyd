@@ -31,7 +31,7 @@ class Shop extends Model
         // Platform admin controls.
         'billing_exempt', 'suspended_at', 'suspension_reason',
         'plan_base_amount', 'plan_extra_amount',
-        'site_reviewed_at', 'canceled_at', 'cancel_reason', 'cancel_comment', 'nudged_at', 'sms_allowed',
+        'site_reviewed_at', 'canceled_at', 'cancel_reason', 'cancel_comment', 'nudged_at', 'sms_allowed', 'referral_code',
     ];
 
     // Mirror the column defaults so a freshly created shop has them before it is reloaded.
@@ -42,6 +42,7 @@ class Shop extends Model
         'sms_reminders' => true,
         'review_requests' => true,
         'waitlist_enabled' => true,
+        'staff_see_all_bookings' => false,
         'rebook_reminder_weeks' => 0,
         'deposit_no_show_threshold' => 0,
     ];
@@ -56,6 +57,7 @@ class Shop extends Model
             'sms_reminders' => 'boolean',
             'review_requests' => 'boolean',
             'waitlist_enabled' => 'boolean',
+            'staff_see_all_bookings' => 'boolean',
             'rebook_reminder_weeks' => 'integer',
             'deposit_no_show_threshold' => 'integer',
             'stripe_charges_enabled' => 'boolean',
@@ -73,24 +75,22 @@ class Shop extends Model
         ];
     }
 
-    /** BUSINESS_TYPES as plurals, for browsing ("Nail salons"). */
-    public const BUSINESS_TYPE_PLURALS = [
-        'barber' => 'Barbershops',
-        'hair_salon' => 'Hair salons',
-        'nail_salon' => 'Nail salons',
-        'unisex' => 'Unisex salons',
-        'beauty' => 'Beauty & grooming',
-    ];
+    /** The shop's type of business (admins manage the list: admin → Business types). */
+    public function businessType(): ?BusinessType
+    {
+        return BusinessType::forKey($this->business_type);
+    }
+
+    /** "Nail salon": the type's name, even if admins have since hidden it. */
+    public function typeName(string $fallback = 'Business'): string
+    {
+        return $this->businessType()?->name ?? $fallback;
+    }
 
     /** What a team member is called, by type of business (for job titles and booking wording). */
     public function staffNoun(): string
     {
-        return match ($this->business_type) {
-            'barber' => 'barber',
-            'nail_salon' => 'nail technician',
-            'beauty' => 'therapist',
-            default => 'stylist',
-        };
+        return $this->businessType()?->staff_noun ?: 'stylist';
     }
 
     /** Website design a new business starts with, before they pick one in the builder. */
@@ -101,14 +101,6 @@ class Shop extends Model
 
     /** Minutes between the start times clients can pick ("Show a start time every"). */
     public const SLOT_INTERVALS = [5, 10, 15, 20, 30, 45, 60];
-
-    public const BUSINESS_TYPES = [
-        'barber' => 'Barbershop',
-        'hair_salon' => 'Hair salon',
-        'nail_salon' => 'Nail salon',
-        'unisex' => 'Unisex salon',
-        'beauty' => 'Beauty & grooming',
-    ];
 
     public function getRouteKeyName(): string
     {
@@ -181,6 +173,32 @@ class Shop extends Model
     public function waitlist(): HasMany
     {
         return $this->hasMany(WaitlistEntry::class);
+    }
+
+    /** Businesses this shop invited. */
+    public function referrals(): HasMany
+    {
+        return $this->hasMany(Referral::class, 'referrer_shop_id');
+    }
+
+    /** How this shop found us, if another business invited it. */
+    public function referredBy(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(Referral::class, 'referred_shop_id');
+    }
+
+    /** The shop's invite link for other businesses (the code is made the first time it's asked for). */
+    public function referralUrl(): string
+    {
+        if (! $this->referral_code) {
+            do {
+                $code = strtolower(Str::random(8));
+            } while (static::where('referral_code', $code)->exists());
+
+            $this->forceFill(['referral_code' => $code])->save();
+        }
+
+        return \App\Support\MainSite::route('referral', $this->referral_code);
     }
 
     /** ['average' => 4.8, 'count' => 12]: every review counts, including any the shop has hidden. */

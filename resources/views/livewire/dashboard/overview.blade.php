@@ -10,10 +10,10 @@ use Livewire\Attributes\Title;
 use Livewire\Volt\Component;
 
 new #[Title('Overview')] class extends Component {
-    /** Staff see their own diary here; managers see everyone's. */
+    /** Staff see their own diary here, unless the shop lets them see everyone's; managers always do. */
     private function myStaffId(): ?int
     {
-        return CurrentShop::canManage() ? null : CurrentShop::getOrFail()->staff()->where('user_id', auth()->id())->value('id');
+        return CurrentShop::onlyStaffId();
     }
 
     /** Quick actions from Today: done, no-show, or undo. */
@@ -22,7 +22,7 @@ new #[Title('Overview')] class extends Component {
         abort_unless(in_array($status, ['completed', 'no_show', 'confirmed'], true), 422);
 
         $booking = Booking::where('shop_id', CurrentShop::getOrFail()->id)->findOrFail($id);
-        abort_if(($mine = $this->myStaffId()) && $booking->staff_id !== $mine, 403);
+        abort_if(($mine = $this->myStaffId()) !== null && $booking->staff_id !== $mine, 403);
         abort_if($booking->status === BookingStatus::Cancelled, 422);
 
         $bookings->setStatus($booking, BookingStatus::from($status));
@@ -41,18 +41,19 @@ new #[Title('Overview')] class extends Component {
         $weekStart = $today->startOfWeek();
         $monthStart = $today->startOfMonth();
 
-        $active = [BookingStatus::Confirmed->value, BookingStatus::Completed->value];
-        $range = fn ($from, $to) => Booking::where('shop_id', $shop->id)->whereIn('status', $active)->whereBetween('starts_at', [$from->utc(), $to->utc()]);
+        $mine = $this->myStaffId();
+        $onlyMine = $mine !== null;
 
-        $staffRecord = $shop->staff()->where('user_id', auth()->id())->first();
-        $onlyMine = ! CurrentShop::canManage() && $staffRecord;
+        $active = [BookingStatus::Confirmed->value, BookingStatus::Completed->value];
+        $range = fn ($from, $to) => Booking::where('shop_id', $shop->id)->whereIn('status', $active)->whereBetween('starts_at', [$from->utc(), $to->utc()])
+            ->when($onlyMine, fn ($q) => $q->where('staff_id', $mine));
 
         $today_ = Booking::with('customer', 'service', 'extras', 'staff')
             ->where('shop_id', $shop->id)
             ->where('status', '!=', BookingStatus::Cancelled)
             ->where(fn ($q) => $q->where('status', '!=', BookingStatus::PendingPayment)->orWhere('hold_expires_at', '>', now()))
             ->whereBetween('starts_at', [$today->utc(), $today->endOfDay()->utc()])
-            ->when($onlyMine, fn ($q) => $q->where('staff_id', $staffRecord->id))
+            ->when($onlyMine, fn ($q) => $q->where('staff_id', $mine))
             ->orderBy('starts_at')
             ->get();
         $noShows = $today_->isEmpty() ? collect() : Booking::whereIn('customer_id', $today_->pluck('customer_id'))
@@ -63,8 +64,9 @@ new #[Title('Overview')] class extends Component {
             'stats' => [
                 ['Today', $range($today, $today->endOfDay())->count(), 'appointments'],
                 ['This week', $range($weekStart, $weekStart->endOfWeek())->count(), 'appointments'],
-                ['Revenue this month', $shop->formatMoney((int) $range($monthStart, $monthStart->endOfMonth())->sum('price')), 'booked value'],
-                ['New clients', $shop->customers()->where('created_at', '>=', $monthStart->utc())->count(), 'this month'],
+                ['Revenue this month', $shop->formatMoney((int) $range($monthStart, $monthStart->endOfMonth())->sum('price')), $onlyMine ? 'your booked value' : 'booked value'],
+                ['New clients', $shop->customers()->where('created_at', '>=', $monthStart->utc())
+                    ->when($onlyMine, fn ($q) => $q->whereHas('bookings', fn ($b) => $b->where('staff_id', $mine)))->count(), 'this month'],
             ],
             'today' => $today_,
             'onlyMine' => (bool) $onlyMine,
@@ -74,7 +76,7 @@ new #[Title('Overview')] class extends Component {
                 ->where('shop_id', $shop->id)
                 ->whereIn('status', [BookingStatus::Confirmed, BookingStatus::PendingPayment])
                 ->where('starts_at', '>=', $today->endOfDay()->utc())
-                ->when($onlyMine, fn ($q) => $q->where('staff_id', $staffRecord->id))
+                ->when($onlyMine, fn ($q) => $q->where('staff_id', $mine))
                 ->orderBy('starts_at')
                 ->limit(8)
                 ->get(),

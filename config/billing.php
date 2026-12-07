@@ -24,4 +24,9 @@ return [
 
     // After a payment fails, days before the shop's website is paused (Stripe keeps retrying meanwhile).
     'grace_days' => (int) env('BILLING_GRACE_DAYS', 14),
+
+    // Invite links: a business that signs up through another's link gets this many extra trial days,
+    // and the one who invited them gets a month's subscription off once the new business starts paying.
+    // 0 switches invite links off.
+    'referral_bonus_days' => (int) env('BILLING_REFERRAL_BONUS_DAYS', 30),
 ];

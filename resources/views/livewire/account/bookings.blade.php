@@ -27,7 +27,7 @@ new #[Title('My bookings')] class extends Component {
         @empty
             <div class="rounded-xl border border-dashed border-zinc-300 p-8 text-center dark:border-zinc-700">
                 <p class="text-zinc-500">No upcoming appointments.</p>
-                <flux:button class="mt-4" variant="primary" :href="route('explore')" wire:navigate>Find a salon</flux:button>
+                <flux:button class="mt-4" variant="primary" :href="route('explore')" wire:navigate>Explore</flux:button>
             </div>
         @endforelse
     </div>

@@ -16,6 +16,23 @@ new #[Title('Team')] class extends Component {
     public string $email = '';
     public string $title = '';
     public bool $allServices = true;
+    public bool $invite = true;
+
+    /** Whether staff (not managers) can see everyone's bookings and clients. */
+    public bool $staffSeeAll = false;
+
+    public function mount(): void
+    {
+        $this->staffSeeAll = $this->shop->staff_see_all_bookings;
+    }
+
+    public function updatedStaffSeeAll(bool $value): void
+    {
+        $this->shop->forceFill(['staff_see_all_bookings' => $value])->save();
+        \Flux\Flux::toast(variant: 'success', text: $value
+            ? "Staff can now see the whole team's bookings and clients."
+            : 'Staff now see only their own bookings and clients.');
+    }
 
     public const COLORS = ['#6366f1', '#ec4899', '#f59e0b', '#10b981', '#06b6d4', '#8b5cf6', '#ef4444', '#84cc16'];
 
@@ -56,6 +73,12 @@ new #[Title('Team')] class extends Component {
             $staff->services()->sync($this->shop->services()->pluck('id'));
         }
 
+        // Email them a link to set up their login (or, if they already have one, to see the diary).
+        if ($this->invite && $email && $staff->user_id !== auth()->id()) {
+            $staff->sendInvite();
+            session()->flash('status', "Invite sent to {$email}.");
+        }
+
         $this->redirectRoute('dashboard.staff.edit', $staff, navigate: true);
     }
 
@@ -83,21 +106,23 @@ new #[Title('Team')] class extends Component {
         <flux:button variant="primary" icon="plus" wire:click="$set('showNew', true)">Add team member</flux:button>
     </div>
 
+    <div class="rounded-xl border border-zinc-200 bg-white px-5 py-4 dark:border-zinc-700 dark:bg-zinc-900">
+        <flux:switch wire:model.live="staffSeeAll" label="Staff can see the whole team's bookings"
+            description="Off: team members with Staff access only see their own appointments and clients. Managers always see everything." />
+    </div>
+
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         @forelse ($staff as $member)
             <a href="{{ route('dashboard.staff.edit', $member) }}" wire:navigate wire:key="s-{{ $member->id }}"
                 class="flex items-center gap-4 rounded-xl border border-zinc-200 p-4 hover:border-zinc-400 dark:border-zinc-700 {{ $member->is_active ? '' : 'opacity-50' }}">
-                @if ($member->avatarUrl())
-                    <img src="{{ $member->avatarUrl() }}" alt="" class="size-12 shrink-0 rounded-full object-cover" />
-                @else
-                    <span class="flex size-12 shrink-0 items-center justify-center rounded-full font-semibold text-white" style="background: {{ $member->color }}">{{ $member->initials() }}</span>
-                @endif
+                <x-staff-avatar :staff="$member" class="size-12" />
                 <div class="min-w-0 flex-1">
                     <div class="font-medium">{{ $member->name }}</div>
                     <div class="text-sm text-zinc-500">{{ $member->title ?: 'Team member' }} · {{ $member->services_count }} services</div>
                     <div class="mt-1 flex flex-wrap gap-1">
                         @if ($member->isManager()) <flux:badge size="sm" color="violet">Manager</flux:badge> @endif
                         @if ($member->user_id) <flux:badge size="sm" color="green">Can log in</flux:badge> @endif
+                        @if ($member->invitePending()) <flux:badge size="sm" color="sky" icon="envelope">Invited</flux:badge> @endif
                         @unless ($member->is_active) <flux:badge size="sm">Inactive</flux:badge> @endunless
                         @if ($member->is_active && ! $member->is_bookable) <flux:badge size="sm" color="amber">Not bookable online</flux:badge> @endif
                     </div>
@@ -114,7 +139,10 @@ new #[Title('Team')] class extends Component {
             @include('partials.staff-photo-field')
             <flux:input wire:model="name" label="Name" required />
             <flux:input wire:model="title" label="Job title" placeholder="e.g. Senior Barber" />
-            <flux:input wire:model="email" label="Email (optional)" type="email" description="If they sign up with this email they can see the diary." />
+            <flux:input wire:model.live.blur="email" label="Email (optional)" type="email" description="Lets them log in to see their diary." />
+            @if (filled($email))
+                <flux:checkbox wire:model="invite" label="Email them an invite to set up their login" />
+            @endif
             @include('partials.staff-social-fields')
             <flux:checkbox wire:model="allServices" label="Offers all current services" />
             <div class="flex justify-end gap-2">

@@ -3,7 +3,7 @@
  * so nothing goes stale; if there's no connection, a friendly offline page shows instead of the
  * browser's error. Nothing else is cached or intercepted.
  */
-const CACHE = 'offline-v1';
+const CACHE = 'offline-v2';   // bump when offline.html or the icon changes
 const OFFLINE = '/offline.html';
 
 self.addEventListener('install', (event) => {

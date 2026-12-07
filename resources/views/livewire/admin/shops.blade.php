@@ -53,7 +53,7 @@ new #[Layout('components.layouts.admin'), Title('Shops')] class extends Componen
         $rows = [['Shop', 'Web address', 'Type', 'Town', 'Owner', 'Owner email', 'Phone', 'Status', 'Published', 'Team', 'Bookings (30 days)', 'Joined']];
         foreach ($shops as $shop) {
             $rows[] = [
-                $shop->name, $shop->bookingUrl(), Shop::BUSINESS_TYPES[$shop->business_type] ?? '', $shop->city,
+                $shop->name, $shop->bookingUrl(), $shop->typeName(''), $shop->city,
                 $shop->owner->name, $shop->owner->email, $shop->phone,
                 Shop::BILLING_STATES[$shop->billingState()][0] ?? $shop->billingState(), $shop->is_published ? 'Yes' : 'No',
                 $shop->barbers_count, $shop->recent_bookings_count, $shop->created_at->format('Y-m-d'),

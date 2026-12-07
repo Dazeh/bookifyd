@@ -15,9 +15,18 @@ new class extends Component {
     public string $notes = '';
     public bool $marketing_opt_in = false;
 
+    /** Staff who can only see their own clients: only someone they've had a booking with. */
+    private function allowed(Customer $customer): bool
+    {
+        $only = CurrentShop::onlyStaffId();
+
+        return $customer->shop_id === CurrentShop::getOrFail()->id
+            && ($only === null || $customer->bookings()->where('staff_id', $only)->exists());
+    }
+
     public function mount(Customer $customer): void
     {
-        abort_unless($customer->shop_id === CurrentShop::getOrFail()->id, 404);
+        abort_unless($this->allowed($customer), 404);
 
         $this->customer = $customer;
         $this->name = $customer->name;
@@ -34,7 +43,7 @@ new class extends Component {
 
     public function save(): void
     {
-        abort_unless($this->customer->shop_id === CurrentShop::getOrFail()->id, 404);
+        abort_unless($this->allowed($this->customer), 404);
 
         $data = $this->validate([
             'name' => ['required', 'string', 'max:120'],
@@ -53,7 +62,10 @@ new class extends Component {
     public function with(): array
     {
         $shop = $this->customer->shop;
-        $bookings = $this->customer->bookings()->with('service', 'extras', 'staff')->orderByDesc('starts_at')->get();
+        $only = CurrentShop::onlyStaffId();
+        $bookings = $this->customer->bookings()->with('service', 'extras', 'staff')
+            ->when($only !== null, fn ($q) => $q->where('staff_id', $only))
+            ->orderByDesc('starts_at')->get();
         $visits = $bookings->where('status', BookingStatus::Completed);
 
         return [

@@ -157,6 +157,28 @@ class DashboardTest extends TestCase
         $this->get(route('explore', ['type' => 'nail_salon']))->assertSee('Polished Nails');
     }
 
+    public function test_types_added_later_get_a_matching_starter_menu(): void
+    {
+        \App\Models\BusinessType::create(['key' => 'personal_trainer', 'name' => 'Personal Trainer', 'plural' => 'Personal Trainers', 'staff_noun' => 'trainer', 'sort_order' => 9]);
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
+        Volt::test('onboarding.create-shop')
+            ->assertSee('Personal Trainer')
+            ->set('business_type', 'personal_trainer')
+            ->assertSet('template', 'fitness')
+            ->assertSee('Adds you to the team as a trainer')
+            ->set('business_type', 'beauty')->assertSet('template', 'beauty')
+            ->set('business_type', 'unisex')->assertSet('template', 'hair_salon')
+            ->set('business_type', 'personal_trainer')
+            ->set('name', 'Peak PT')
+            ->call('create')->assertHasNoErrors();
+
+        $shop = Shop::where('owner_id', $user->id)->sole();
+        $this->assertTrue($shop->services()->where('name', '1:1 session')->exists());
+        $this->assertSame(0, $shop->services()->where('name', 'Free consultation')->value('price'));
+    }
+
     public function test_owner_can_add_a_booking_from_the_calendar(): void
     {
         $this->createShop();

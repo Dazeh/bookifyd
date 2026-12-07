@@ -28,6 +28,7 @@ new #[Title('Clients')] class extends Component {
     public function create(): void
     {
         $shop = CurrentShop::getOrFail();
+        abort_if(CurrentShop::onlyStaffId() !== null, 403, 'Add new clients by booking them in.');
 
         $data = $this->validate([
             'name' => ['required', 'string', 'max:120'],
@@ -47,14 +48,18 @@ new #[Title('Clients')] class extends Component {
         $shop = CurrentShop::getOrFail();
         $term = trim($this->search);
         $counted = [BookingStatus::Completed->value, BookingStatus::Confirmed->value];
+        $only = CurrentShop::onlyStaffId();   // staff who can only see their own clients
+        $mine = fn ($q) => $only !== null ? $q->where('staff_id', $only) : $q;
 
         return [
+            'canAdd' => $only === null,
             'customers' => Customer::where('shop_id', $shop->id)
+                ->when($only !== null, fn ($q) => $q->whereHas('bookings', fn ($b) => $b->where('staff_id', $only)))
                 ->when($term !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', "%{$term}%")->orWhere('email', 'like', "%{$term}%")->orWhere('phone', 'like', "%{$term}%")))
-                ->withCount(['bookings as visits_count' => fn ($q) => $q->whereIn('status', $counted)->where('starts_at', '<', now())])
-                ->withCount(['bookings as no_shows_count' => fn ($q) => $q->where('status', BookingStatus::NoShow)])
-                ->withMax(['bookings as last_visit' => fn ($q) => $q->whereIn('status', $counted)->where('starts_at', '<', now())], 'starts_at')
-                ->withMin(['bookings as next_visit' => fn ($q) => $q->where('status', BookingStatus::Confirmed)->where('starts_at', '>=', now())], 'starts_at')
+                ->withCount(['bookings as visits_count' => fn ($q) => $mine($q)->whereIn('status', $counted)->where('starts_at', '<', now())])
+                ->withCount(['bookings as no_shows_count' => fn ($q) => $mine($q)->where('status', BookingStatus::NoShow)])
+                ->withMax(['bookings as last_visit' => fn ($q) => $mine($q)->whereIn('status', $counted)->where('starts_at', '<', now())], 'starts_at')
+                ->withMin(['bookings as next_visit' => fn ($q) => $mine($q)->where('status', BookingStatus::Confirmed)->where('starts_at', '>=', now())], 'starts_at')
                 ->orderBy('name')
                 ->paginate(30),
             'tz' => $shop->timezone,
@@ -65,7 +70,9 @@ new #[Title('Clients')] class extends Component {
 <div class="space-y-6">
     <div class="flex items-center justify-between">
         <flux:heading size="xl">Clients</flux:heading>
-        <flux:button variant="primary" icon="plus" wire:click="$set('showNew', true)">Add client</flux:button>
+        @if ($canAdd)
+            <flux:button variant="primary" icon="plus" wire:click="$set('showNew', true)">Add client</flux:button>
+        @endif
     </div>
 
     <div class="max-w-sm">
@@ -106,6 +113,7 @@ new #[Title('Clients')] class extends Component {
 
     {{ $customers->links() }}
 
+    @if ($canAdd)
     <flux:modal wire:model.self="showNew" class="w-full max-w-md">
         <form wire:submit="create" class="space-y-4">
             <flux:heading size="lg">Add client</flux:heading>
@@ -119,4 +127,5 @@ new #[Title('Clients')] class extends Component {
             </div>
         </form>
     </flux:modal>
+    @endif
 </div>
