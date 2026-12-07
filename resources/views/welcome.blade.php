@@ -22,12 +22,7 @@
 
         <div class="mx-auto grid max-w-6xl grid-cols-1 items-center gap-14 px-4 py-20 sm:py-24 lg:grid-cols-[1.1fr_0.9fr] lg:py-28">
             <div class="min-w-0">
-                <span class="inline-flex items-center gap-2 rounded-full border border-brand/20 bg-white px-3 py-1 text-xs font-semibold text-brand shadow-sm dark:border-white/15 dark:bg-white/5 dark:text-brand-light">
-                    {{-- The types on offer (admin → Business types), so a new one shows up here by itself. --}}
-                    <span class="size-1.5 shrink-0 rounded-full bg-brand dark:bg-brand-light"></span> {{ implode(' · ', array_slice(\App\Models\BusinessType::plurals(), 0, 4)) }}
-                </span>
-
-                <h1 class="mt-6 text-4xl font-extrabold tracking-tight sm:text-6xl sm:leading-[1.05]">
+                <h1 class="text-4xl font-extrabold tracking-tight sm:text-6xl sm:leading-[1.05]">
                     Find a time. Tap it.<br>
                     <span class="text-brand dark:text-brand-light">Booked. Done.</span>
                 </h1>

@@ -18,6 +18,4 @@ Schedule::command('bookings:send-rebook-reminders')->dailyAt('10:30')->withoutOv
 Schedule::command('calendars:sync')->everyFifteenMinutes()->withoutOverlapping()->runInBackground();
 Schedule::call(fn () => \App\Services\Waitlist::prune())->dailyAt('03:30')->name('waitlist-prune');
 
-// Emails go out from the queue. Shared hosting has no long-running worker, so the scheduler
-// starts one each minute that stops when the queue is empty (retries wait for a later run).
-Schedule::command('queue:work --stop-when-empty --max-time=50')->everyMinute()->withoutOverlapping()->runInBackground();
+// Emails go out from the queue, worked by a Forge background process (php artisan queue:work).

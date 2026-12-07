@@ -36,9 +36,9 @@ class FakeStripe implements ClientInterface
     }
 
     /** Answer requests to $path (regex allowed, e.g. '/v1/prices/[^/]+'); later routes win. */
-    public function on(string $method, string $path, array|callable $response): static
+    public function on(string $method, string $path, array|callable $response, int $status = 200): static
     {
-        array_unshift($this->routes, ['method' => strtolower($method), 'pattern' => $path, 'response' => $response]);
+        array_unshift($this->routes, ['method' => strtolower($method), 'pattern' => $path, 'response' => $response, 'status' => $status]);
 
         return $this;
     }
@@ -52,7 +52,7 @@ class FakeStripe implements ClientInterface
             if ($route['method'] === strtolower($method) && preg_match('#^'.$route['pattern'].'$#', $path, $matches)) {
                 $body = is_callable($route['response']) ? ($route['response'])($params, $matches) : $route['response'];
 
-                return [json_encode($body), 200, []];
+                return [json_encode($body), $route['status'], []];
             }
         }
 

@@ -14,14 +14,17 @@ use Livewire\Volt\Component;
 new #[Layout('components.layouts.admin'), Title('System health')] class extends Component {
     /** Scheduled tasks (routes/console.php), and how long since their last run before it's a worry (minutes). */
     private const TASKS = [
-        'queue:work' => ['Sends queued emails', 10],
         'bookings:expire-holds' => ['Releases unpaid deposit holds', 20],
         'bookings:send-reminders' => ['Sends appointment reminders', 60],
+        'calendars:sync' => ['Syncs staff calendars', 60],
+        'bookings:request-reviews' => ['Asks clients for reviews', 180],
         'billing:apply-price-changes' => ['Applies scheduled price changes', 180],
         'billing:sync' => ['Checks subscriptions with Stripe', 26 * 60],
         'analytics:rollup' => ['Totals website visits', 26 * 60],
         'platform:snapshot' => ['Records revenue history', 26 * 60],
         'shops:nudge' => ['Sends setup reminders', 26 * 60],
+        'bookings:send-rebook-reminders' => ['Sends rebooking reminders', 26 * 60],
+        'waitlist-prune' => ['Clears old waitlist entries', 26 * 60],
     ];
 
     public function retryJob(string $uuid): void

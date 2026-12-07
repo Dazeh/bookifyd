@@ -12,6 +12,7 @@ use App\Notifications\SubscriptionPriceChanging;
 use App\Support\PlatformSettings;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Stripe\StripeClient;
 use Stripe\Subscription;
 
@@ -455,9 +456,16 @@ class BillingService
         $currency = $previous['currency'] ?? strtolower($currency);
 
         // Keep every price under one Stripe product so invoices and reports stay together.
-        $product = config('billing.base_price')
-            ? $client->prices->retrieve(config('billing.base_price'))->product
-            : $client->products->create(['name' => config('app.name').' subscription'])->id;
+        // A saved price Stripe doesn't know (e.g. a sandbox one after switching to live keys) starts a new product.
+        $product = null;
+        if ($current = config('billing.base_price')) {
+            try {
+                $product = $client->prices->retrieve($current)->product;
+            } catch (\Stripe\Exception\InvalidRequestException $e) {
+                Log::warning('Billing: saved price not found in Stripe, starting a new product', ['price' => $current, 'error' => $e->getMessage()]);
+            }
+        }
+        $product ??= $client->products->create(['name' => config('app.name').' subscription'])->id;
 
         $basePrice = $this->createPrice($product, $base, $currency, 'base', 'Monthly plan');
         $extraPrice = $this->createPrice($product, $extra, $currency, 'extra_barber', 'Extra team member');

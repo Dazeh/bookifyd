@@ -462,6 +462,22 @@ class BillingTest extends TestCase
         $this->assertSame('price_extra', $this->stripe->sent('post', '/v1/subscription_items')[0]['price']);
     }
 
+    public function test_a_saved_price_stripe_does_not_know_starts_a_new_product(): void
+    {
+        // e.g. a sandbox price still saved after switching to live keys.
+        config(['billing.base_price' => 'price_sandbox']);
+        $this->fakePriceChanges();
+        $this->stripe
+            ->on('get', '/v1/prices/price_sandbox', ['error' => ['type' => 'invalid_request_error', 'code' => 'resource_missing', 'message' => "No such price: 'price_sandbox'"]], 404)
+            ->on('post', '/v1/products', ['id' => 'prod_live', 'object' => 'product']);
+
+        app(\App\Services\BillingService::class)->changePrices(2500, 800, 'new');
+
+        $this->assertCount(1, $this->stripe->sent('post', '/v1/products'));
+        $this->assertSame('prod_live', $this->stripe->sent('post', '/v1/prices')[0]['product']);
+        $this->assertSame('price_new_1', config('billing.base_price'));
+    }
+
     public function test_plan_settings_can_be_changed(): void
     {
         $this->actingAs($this->admin());
