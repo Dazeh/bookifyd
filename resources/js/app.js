@@ -65,3 +65,13 @@ window.siteMap = async (element, { pin = null, colour = '#7c3aed', picker = fals
 
     return { setPin };
 };
+
+/**
+ * A QR code, drawn as SVG into an element: the two-factor login setup (settings → Two-factor login).
+ * The library is only downloaded on pages that show one.
+ */
+window.drawQr = async (element, text) => {
+    const { default: QRCode } = await import('qrcode');
+    element.innerHTML = await QRCode.toString(text, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
+    element.querySelector('svg')?.setAttribute('class', 'size-full');
+};

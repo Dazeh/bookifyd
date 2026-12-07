@@ -226,6 +226,10 @@
             We'll reply within one month. For a business's client records, we'll pass your request to that business and help it respond.
         </p>
         <p>
+            If you have an account, you can also download a copy of your information yourself, at any time, from your account settings
+            ("Download my data"), and delete your account there.
+        </p>
+        <p>
             If you're unhappy with how we've handled your information, you can complain to the UK's Information Commissioner's Office
             (<a href="https://ico.org.uk" target="_blank" rel="noopener">ico.org.uk</a>). If you live in the Republic of Ireland you can also contact the
             Data Protection Commission (<a href="https://www.dataprotection.ie" target="_blank" rel="noopener">dataprotection.ie</a>).
@@ -234,7 +238,7 @@
 
         <h2>8. Keeping it safe</h2>
         <p>
-            Everything is sent over encrypted connections, passwords are stored scrambled, access within a business is limited to its own team, and
+            Everything is sent over encrypted connections, passwords are stored scrambled, you can turn on two-factor login (a code from your phone as well as your password), access within a business is limited to its own team, and
             card payments are handled entirely by Stripe. Our own staff only open someone's account to help with a problem or keep the service safe,
             and every time they do is recorded. No system is perfectly secure, but if something went wrong that put your information at risk,
             we'd tell you and the regulator as the law requires.

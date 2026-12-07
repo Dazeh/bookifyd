@@ -25,7 +25,20 @@ new #[Layout('components.layouts.admin'), Title('System health')] class extends 
         'shops:nudge' => ['Sends setup reminders', 26 * 60],
         'bookings:send-rebook-reminders' => ['Sends rebooking reminders', 26 * 60],
         'waitlist-prune' => ['Clears old waitlist entries', 26 * 60],
+        'model:prune' => ['Forgets old errors', 26 * 60],
     ];
+
+    public function resolveError(int $id): void
+    {
+        \App\Models\ErrorReport::whereKey($id)->update(['resolved_at' => now()]);
+        Flux::toast("Marked as fixed. You'll hear if it happens again.", variant: 'success');
+    }
+
+    public function resolveAllErrors(): void
+    {
+        \App\Models\ErrorReport::open()->update(['resolved_at' => now()]);
+        Flux::toast('All marked as fixed.', variant: 'success');
+    }
 
     public function retryJob(string $uuid): void
     {
@@ -78,6 +91,8 @@ new #[Layout('components.layouts.admin'), Title('System health')] class extends 
                 'at' => \Illuminate\Support\Carbon::parse($job->failed_at),
             ]),
             'failedCount' => DB::table('failed_jobs')->count(),
+            'errorReports' => \App\Models\ErrorReport::open()->latest('last_seen_at')->take(25)->get(),
+            'errorsToday' => \App\Models\ErrorReport::open()->where('last_seen_at', '>=', now()->subDay())->count(),
             'webhooks' => [
                 'Platform (subscriptions)' => [Health::get('webhook:platform'), (bool) config('services.stripe.webhook_secret')],
                 'Connect (deposits)' => [Health::get('webhook:connect'), (bool) config('services.stripe.connect_webhook_secret')],
@@ -134,7 +149,7 @@ new #[Layout('components.layouts.admin'), Title('System health')] class extends 
     </div>
 
     {{-- Headline --}}
-    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <div class="rounded-xl border p-5 {{ $schedulerOk ? 'border-zinc-200 dark:border-zinc-700' : 'border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950/40' }}">
             <flux:text class="text-sm">Scheduler (cron job)</flux:text>
             <div class="mt-1 flex items-center gap-2 text-xl font-semibold">
@@ -153,6 +168,11 @@ new #[Layout('components.layouts.admin'), Title('System health')] class extends 
             <div class="mt-1 text-xl font-semibold tabular-nums">{{ number_format($failedCount) }}</div>
             <flux:text class="mt-1 text-xs">{{ $emailsFailed }} failed {{ Str::plural('email', $emailsFailed) }} in 24 hours</flux:text>
         </div>
+        <a href="#errors" class="rounded-xl border p-5 {{ $errorsToday ? 'border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950/40' : 'border-zinc-200 dark:border-zinc-700' }}">
+            <flux:text class="text-sm">Errors</flux:text>
+            <div class="mt-1 text-xl font-semibold tabular-nums">{{ number_format($errorsToday) }}</div>
+            <flux:text class="mt-1 text-xs">in the last 24 hours · {{ $errorReports->count() }} not yet fixed</flux:text>
+        </a>
         <div class="rounded-xl border border-zinc-200 p-5 dark:border-zinc-700">
             <flux:text class="text-sm">Uploads</flux:text>
             <div class="mt-1 text-xl font-semibold tabular-nums">{{ $bytes($storage['uploads']) }}</div>
@@ -222,6 +242,38 @@ new #[Layout('components.layouts.admin'), Title('System health')] class extends 
             </section>
         </div>
     </div>
+
+    <section id="errors" class="scroll-mt-20">
+        <div class="flex items-center justify-between gap-3">
+            <flux:heading size="lg">Errors</flux:heading>
+            @if ($errorReports->isNotEmpty())
+                <flux:button size="sm" icon="check" wire:click="resolveAllErrors" wire:confirm="Mark every error as fixed?">Mark all fixed</flux:button>
+            @endif
+        </div>
+        <flux:text class="text-sm">Things that went wrong for someone using the site. Admins are emailed about each one, at most once an hour. Mark one fixed once it's sorted: if it happens again, it comes back.</flux:text>
+        <div class="mt-3 divide-y divide-zinc-200 rounded-xl border border-zinc-200 dark:divide-zinc-700 dark:border-zinc-700">
+            @forelse ($errorReports as $error)
+                <details class="group px-4 py-3 text-sm" wire:key="error-{{ $error->id }}">
+                    <summary class="flex cursor-pointer list-none flex-wrap items-start justify-between gap-3 [&::-webkit-details-marker]:hidden">
+                        <span class="min-w-0 flex-1">
+                            <span class="font-medium">{{ class_basename($error->class) }}</span>
+                            <span class="text-xs text-zinc-500">· {{ $error->count }} {{ Str::plural('time', $error->count) }} · last {{ $error->last_seen_at->diffForHumans() }}</span>
+                            <span class="block break-words text-xs text-red-600 dark:text-red-400">{{ Str::limit($error->message, 300) }}</span>
+                            <span class="block truncate font-mono text-xs text-zinc-500">{{ $error->location() }}</span>
+                        </span>
+                        <flux:button size="sm" variant="ghost" icon="check" wire:click.prevent="resolveError({{ $error->id }})">Fixed</flux:button>
+                    </summary>
+                    <div class="mt-3 space-y-2 text-xs">
+                        <div><span class="text-zinc-500">Last on:</span> <span class="break-all">{{ $error->url }}</span></div>
+                        <div><span class="text-zinc-500">First seen:</span> {{ $error->first_seen_at->timezone('Europe/London')->format('j M Y, H:i') }}@if ($error->user_id) · <span class="text-zinc-500">User #</span>{{ $error->user_id }}@endif</div>
+                        <pre class="max-h-72 overflow-auto rounded-lg bg-zinc-100 p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap dark:bg-zinc-800">{{ $error->trace }}</pre>
+                    </div>
+                </details>
+            @empty
+                <div class="px-4 py-6 text-center text-sm text-zinc-500">No errors. 🎉</div>
+            @endforelse
+        </div>
+    </section>
 
     <section>
         <div class="flex items-center justify-between gap-3">

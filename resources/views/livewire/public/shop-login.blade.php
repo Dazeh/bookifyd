@@ -60,12 +60,22 @@ new class extends Component {
             throw ValidationException::withMessages(['email' => __('auth.throttle', ['seconds' => RateLimiter::availableIn($key), 'minutes' => ceil(RateLimiter::availableIn($key) / 60)])]);
         }
 
-        if (! Auth::attempt(['email' => $this->email, 'password' => $this->password], $this->remember)) {
+        // Check the password without logging in yet: with two-factor login on, a code comes first.
+        if (! Auth::validate(['email' => $this->email, 'password' => $this->password])) {
             RateLimiter::hit($key);
             throw ValidationException::withMessages(['email' => __('auth.failed')]);
         }
 
         RateLimiter::clear($key);
+        $user = Auth::getLastAttempted();
+
+        if (\App\Support\TwoFactorLogin::start($user, $this->remember, $this->destination())) {
+            $this->redirect(MainSite::route('two-factor.login'));
+
+            return;
+        }
+
+        Auth::login($user, $this->remember);
         Session::regenerate();
         $this->redirect($this->destination());
     }

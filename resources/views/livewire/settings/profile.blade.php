@@ -121,6 +121,15 @@ new class extends Component {
             </div>
         @endif
 
+        <div class="my-10 space-y-3">
+            <flux:heading size="lg">Your data</flux:heading>
+            <flux:text>
+                Download a copy of the information {{ config('app.name') }} holds about you: your account, bookings, reviews and the businesses
+                you own or work at. For anything a business keeps about you as its client, ask that business.
+            </flux:text>
+            <flux:button icon="arrow-down-tray" :href="route('settings.export')">Download my data</flux:button>
+        </div>
+
         <livewire:settings.delete-user-form />
     </x-settings.layout>
 </section>

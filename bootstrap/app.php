@@ -24,5 +24,6 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [\App\Http\Middleware\KeepShopSubdomainsOnShopSite::class]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
-        //
+        // Keep a record of errors and email the admins (admin → System → Errors). They're still logged as usual.
+        $exceptions->report(fn (\Throwable $e) => \App\Support\ErrorMonitor::record($e));
     })->create();

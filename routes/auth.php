@@ -17,6 +17,10 @@ Route::middleware('guest')->group(function () {
     Volt::route('reset-password/{token}', 'auth.reset-password')
         ->name('password.reset');
 
+    // The code step of logging in, for people with two-factor login on (App\Support\TwoFactorLogin).
+    Volt::route('two-factor-challenge', 'auth.two-factor-challenge')
+        ->name('two-factor.login');
+
 });
 
 Route::middleware('auth')->group(function () {

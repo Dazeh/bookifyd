@@ -17,6 +17,7 @@ Disallow: /login
 Disallow: /register
 Disallow: /forgot-password
 Disallow: /reset-password
+Disallow: /two-factor-challenge
 Disallow: /report/
 Disallow: /email/
 

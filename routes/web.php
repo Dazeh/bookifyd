@@ -146,6 +146,8 @@ Route::middleware(['auth'])->group(function () {
     Volt::route('settings/profile', 'settings.profile')->name('settings.profile');
     Volt::route('settings/password', 'settings.password')->middleware('not-impersonating')->name('settings.password');
     Volt::route('settings/appearance', 'settings.appearance')->name('settings.appearance');
+    Volt::route('settings/two-factor', 'settings.two-factor')->middleware('not-impersonating')->name('settings.two-factor');
+    Route::get('settings/export', \App\Http\Controllers\DataExportController::class)->middleware(['not-impersonating', 'throttle:5,1'])->name('settings.export');
 });
 
 /*

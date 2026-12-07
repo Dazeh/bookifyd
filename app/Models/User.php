@@ -35,6 +35,8 @@ class User extends Authenticatable // implements MustVerifyEmail
     protected $hidden = [
         'password',
         'remember_token',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
     ];
 
     /**
@@ -49,6 +51,9 @@ class User extends Authenticatable // implements MustVerifyEmail
             'password' => 'hashed',
             'is_admin' => 'boolean',
             'email_opt_out_at' => 'datetime',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery_codes' => 'encrypted:array',
+            'two_factor_confirmed_at' => 'datetime',
         ];
     }
 
@@ -61,6 +66,59 @@ class User extends Authenticatable // implements MustVerifyEmail
             ->explode(' ')
             ->map(fn (string $name) => Str::of($name)->substr(0, 1))
             ->implode('');
+    }
+
+    /** Two-factor login is on: a code from their authenticator app is needed after the password. */
+    public function hasTwoFactor(): bool
+    {
+        return $this->two_factor_secret !== null && $this->two_factor_confirmed_at !== null;
+    }
+
+    /** Check a six-digit code from their app, or one of their recovery codes (each works once). */
+    public function verifyTwoFactorCode(string $code): bool
+    {
+        if (! $this->two_factor_secret) {
+            return false;
+        }
+
+        $step = \App\Support\Totp::verify($this->two_factor_secret, $code, $this->two_factor_last_step);
+        if ($step !== null) {
+            $this->forceFill(['two_factor_last_step' => $step])->save();
+
+            return true;
+        }
+
+        $code = strtolower(trim($code));
+        $codes = $this->two_factor_recovery_codes ?? [];
+        foreach ($codes as $i => $recovery) {
+            if ($code !== '' && hash_equals($recovery, $code)) {
+                unset($codes[$i]);
+                $this->forceFill(['two_factor_recovery_codes' => array_values($codes)])->save();
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Eight new single-use recovery codes, replacing any old ones. Returns them to show once. */
+    public function newRecoveryCodes(): array
+    {
+        $codes = collect(range(1, 8))->map(fn () => strtolower(Str::random(5).'-'.Str::random(5)))->all();
+        $this->forceFill(['two_factor_recovery_codes' => $codes])->save();
+
+        return $codes;
+    }
+
+    public function disableTwoFactor(): void
+    {
+        $this->forceFill([
+            'two_factor_secret' => null,
+            'two_factor_recovery_codes' => null,
+            'two_factor_confirmed_at' => null,
+            'two_factor_last_step' => null,
+        ])->save();
     }
 
     /** Owner admins can do everything; support admins can look, help and log in as users, but not change prices, settings or money. */
