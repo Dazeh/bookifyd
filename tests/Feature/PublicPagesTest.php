@@ -19,14 +19,15 @@ class PublicPagesTest extends TestCase
         $this->get(route('explore', ['q' => 'newry']))->assertOk()->assertSee('Visible Barbers')->assertDontSee('Hidden Barbers');
     }
 
-    public function test_home_shows_popular_towns_and_the_plan(): void
+    public function test_home_is_for_businesses_and_shows_the_plan(): void
     {
-        Shop::factory()->count(2)->create(['city' => 'Newry']);
         Shop::factory()->create(['city' => 'Hidden Town', 'is_published' => false]);
 
-        // Billing off: the plan is free.
+        // Billing off: the plan is free. No search box: the page is aimed at businesses.
         $this->get('/')->assertOk()
-            ->assertSee(route('explore', ['q' => 'Newry']), false)
+            ->assertSee('not your phone.')
+            ->assertSee('Get started free')
+            ->assertDontSee('name="q"', false)
             ->assertDontSee('Hidden Town')
             ->assertSee('Free while we\'re getting started', false);
 
@@ -58,7 +59,7 @@ class PublicPagesTest extends TestCase
         $search()->set('q', 'nothing like this')->assertSee('No businesses match')->call('clearFilters')->assertSee('Polished Nails');
 
         $this->get(route('explore', ['type' => 'nail_salon']))->assertOk()->assertSee('Polished Nails')->assertDontSee('Sharp Fade');
-        $this->get('/')->assertSee(route('explore', ['type' => 'nail_salon']), false)->assertSee('Nail salons');
+        $this->get('/')->assertSee('Made for')->assertSee('Nail salons');
     }
 
     public function test_the_sitemap_lists_public_pages_and_visible_shops_with_their_services(): void
