@@ -42,6 +42,7 @@ if ($shopDomain = config('booking.shop_domain')) {
 */
 
 Route::get('/', HomeController::class)->name('home');
+Route::get('sitemap.xml', \App\Http\Controllers\SitemapController::class)->name('sitemap');
 
 // The dashboard as an installable app (Add to Home Screen).
 Route::get('manifest.webmanifest', fn () => response()->json([

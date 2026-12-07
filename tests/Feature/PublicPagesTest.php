@@ -60,4 +60,20 @@ class PublicPagesTest extends TestCase
         $this->get(route('explore', ['type' => 'nail_salon']))->assertOk()->assertSee('Polished Nails')->assertDontSee('Sharp Fade');
         $this->get('/')->assertSee(route('explore', ['type' => 'nail_salon']), false)->assertSee('Nail salons');
     }
+
+    public function test_the_sitemap_lists_public_pages_and_visible_shops_with_their_services(): void
+    {
+        $shop = Shop::factory()->create(['slug' => 'sharp-fade']);
+        \App\Models\Service::factory()->for($shop)->create(['name' => 'Skin fade']);
+        \App\Models\Service::factory()->for($shop)->create(['name' => 'Old cut', 'is_active' => false]);
+        Shop::factory()->create(['slug' => 'hidden-cuts', 'is_published' => false]);
+
+        $this->get('/sitemap.xml')->assertOk()
+            ->assertHeader('Content-Type', 'application/xml; charset=UTF-8')
+            ->assertSee(route('explore'), false)
+            ->assertSee($shop->bookingUrl(), false)
+            ->assertSee($shop->serviceUrl($shop->services()->where('name', 'Skin fade')->first()), false)
+            ->assertDontSee('old-cut')
+            ->assertDontSee('hidden-cuts');
+    }
 }

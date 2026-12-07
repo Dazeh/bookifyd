@@ -1,4 +1,22 @@
-# Keep all crawlers out while the site is being built.
-# To open the site up later, change "Disallow: /" to "Disallow:".
+# The public pages (home, explore, shop sites and their services) are open to crawlers.
+# Signed-in areas and clients' own booking links are kept out.
+# This file is served on bookifyd.com and on every shop subdomain.
 User-agent: *
-Disallow: /
+Disallow: /dashboard
+Disallow: /admin
+Disallow: /settings
+Disallow: /my-bookings
+Disallow: /get-started
+Disallow: /shop/
+Disallow: /booking/
+Disallow: /clients/
+Disallow: /calendar/
+Disallow: /join/
+Disallow: /team/
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /report/
+
+Sitemap: https://bookifyd.com/sitemap.xml
