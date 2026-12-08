@@ -25,7 +25,7 @@ class SitemapController extends Controller
                 ->merge(collect(array_keys(BusinessType::plurals()))
                     ->map(fn ($type) => ['loc' => MainSite::route('explore', ['type' => $type]), 'lastmod' => null]));
 
-            Shop::published()
+            Shop::listed()
                 ->with(['services' => fn ($q) => $q->active()->bookableAlone()])
                 ->orderBy('id')
                 ->each(function (Shop $shop) use ($urls) {

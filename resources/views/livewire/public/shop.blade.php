@@ -147,7 +147,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
         // A service's own link (/book/skin-fade) gets its own title, description and canonical address.
         $service = $this->serviceId ? $this->service : null;
 
-        $view->layoutData(['shop' => $this->shop, 'site' => $this->site, 'preview' => $this->preview, 'service' => $service, 'indexed' => true])
+        $view->layoutData(['shop' => $this->shop, 'site' => $this->site, 'preview' => $this->preview, 'service' => $service, 'indexed' => ! $this->shop->is_demo])
             ->title($service ? $service->name.' – '.$this->shop->name : $this->site->pageTitle());
     }
 

@@ -18,6 +18,14 @@ new #[Title('Set up your business')] class extends Component {
     public string $city = '';
     public string $postcode = '';
     public bool $i_work_here = true;
+
+    /** Admins only: a demo shop (see Shop::scopeListed). */
+    public bool $demo = false;
+
+    /** Admins only: set it up for someone else (an existing account, or a new one made here). Blank: the admin. */
+    public string $owner_email = '';
+    public string $owner_name = '';
+    public bool $owner_welcome = true;
     public string $template = 'barber';
 
     /** The invite code from the link they came in on (see the 'referral' route). */
@@ -152,16 +160,33 @@ new #[Title('Set up your business')] class extends Component {
             'template' => ['required', 'in:'.implode(',', array_keys(self::TEMPLATES))],
         ]);
 
-        $user = Auth::user();
+        $admin = Auth::user()->is_admin ? Auth::user() : null;
+        $ownerEmail = \Illuminate\Support\Str::lower(trim($this->owner_email));
+        $forSomeoneElse = $admin && $ownerEmail !== '' && $ownerEmail !== $admin->email;
+        $existingOwner = null;
 
-        $shop = DB::transaction(function () use ($validated, $user) {
+        if ($forSomeoneElse) {
+            $this->validate(['owner_email' => ['email', 'max:255']], [], ['owner_email' => "owner's email"]);
+            $existingOwner = \App\Models\User::where('email', $ownerEmail)->first();
+            if (! $existingOwner) {
+                $this->validate(['owner_name' => ['required', 'string', 'max:255']], ['owner_name.required' => "There's no account with that email yet. Add their name to make one."]);
+            }
+        }
+
+        $shop = DB::transaction(function () use ($validated, $forSomeoneElse, $existingOwner, $ownerEmail) {
+            $user = ! $forSomeoneElse ? Auth::user()
+                : ($existingOwner ?? \App\Support\AdminAccounts::create($this->owner_name, $ownerEmail, welcome: false));
+
             $shop = new Shop(collect($validated)->except('template')->all());
             $shop->slug = Shop::uniqueSlug($validated['name']);
             $shop->email = $user->email;
             $shop->owner_id = $user->id;
+            if ($this->demo && Auth::user()->is_admin) {
+                $shop->forceFill(['is_demo' => true, 'billing_exempt' => true]);
+            }
             $shop->save();
 
-            if ($inviter = $this->invitedBy) {
+            if (! $shop->is_demo && ! $forSomeoneElse && $inviter = $this->invitedBy) {
                 \App\Models\Referral::create(['referrer_shop_id' => $inviter->id, 'referred_shop_id' => $shop->id]);
             }
 
@@ -199,10 +224,32 @@ new #[Title('Set up your business')] class extends Component {
             return $shop;
         });
 
+        // A new owner gets a link to choose their password.
+        if ($forSomeoneElse && ! $existingOwner && $this->owner_welcome) {
+            \App\Support\AdminAccounts::sendWelcome($shop->owner, $shop->name);
+        }
+
+        if ($forSomeoneElse) {
+            if ($shop->is_demo && app(\App\Services\DemoData::class)->canFill($shop)) {
+                app(\App\Services\DemoData::class)->fill($shop);
+            }
+            session()->flash('status', "{$shop->name} is set up for {$shop->owner->name}."
+                .(! $existingOwner ? ($this->owner_welcome ? ' Their new account has been emailed a link to choose a password.' : ' Their account has been made.') : ''));
+            $this->redirectRoute('admin.shops.show', $shop, navigate: true);
+
+            return;
+        }
+
         CurrentShop::set($shop);
         \Illuminate\Support\Facades\Cookie::queue(\Illuminate\Support\Facades\Cookie::forget(\App\Models\Referral::COOKIE));
 
         session()->flash('status', 'Your business is set up! Check your services, team and hours, then publish your website.');
+
+        // A demo starts busy: a year of made-up bookings, clients and reviews (refresh or remove them in Admin).
+        if ($shop->is_demo && app(\App\Services\DemoData::class)->canFill($shop)) {
+            app(\App\Services\DemoData::class)->fill($shop);
+            session()->flash('status', 'Your demo business is set up, with a year of made-up bookings. Publish the website when you are ready to share the link.');
+        }
 
         // With billing on, the next step is adding a card to start the free trial.
         $this->redirectRoute($shop->isSubscribed() ? 'dashboard' : 'dashboard.billing', navigate: true);
@@ -302,6 +349,25 @@ new #[Title('Set up your business')] class extends Component {
                 <flux:switch wire:model="i_work_here" :label="'I see clients myself'"
                     :description="'Adds you to the team as '.(preg_match('/^[aeiou]/i', $this->staffNoun) ? 'an ' : 'a ').$this->staffNoun.', so clients can book with you. Leave it off if you only manage the business.'" />
             </section>
+
+            @if (auth()->user()->is_admin)
+                <section class="{{ $card }} space-y-5 border-dashed p-5 sm:p-6">
+                    <div>
+                        <flux:heading size="lg">Admin options</flux:heading>
+                        <flux:text class="mt-1 text-sm">Only platform admins see this.</flux:text>
+                    </div>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <flux:input wire:model="owner_email" type="email" label="Owner's email" placeholder="{{ auth()->user()->email }}"
+                            description="Leave blank to own it yourself. If they don't have an account, one is made." />
+                        <flux:input wire:model="owner_name" label="Owner's name" description="Only needed for a new account." />
+                    </div>
+                    <flux:checkbox wire:model="owner_welcome" label="Email a new owner a link to choose their password" />
+                    <flux:text class="text-sm">With an owner set, "I see clients myself" adds the owner to the team, not you.</flux:text>
+                    <flux:separator variant="subtle" />
+                    <flux:switch wire:model="demo" label="Demo shop"
+                        description="For showing people what a site looks like. It won't appear in search, on the homepage or in search engines, and it's free. It starts with a year of made-up bookings, clients and reviews. Anyone with the link can still open it." />
+                </section>
+            @endif
 
             <div class="flex flex-wrap items-center gap-4">
                 <flux:button type="submit" variant="primary" icon-trailing="arrow-right">Create my business</flux:button>

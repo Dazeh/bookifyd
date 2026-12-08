@@ -24,6 +24,12 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
 
     public int $freeMonths = 1;
 
+    // "Change owner"
+    public string $newOwnerEmail = '';
+    public string $newOwnerName = '';
+    public bool $newOwnerWelcome = true;
+    public bool $passTeamPlace = true;
+
     public function mount(Shop $shop): void
     {
         $this->shop = $shop;
@@ -63,6 +69,88 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
         $this->ownerOnly();
         $this->shop->forceFill(['billing_exempt' => ! $this->shop->billing_exempt])->save();
         Flux::toast($this->shop->billing_exempt ? 'This shop is now free.' : 'This shop pays again.', variant: 'success');
+    }
+
+    /** A demo: kept out of search and listings (shown by link only) and free. */
+    public function toggleDemo(): void
+    {
+        $this->ownerOnly();
+        $demo = ! $this->shop->is_demo;
+        $this->shop->forceFill(['is_demo' => $demo] + ($demo ? ['billing_exempt' => true] : []))->save();
+        Flux::toast($demo ? 'Now a demo: hidden from search, and free.' : 'No longer a demo: it shows in search once published.', variant: 'success');
+    }
+
+    /** Demo shops only: a year of made-up bookings, clients and reviews (replacing any from before). */
+    public function fillDemo(\App\Services\DemoData $demo): void
+    {
+        $this->ownerOnly();
+        abort_unless($this->shop->is_demo, 403);
+
+        if (! $demo->canFill($this->shop)) {
+            Flux::toast('Add a service and a team member who does it first.', variant: 'danger');
+
+            return;
+        }
+
+        $made = $demo->fill($this->shop);
+        Flux::toast("Added {$made['bookings']} bookings, {$made['clients']} clients and {$made['reviews']} reviews.", variant: 'success');
+    }
+
+    public function clearDemo(\App\Services\DemoData $demo): void
+    {
+        $this->ownerOnly();
+        $demo->clear($this->shop);
+        Flux::toast('Demo bookings, clients and reviews removed.', variant: 'success');
+    }
+
+    /**
+     * Hand the shop to someone else: an existing account, or a new one made here. Handy for a demo
+     * built under an admin's account that becomes a client's real shop.
+     */
+    public function changeOwner(): void
+    {
+        $this->ownerOnly();
+        $this->validate(['newOwnerEmail' => ['required', 'email', 'max:255']], [], ['newOwnerEmail' => 'email']);
+
+        $email = \Illuminate\Support\Str::lower(trim($this->newOwnerEmail));
+        $old = $this->shop->owner;
+        if ($email === \Illuminate\Support\Str::lower($old->email)) {
+            $this->addError('newOwnerEmail', 'They already own it.');
+
+            return;
+        }
+
+        $existing = \App\Models\User::where('email', $email)->first();
+        if (! $existing) {
+            $this->validate(['newOwnerName' => ['required', 'string', 'max:255']], ['newOwnerName.required' => "There's no account with that email yet. Add their name to make one."]);
+        }
+
+        $new = \Illuminate\Support\Facades\DB::transaction(function () use ($existing, $email, $old) {
+            $new = $existing ?? \App\Support\AdminAccounts::create($this->newOwnerName, $email, welcome: false);
+
+            // The old owner's place in the team (their bookings, hours and services) becomes the new owner's.
+            $oldStaff = $this->shop->staff()->where('user_id', $old->id)->first();
+            if ($this->passTeamPlace && $oldStaff && ! $this->shop->staff()->where('user_id', $new->id)->exists()) {
+                $oldStaff->forceFill(['name' => $new->name, 'email' => $new->email, 'user_id' => $new->id])->save();
+            }
+
+            $this->shop->forceFill([
+                'owner_id' => $new->id,
+                'email' => $this->shop->email === $old->email ? $new->email : $this->shop->email,
+            ])->save();
+
+            return $new;
+        });
+
+        if (! $existing && $this->newOwnerWelcome) {
+            \App\Support\AdminAccounts::sendWelcome($new, $this->shop->name);
+        }
+
+        ActivityLog::record('admin.owner_changed', "Changed the owner from {$old->name} to {$new->name}", $this->shop);
+        $this->shop->refresh();
+        $this->reset('newOwnerEmail', 'newOwnerName', 'newOwnerWelcome', 'passTeamPlace');
+        Flux::modal('change-owner')->close();
+        Flux::toast("{$new->name} now owns {$this->shop->name}.".(! $existing && $this->newOwnerWelcome ? ' They have been emailed a link to choose a password.' : ''), variant: 'success');
     }
 
     /** Text reminders for this shop, while texts are on for chosen shops only. */
@@ -149,6 +237,7 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
             'stripe' => $stripe,
             'team' => $shop->staff()->with('user')->get(),
             'isOwnerAdmin' => auth()->user()->isAdminOwner(),
+            'hasDemoData' => app(\App\Services\DemoData::class)->hasDemoData($shop),
             'gaps' => $shop->setupGaps(),
             'flags' => $shop->qualityFlags(),
             'timeline' => ActivityLog::with('actor:id,name')->where('shop_id', $shop->id)->latest('id')->take(40)->get(),
@@ -239,7 +328,14 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
             <dl class="mt-4 space-y-2 text-sm">
                 <div class="flex justify-between gap-4">
                     <dt class="text-zinc-500">Owner</dt>
-                    <dd class="text-right"><flux:link :href="route('admin.users.show', $shop->owner)" wire:navigate>{{ $shop->owner->name }}</flux:link> ({{ $shop->owner->email }})</dd>
+                    <dd class="text-right">
+                        <flux:link :href="route('admin.users.show', $shop->owner)" wire:navigate>{{ $shop->owner->name }}</flux:link> ({{ $shop->owner->email }})
+                        @if ($isOwnerAdmin)
+                            <flux:modal.trigger name="change-owner">
+                                <button type="button" class="ms-1 text-xs text-zinc-500 underline hover:text-zinc-800 dark:hover:text-zinc-200">Change</button>
+                            </flux:modal.trigger>
+                        @endif
+                    </dd>
                 </div>
                 @foreach ([
                     'Web address' => $shop->bookingUrl(),
@@ -364,6 +460,38 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
             </div>
 
             <div class="flex flex-wrap items-center justify-between gap-4 py-3">
+                <div>
+                    <flux:heading>Demo shop</flux:heading>
+                    <flux:text class="text-sm">{{ $shop->is_demo ? 'Hidden from search, the homepage and search engines. Anyone with the link can still see it and book.' : 'A real business: listed once published.' }}</flux:text>
+                </div>
+                @if ($isOwnerAdmin)
+                    <flux:button wire:click="toggleDemo">{{ $shop->is_demo ? 'Make it real' : 'Make a demo' }}</flux:button>
+                @endif
+            </div>
+
+            @if ($shop->is_demo || $hasDemoData)
+                <div class="flex flex-wrap items-center justify-between gap-4 py-3">
+                    <div>
+                        <flux:heading>Demo data</flux:heading>
+                        <flux:text class="text-sm">
+                            {{ $hasDemoData ? 'Has made-up clients, bookings and reviews.' : 'No made-up bookings yet.' }}
+                            A year of bookings and three weeks ahead, with clients and reviews, for the calendar, Insights and website. Made-up clients are never emailed or texted.
+                        </flux:text>
+                    </div>
+                    @if ($isOwnerAdmin)
+                        <div class="flex gap-2">
+                            @if ($shop->is_demo)
+                                <flux:button wire:click="fillDemo" wire:confirm="{{ $hasDemoData ? 'Replace the demo data with new?' : 'Fill this shop with demo data?' }}">{{ $hasDemoData ? 'Refresh' : 'Fill with demo data' }}</flux:button>
+                            @endif
+                            @if ($hasDemoData)
+                                <flux:button variant="ghost" wire:click="clearDemo" wire:confirm="Remove all made-up clients, bookings and reviews?">Remove</flux:button>
+                            @endif
+                        </div>
+                    @endif
+                </div>
+            @endif
+
+            <div class="flex flex-wrap items-center justify-between gap-4 py-3">
                 @php($textMode = \App\Support\TextMessages::mode())
                 <div>
                     <flux:heading>Text reminders</flux:heading>
@@ -485,6 +613,32 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
             </div>
         </form>
     </flux:modal>
+
+    @if ($isOwnerAdmin)
+        @php($ownerOnTeam = $shop->staff()->where('user_id', $shop->owner_id)->first())
+        <flux:modal name="change-owner" class="w-full max-w-md">
+            <form wire:submit="changeOwner" class="space-y-5">
+                <div>
+                    <flux:heading size="lg">Change owner</flux:heading>
+                    <flux:text class="mt-2">
+                        The new owner gets full control of {{ $shop->name }}: settings, billing, team and clients.
+                        {{ $shop->owner->name }} loses access unless they're still on the team.
+                    </flux:text>
+                </div>
+                <flux:input wire:model="newOwnerEmail" type="email" label="New owner's email" required />
+                <flux:input wire:model="newOwnerName" label="Their name" description="Only needed if they don't have an account yet; one is made for them." />
+                <flux:checkbox wire:model="newOwnerWelcome" label="Email a new account a link to choose their password" />
+                @if ($ownerOnTeam)
+                    <flux:checkbox wire:model="passTeamPlace" label="Give {{ $shop->owner->name }}'s place in the team to the new owner"
+                        description="Their bookings, hours and services move to the new owner, under the new owner's name. Untick to keep {{ $shop->owner->name }} on the team." />
+                @endif
+                <div class="flex justify-end gap-2">
+                    <flux:modal.close><flux:button variant="ghost">Cancel</flux:button></flux:modal.close>
+                    <flux:button type="submit" variant="primary">Change owner</flux:button>
+                </div>
+            </form>
+        </flux:modal>
+    @endif
 
     <flux:modal name="suspend" class="w-full max-w-md">
         <form wire:submit="suspend" class="space-y-6">

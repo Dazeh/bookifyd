@@ -222,7 +222,9 @@ class ShopSite
             'fields' => [
                 'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'What our clients say'],
                 'verified' => ['type' => 'toggle', 'label' => 'Show reviews from your clients', 'default' => true,
-                    'description' => 'Your star rating and the latest reviews clients left after their visit. They appear as they come in.'],
+                    'description' => 'Your star rating and the latest reviews clients left after their visit. To choose which show, feature them on the Reviews page.'],
+                'show_rating' => ['type' => 'toggle', 'label' => 'Show your star rating', 'default' => true,
+                    'description' => 'The stars and "4.7 from 218 reviews" line above the reviews.'],
                 'items' => ['type' => 'reviews', 'label' => 'Your own quotes', 'max' => 6],
             ],
         ],
@@ -528,8 +530,13 @@ class ShopSite
     /** The latest reviews from clients with something to say, for the Reviews section. */
     public function verifiedReviews(int $limit = 6): \Illuminate\Support\Collection
     {
-        return $this->verifiedReviews ??= $this->shop->reviews()->visible()->whereNotNull('comment')
-            ->with('staff:id,name')->latest()->limit($limit)->get();
+        // The ones the business picked, in the order it picked them; if it hasn't picked any, the latest.
+        return $this->verifiedReviews ??= (function () use ($limit) {
+            $base = fn () => $this->shop->reviews()->visible()->whereNotNull('comment')->with('staff:id,name');
+            $picked = $base()->whereNotNull('featured_at')->orderBy('featured_at')->limit($limit)->get();
+
+            return $picked->isNotEmpty() ? $picked : $base()->latest()->limit($limit)->get();
+        })();
     }
 
     private ?\Illuminate\Support\Collection $verifiedReviews = null;

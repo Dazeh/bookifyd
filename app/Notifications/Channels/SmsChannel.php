@@ -21,6 +21,10 @@ class SmsChannel
 
     public function send(object $notifiable, Notification $notification): void
     {
+        if ($notifiable instanceof \App\Models\Customer && $notifiable->isDemo()) {
+            return;   // made-up clients in a demo shop
+        }
+
         $message = $notification->toSms($notifiable);
         if (! $message instanceof TextMessage || ! TextMessages::availableTo($message->shop)) {
             return;

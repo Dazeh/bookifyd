@@ -38,7 +38,7 @@ new #[Layout('components.layouts.public')] class extends Component {
     {
         $term = trim($this->q);
 
-        return Shop::published()
+        return Shop::listed()
             ->when($term !== '', fn ($query) => $query->where(fn ($w) => $w
                 ->where('name', 'like', "%{$term}%")
                 ->orWhere('city', 'like', "%{$term}%")

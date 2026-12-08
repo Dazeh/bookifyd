@@ -13,9 +13,27 @@ new #[Layout('components.layouts.admin'), Title('Users')] class extends Componen
     #[Url(except: '')]
     public string $search = '';
 
-    public function updated(): void
+    // "Add user"
+    public string $newName = '';
+    public string $newEmail = '';
+    public bool $sendWelcome = true;
+
+    public function updatedSearch(): void
     {
         $this->resetPage();
+    }
+
+    public function addUser(): void
+    {
+        $this->validate([
+            'newName' => ['required', 'string', 'max:255'],
+            'newEmail' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:users,email'],
+        ], ['newEmail.unique' => 'Someone already has an account with that email.'], ['newName' => 'name', 'newEmail' => 'email']);
+
+        $user = \App\Support\AdminAccounts::create($this->newName, $this->newEmail, $this->sendWelcome);
+
+        session()->flash('status', $this->sendWelcome ? "Account made. {$user->name} has been emailed a link to choose a password." : 'Account made.');
+        $this->redirectRoute('admin.users.show', $user, navigate: true);
     }
 
     public function with(): array
@@ -36,10 +54,34 @@ new #[Layout('components.layouts.admin'), Title('Users')] class extends Componen
 }; ?>
 
 <div class="space-y-6">
-    <div>
-        <flux:heading size="xl">Users</flux:heading>
-        <flux:subheading>Everyone with an account: shop owners, their teams and clients.</flux:subheading>
+    <div class="flex flex-wrap items-start justify-between gap-4">
+        <div>
+            <flux:heading size="xl">Users</flux:heading>
+            <flux:subheading>Everyone with an account: shop owners, their teams and clients.</flux:subheading>
+        </div>
+        <div class="flex gap-2">
+            <flux:button size="sm" icon="building-storefront" :href="route('shop.create')" wire:navigate>Add shop</flux:button>
+            <flux:modal.trigger name="add-user">
+                <flux:button size="sm" variant="primary" icon="user-plus">Add user</flux:button>
+            </flux:modal.trigger>
+        </div>
     </div>
+
+    <flux:modal name="add-user" class="w-full max-w-md">
+        <form wire:submit="addUser" class="space-y-5">
+            <div>
+                <flux:heading size="lg">Add user</flux:heading>
+                <flux:text class="mt-1">To give them a business too, use Add shop instead: it can make the account for you.</flux:text>
+            </div>
+            <flux:input wire:model="newName" label="Name" required />
+            <flux:input wire:model="newEmail" type="email" label="Email" required />
+            <flux:checkbox wire:model="sendWelcome" label="Email them a link to choose a password" />
+            <div class="flex justify-end gap-2">
+                <flux:modal.close><flux:button variant="ghost">Cancel</flux:button></flux:modal.close>
+                <flux:button type="submit" variant="primary">Add user</flux:button>
+            </div>
+        </form>
+    </flux:modal>
 
     @if (session('status'))
         <flux:callout icon="check-circle" variant="success" :heading="session('status')" />

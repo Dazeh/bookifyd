@@ -31,7 +31,19 @@ class Customer extends Model
     /** Whether the shop may send them follow-ups (review requests, "time to book again"). */
     public function wantsFollowUps(): bool
     {
-        return filled($this->email) && $this->emails_opt_out_at === null;
+        return filled($this->email) && $this->emails_opt_out_at === null && ! $this->isDemo();
+    }
+
+    /** A made-up client from App\Services\DemoData. */
+    public function isDemo(): bool
+    {
+        return \App\Services\DemoData::isDemoEmail($this->email);
+    }
+
+    /** Emails go to their address, except demo clients, who get nothing. */
+    public function routeNotificationForMail(): ?string
+    {
+        return $this->isDemo() ? null : $this->email;
     }
 
     /** The signed link in follow-up emails that stops them. */

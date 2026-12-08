@@ -29,7 +29,7 @@ class Shop extends Model
         'billing_customer_id', 'subscription_id', 'subscription_status', 'trial_ends_at',
         'subscription_renews_at', 'payment_failed_at', 'billed_extra_barbers',
         // Platform admin controls.
-        'billing_exempt', 'suspended_at', 'suspension_reason',
+        'billing_exempt', 'suspended_at', 'suspension_reason', 'is_demo',
         'plan_base_amount', 'plan_extra_amount',
         'site_reviewed_at', 'canceled_at', 'cancel_reason', 'cancel_comment', 'nudged_at', 'sms_allowed', 'referral_code',
     ];
@@ -44,6 +44,7 @@ class Shop extends Model
         'waitlist_enabled' => true,
         'staff_see_all_bookings' => false,
         'booking_photos' => false,
+        'is_demo' => false,
         'rebook_reminder_weeks' => 0,
         'deposit_no_show_threshold' => 0,
     ];
@@ -66,6 +67,7 @@ class Shop extends Model
             'waitlist_enabled' => 'boolean',
             'staff_see_all_bookings' => 'boolean',
             'booking_photos' => 'boolean',
+            'is_demo' => 'boolean',
             'rebook_reminder_weeks' => 'integer',
             'deposit_no_show_threshold' => 'integer',
             'stripe_charges_enabled' => 'boolean',
@@ -215,6 +217,15 @@ class Shop extends Model
         $row = $this->reviews()->toBase()->selectRaw('avg(rating) as average, count(*) as total')->first();
 
         return ['average' => $row->total ? round((float) $row->average, 1) : null, 'count' => (int) $row->total];
+    }
+
+    /**
+     * Shops listed for the public to find (homepage, search, sitemap, llms.txt): published ones,
+     * minus demos, which only people with the link see.
+     */
+    public function scopeListed($query)
+    {
+        $query->published()->where('is_demo', false);
     }
 
     /** Shops visitors can see: published, not suspended, and paid up (or in a trial / grace period) when billing is on. */

@@ -23,6 +23,7 @@ class Review extends Model
             'rating' => 'integer',
             'replied_at' => 'datetime',
             'hidden_at' => 'datetime',
+            'featured_at' => 'datetime',
         ];
     }
 
@@ -45,6 +46,9 @@ class Review extends Model
     {
         return $this->belongsTo(Staff::class);
     }
+
+    /** How many a business can pick to feature on its website (the reviews section shows up to this many). */
+    public const MAX_FEATURED = 6;
 
     /** Shown on the shop's website (the owner can hide one, e.g. for abusive language; it still counts in the average). */
     public function scopeVisible(Builder $query): Builder

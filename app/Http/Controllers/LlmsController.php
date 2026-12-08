@@ -65,7 +65,7 @@ class LlmsController extends Controller
                 '',
             ];
 
-            Shop::published()->orderBy('name')->limit(1000)->get()->each(function (Shop $shop) use (&$lines) {
+            Shop::listed()->orderBy('name')->limit(1000)->get()->each(function (Shop $shop) use (&$lines) {
                 $where = $shop->city ? ' in '.$shop->city : '';
                 $about = $shop->tagline ? ': '.$shop->tagline : '';
                 $llms = config('booking.shop_domain') ? ' ([details]('.rtrim($shop->bookingUrl(), '/').'/llms.txt))' : '';
@@ -81,7 +81,7 @@ class LlmsController extends Controller
     /** On a shop's own site: what it is, where, when it's open, and what it costs. */
     public function shop(Shop $shop): Response
     {
-        abort_unless(Shop::published()->whereKey($shop->id)->exists(), 404);
+        abort_unless(Shop::listed()->whereKey($shop->id)->exists(), 404);
 
         $site = $shop->site();
         $rating = $shop->rating();

@@ -40,8 +40,30 @@ new #[Title('Reviews')] class extends Component {
     public function toggleHidden(int $id): void
     {
         $review = $this->review($id);
-        $review->update(['hidden_at' => $review->hidden_at ? null : now()]);
+        $review->update($review->hidden_at ? ['hidden_at' => null] : ['hidden_at' => now(), 'featured_at' => null]);
         Flux::toast(text: $review->hidden_at ? 'Hidden from your website. It still counts towards your rating.' : 'Shown on your website again.');
+    }
+
+    /** Pick a review for the website. Once any are picked, only picked ones show there. */
+    public function toggleFeatured(int $id): void
+    {
+        $review = $this->review($id);
+
+        if (! $review->featured_at) {
+            if (! $review->comment) {
+                Flux::toast(variant: 'danger', text: 'Only reviews with a comment can show on your website.');
+
+                return;
+            }
+            if (Review::where('shop_id', $review->shop_id)->whereNotNull('featured_at')->count() >= Review::MAX_FEATURED) {
+                Flux::toast(variant: 'danger', text: 'You can feature up to '.Review::MAX_FEATURED.'. Stop featuring one first.');
+
+                return;
+            }
+        }
+
+        $review->update(['featured_at' => $review->featured_at ? null : now(), 'hidden_at' => null]);
+        Flux::toast(variant: 'success', text: $review->featured_at ? 'Featured on your website.' : 'No longer featured.');
     }
 
     public function with(): array
@@ -54,6 +76,7 @@ new #[Title('Reviews')] class extends Component {
             'rating' => $shop->rating(),
             'spread' => $spread,
             'reviews' => $shop->reviews()->with('customer', 'staff', 'booking.service')->latest()->paginate(20),
+            'featuredCount' => $shop->reviews()->whereNotNull('featured_at')->count(),
         ];
     }
 }; ?>
@@ -97,6 +120,16 @@ new #[Title('Reviews')] class extends Component {
         </div>
     @endif
 
+    <flux:callout icon="star" :variant="$featuredCount ? 'success' : 'secondary'">
+        <flux:callout.text>
+            @if ($featuredCount)
+                Your website shows the {{ $featuredCount }} {{ Str::plural('review', $featuredCount) }} you've featured. Stop featuring them all to show the latest instead.
+            @else
+                Your website shows your latest reviews. To choose which appear, use <strong>Feature on website</strong> on up to {{ \App\Models\Review::MAX_FEATURED }}.
+            @endif
+        </flux:callout.text>
+    </flux:callout>
+
     <div class="space-y-4">
         @forelse ($reviews as $review)
             <div wire:key="review-{{ $review->id }}" @class(['rounded-xl border border-zinc-200 p-5 dark:border-zinc-700', 'opacity-60' => $review->hidden_at])>
@@ -113,13 +146,18 @@ new #[Title('Reviews')] class extends Component {
                         </div>
                     </div>
                     <div class="flex items-center gap-2">
-                        @if ($review->hidden_at)
+                        @if ($review->featured_at)
+                            <flux:badge size="sm" color="amber" icon="star">Featured</flux:badge>
+                        @elseif ($review->hidden_at)
                             <flux:badge size="sm" color="zinc">Hidden</flux:badge>
                         @endif
                         <flux:dropdown align="end">
                             <flux:button size="sm" variant="ghost" icon="ellipsis-horizontal" aria-label="Review actions" />
                             <flux:menu>
                                 <flux:menu.item icon="chat-bubble-left" wire:click="startReply({{ $review->id }})">{{ $review->reply ? 'Edit reply' : 'Reply' }}</flux:menu.item>
+                                @if ($review->comment || $review->featured_at)
+                                    <flux:menu.item icon="star" wire:click="toggleFeatured({{ $review->id }})">{{ $review->featured_at ? 'Stop featuring' : 'Feature on website' }}</flux:menu.item>
+                                @endif
                                 <flux:menu.item :icon="$review->hidden_at ? 'eye' : 'eye-slash'" wire:click="toggleHidden({{ $review->id }})">{{ $review->hidden_at ? 'Show on website' : 'Hide from website' }}</flux:menu.item>
                             </flux:menu>
                         </flux:dropdown>

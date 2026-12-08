@@ -75,7 +75,10 @@ new #[Layout('components.layouts.admin'), Title('Shops')] class extends Componen
 <div class="space-y-6">
     <div class="flex flex-wrap items-end justify-between gap-4">
         <flux:heading size="xl">Shops</flux:heading>
-        <flux:button size="sm" icon="arrow-down-tray" wire:click="export">Export CSV</flux:button>
+        <div class="flex gap-2">
+            <flux:button size="sm" icon="arrow-down-tray" wire:click="export">Export CSV</flux:button>
+            <flux:button size="sm" variant="primary" icon="plus" :href="route('shop.create')" wire:navigate>Add shop</flux:button>
+        </div>
     </div>
 
     <div class="flex flex-wrap gap-3">
@@ -122,6 +125,9 @@ new #[Layout('components.layouts.admin'), Title('Shops')] class extends Componen
                                 @unless ($shop->is_published)
                                     <flux:badge size="sm" color="zinc">Unpublished</flux:badge>
                                 @endunless
+                                @if ($shop->is_demo)
+                                    <flux:badge size="sm" color="purple">Demo</flux:badge>
+                                @endif
                             </div>
                         </td>
                         <td class="px-4 py-3 text-right tabular-nums">{{ $shop->barbers_count }}</td>

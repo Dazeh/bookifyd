@@ -12,7 +12,7 @@ class HomeController extends Controller
     public function __invoke(BillingService $billing): View
     {
         return view('welcome', [
-            'featured' => Shop::published()->withAvg('reviews', 'rating')->withCount('reviews')->latest()->take(6)->get(),
+            'featured' => Shop::listed()->withAvg('reviews', 'rating')->withCount('reviews')->latest()->take(6)->get(),
             'prices' => rescue(fn () => $billing->prices(), report: true),
             'included' => config('billing.included_barbers'),
             'trialDays' => config('billing.trial_days'),

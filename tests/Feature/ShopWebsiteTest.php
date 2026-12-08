@@ -156,4 +156,25 @@ class ShopWebsiteTest extends TestCase
         \Illuminate\Support\Facades\Cache::flush();
         $this->get($this->shop->bookingUrl())->assertDontSee('Next free:');
     }
+
+    public function test_the_star_rating_line_can_be_hidden(): void
+    {
+        app(\App\Services\DemoData::class)->fill($this->shop);
+        $site = $this->shop->site()->toArray();
+        $this->assertContains('reviews', array_column($site['sections'], 'type'), 'the starter site has a reviews section');
+
+        $this->get($this->shop->bookingUrl())->assertOk()->assertSee('by clients who booked')->assertSee('AggregateRating');
+
+        foreach ($site['sections'] as &$section) {
+            if ($section['type'] === 'reviews') {
+                $section['settings']['show_rating'] = false;
+            }
+        }
+        $this->shop->update(['site' => $site]);
+
+        $this->get($this->shop->bookingUrl())->assertOk()
+            ->assertDontSee('by clients who booked')
+            ->assertSee('Verified visit')   // the reviews themselves still show
+            ->assertDontSee('AggregateRating');
+    }
 }

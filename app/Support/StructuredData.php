@@ -85,7 +85,9 @@ class StructuredData
     public static function shop(Shop $shop, ?string $description = null, ?string $image = null): array
     {
         $url = $shop->bookingUrl();
-        $rating = $shop->rating();
+        // A business that hides its star rating on its website doesn't have it published here either.
+        $reviewsSection = collect($shop->site()->sections)->firstWhere('type', 'reviews');
+        $rating = ($reviewsSection['settings']['show_rating'] ?? true) ? $shop->rating() : ['count' => 0];
         $currency = strtoupper($shop->currency ?: 'gbp');
         $visit = collect($shop->site()->sections)->firstWhere('type', 'visit');
         $pin = $visit ? ShopSite::pin($visit) : null;

@@ -1,6 +1,6 @@
 @php
     $verified = ($section['settings']['verified'] ?? true) ? $site->verifiedReviews() : collect();
-    $rating = ($section['settings']['verified'] ?? true) ? $site->shop->rating() : ['count' => 0];
+    $rating = ($section['settings']['verified'] ?? true) && ($section['settings']['show_rating'] ?? true) ? $site->shop->rating() : ['count' => 0];
     $quotes = collect($section['settings']['items'])->filter(fn ($r) => filled($r['quote']));
 @endphp
 <section id="{{ $anchor }}" class="scroll-mt-(--site-header-h-sm) sm:scroll-mt-(--site-header-h) bg-(--site-alt) py-16">
