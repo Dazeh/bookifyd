@@ -90,10 +90,45 @@ window.shrinkPhoto = async (file, longest = 2000) => {
         canvas.height = Math.round(bitmap.height * scale);
         canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
         bitmap.close?.();
-        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+        // PNGs (logos, say) can be see-through, which JPEG can't keep.
+        const type = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, 0.85));
+        if (! blob || blob.size >= file.size) {
+            return file;   // no smaller: send the original
+        }
 
-        return blob ? new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' }) : file;
+        return new File([blob], file.name.replace(/\.[^.]+$/, '') + (type === 'image/png' ? '.png' : '.jpg'), { type });
     } catch {
         return file;
     }
 };
+
+/**
+ * Every image upload in the app (website gallery, header photo, team photos, logo) is made
+ * smaller in the browser before Livewire sends it, so a handful of phone photos doesn't hit the
+ * server's upload limit. Small files and GIFs (which may move) go as they are; the server still
+ * makes the final web-ready copy (App\Support\ImageUpload).
+ */
+const shrunkInputs = new WeakSet();
+document.addEventListener('change', async (event) => {
+    const input = event.target;
+    if (! (input instanceof HTMLInputElement) || input.type !== 'file' || ! input.files?.length) return;
+    if (! [...input.attributes].some((a) => a.name.startsWith('wire:model'))) return;
+    if (shrunkInputs.has(input)) {
+        shrunkInputs.delete(input);   // our own re-sent change: let Livewire have it
+
+        return;
+    }
+
+    const files = [...input.files];
+    const shrinkable = (f) => f.type.startsWith('image/') && f.type !== 'image/gif' && f.size > 1024 * 1024;
+    if (! files.some(shrinkable) || typeof DataTransfer === 'undefined') return;
+
+    event.stopImmediatePropagation();
+    const smaller = await Promise.all(files.map((f) => (shrinkable(f) ? window.shrinkPhoto(f, 2400) : f)));
+    const transfer = new DataTransfer();
+    smaller.forEach((f) => transfer.items.add(f));
+    input.files = transfer.files;
+    shrunkInputs.add(input);
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+}, true);

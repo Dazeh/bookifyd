@@ -874,7 +874,7 @@ new #[Title('Website')] class extends Component {
                                                     @if ($value)
                                                         <div wire:sort="sortPhotos" class="space-y-2">
                                                             @foreach ($value as $n => $img)
-                                                                <div wire:sort:item="{{ $n }}" wire:key="img-{{ $section['id'] }}-{{ md5($img['path']) }}" class="flex items-center gap-2 rounded-md border border-zinc-200 p-1.5 dark:border-zinc-700">
+                                                                <div wire:sort:item="{{ $n }}" wire:key="img-{{ $section['id'] }}-{{ $n }}-{{ md5($img['path']) }}" class="flex items-center gap-2 rounded-md border border-zinc-200 p-1.5 dark:border-zinc-700">
                                                                     <button type="button" wire:sort:handle class="cursor-grab p-1 text-zinc-400 active:cursor-grabbing" aria-label="Drag to reorder">
                                                                         <flux:icon.bars-2 class="size-4" />
                                                                     </button>
@@ -937,7 +937,8 @@ new #[Title('Website')] class extends Component {
                                                     @php($chosen = collect($value)->pluck('service')->all())
                                                     @foreach ($value as $n => $item)
                                                         @php($service = $serviceChoices->firstWhere('id', $item['service']))
-                                                        <div class="flex items-center gap-1 rounded-lg border border-zinc-200 p-2 dark:border-zinc-700" wire:key="offer-{{ $section['id'] }}-{{ $item['service'] }}">
+                                                        {{-- Keyed by position too: the label box is bound to items.N, so after a move it must be redrawn, not reused. --}}
+                                                        <div class="flex items-center gap-1 rounded-lg border border-zinc-200 p-2 dark:border-zinc-700" wire:key="offer-{{ $section['id'] }}-{{ $n }}-{{ $item['service'] }}">
                                                             <div class="min-w-0 flex-1">
                                                                 <div @class(['truncate text-sm font-medium', 'text-zinc-400 line-through' => ! $service])>{{ $service?->name ?? 'Unavailable service' }}</div>
                                                                 <flux:input size="sm" wire:model.live.debounce.600ms="{{ $model }}.{{ $n }}.badge" placeholder="Label, e.g. New or Offer (optional)" maxlength="24" class="mt-1" />

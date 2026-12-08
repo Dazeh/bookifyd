@@ -176,6 +176,24 @@ new #[Title('Services')] class extends Component {
         unset($this->categories);
     }
 
+    /** Move a category up (-1) or down (1): the order clients see on the website and when booking. */
+    public function moveCategory(int $id, int $direction): void
+    {
+        $ids = $this->categories->pluck('id')->values();
+        $from = $ids->search($id);
+        $to = $from === false ? false : $from + ($direction < 0 ? -1 : 1);
+        if ($to === false || $to < 0 || $to >= $ids->count()) {
+            return;
+        }
+
+        $order = $ids->all();
+        [$order[$from], $order[$to]] = [$order[$to], $order[$from]];
+        foreach ($order as $position => $categoryId) {
+            ServiceCategory::where('shop_id', $this->shop->id)->whereKey($categoryId)->update(['sort_order' => $position]);
+        }
+        unset($this->categories);
+    }
+
     public function deleteCategory(int $id): void
     {
         ServiceCategory::where('shop_id', $this->shop->id)->whereKey($id)->delete();
@@ -208,10 +226,15 @@ new #[Title('Services')] class extends Component {
         }
     @endphp
 
-    @forelse ($groups as $group)
+    @php($categoryCount = $this->categories->count())
+    @forelse ($groups as $g => $group)
         <section wire:key="cat-{{ $group['id'] ?? 'none' }}">
             <div class="mb-2 flex items-center gap-2">
                 <h2 class="font-semibold">{{ $group['name'] }}</h2>
+                @if ($group['id'] && $categoryCount > 1)
+                    <flux:button size="xs" variant="ghost" icon="chevron-up" wire:click="moveCategory({{ $group['id'] }}, -1)" :disabled="$g === 0" aria-label="Move {{ $group['name'] }} up" />
+                    <flux:button size="xs" variant="ghost" icon="chevron-down" wire:click="moveCategory({{ $group['id'] }}, 1)" :disabled="$g === $categoryCount - 1" aria-label="Move {{ $group['name'] }} down" />
+                @endif
                 @if ($group['id'])
                     <flux:button size="xs" variant="ghost" icon="pencil-square" wire:click="editCategory({{ $group['id'] }})" aria-label="Rename category" />
                     <flux:button size="xs" variant="ghost" icon="plus" wire:click="create({{ $group['id'] }})">Add</flux:button>
