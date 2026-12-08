@@ -29,17 +29,17 @@ new #[Layout('components.layouts.admin'), Title('Growth')] class extends Compone
         $money = fn (?int $minor) => $minor === null ? '—' : Money::format($minor, $currency);
 
         $mrr = $prices ? $billing->monthlyRecurringRevenue() : null;
-        $active = Shop::inBillingState('active')->count();
+        $active = Shop::real()->inBillingState('active')->count();
         $monthAgo = PlatformStat::where('date', '<=', today()->subDays(30))->orderByDesc('date')->first();
 
         // Trials that have finished, and how many went on to pay.
-        $trialsDone = Shop::whereNotNull('trial_ends_at')->where('trial_ends_at', '<', now());
+        $trialsDone = Shop::real()->whereNotNull('trial_ends_at')->where('trial_ends_at', '<', now());
         $finished = (clone $trialsDone)->count();
         $converted = (clone $trialsDone)->where(fn ($q) => $q
             ->whereIn('id', SubscriptionPayment::select('shop_id'))
             ->orWhereIn('subscription_status', ['active', 'past_due']))->count();
 
-        $cancelled30 = Shop::where('subscription_status', 'canceled')->where('canceled_at', '>=', now()->subDays(30))->count();
+        $cancelled30 = Shop::real()->where('subscription_status', 'canceled')->where('canceled_at', '>=', now()->subDays(30))->count();
 
         // MRR at the end of each month we have a snapshot for (last 12).
         $history = PlatformStat::where('date', '>=', today()->subMonths(11)->startOfMonth())->whereNotNull('mrr')->orderBy('date')->get()
@@ -51,7 +51,7 @@ new #[Layout('components.layouts.admin'), Title('Growth')] class extends Compone
             'money' => $money,
             'cards' => [
                 ['Monthly recurring revenue', $money($mrr), $monthAgo?->mrr !== null && $mrr !== null ? $this->change($mrr, $monthAgo->mrr).' vs 30 days ago' : 'Change shows once there are 30 days of history'],
-                ['Paying shops', number_format($active), $monthAgo ? $this->change($active, $monthAgo->active).' vs 30 days ago' : Shop::inBillingState('trialing')->count().' on a trial'],
+                ['Paying shops', number_format($active), $monthAgo ? $this->change($active, $monthAgo->active).' vs 30 days ago' : Shop::real()->inBillingState('trialing')->count().' on a trial'],
                 ['Average per paying shop', $active && $mrr !== null ? $money(intdiv($mrr, $active)) : '—', 'a month'],
                 ['Trials that convert', $finished ? round($converted / $finished * 100).'%' : '—', "$converted of $finished finished trials"],
                 ['Cancelled', number_format($cancelled30), 'in the last 30 days'.($monthAgo?->active ? ' ('.round($cancelled30 / $monthAgo->active * 100, 1).'% of paying)' : '')],
@@ -59,16 +59,16 @@ new #[Layout('components.layouts.admin'), Title('Growth')] class extends Compone
             'history' => $history,
             'historyMax' => max(1, (int) $history->max('mrr')),
             'funnel' => $this->funnel(),
-            'endingSoon' => Shop::with('owner')->inBillingState('trialing')->whereBetween('trial_ends_at', [now(), now()->addDays(7)])->orderBy('trial_ends_at')->get(),
-            'lapsed' => Shop::with('owner')->whereNotNull('trial_ends_at')->whereBetween('trial_ends_at', [now()->subDays(60), now()])
+            'endingSoon' => Shop::real()->with('owner')->inBillingState('trialing')->whereBetween('trial_ends_at', [now(), now()->addDays(7)])->orderBy('trial_ends_at')->get(),
+            'lapsed' => Shop::real()->with('owner')->whereNotNull('trial_ends_at')->whereBetween('trial_ends_at', [now()->subDays(60), now()])
                 ->where('billing_exempt', false)
                 ->where(fn ($q) => $q->whereNull('subscription_status')->orWhereIn('subscription_status', ['canceled', 'incomplete', 'incomplete_expired', 'paused']))
                 ->whereNotIn('id', SubscriptionPayment::whereNotNull('shop_id')->select('shop_id'))
                 ->orderByDesc('trial_ends_at')->take(20)->get(),
-            'cancellations' => Shop::with('owner')->whereNotNull('canceled_at')->orderByDesc('canceled_at')->take(20)->get(),
-            'reasons' => Shop::whereNotNull('canceled_at')->whereNotNull('cancel_reason')->selectRaw('cancel_reason, count(*) as total')
+            'cancellations' => Shop::real()->with('owner')->whereNotNull('canceled_at')->orderByDesc('canceled_at')->take(20)->get(),
+            'reasons' => Shop::real()->whereNotNull('canceled_at')->whereNotNull('cancel_reason')->selectRaw('cancel_reason, count(*) as total')
                 ->groupBy('cancel_reason')->orderByDesc('total')->pluck('total', 'cancel_reason'),
-            'pastDue' => Shop::with('owner')->inBillingState('grace')->orderBy('payment_failed_at')->get(),
+            'pastDue' => Shop::real()->with('owner')->inBillingState('grace')->orderBy('payment_failed_at')->get(),
         ];
     }
 
@@ -85,7 +85,7 @@ new #[Layout('components.layouts.admin'), Title('Growth')] class extends Compone
     /** From signing up to paying: shops that signed up in the period, and how far each got. */
     private function funnel(): array
     {
-        $shops = fn () => Shop::query()->when($this->days, fn ($q) => $q->where('created_at', '>=', now()->subDays($this->days)));
+        $shops = fn () => Shop::real()->when($this->days, fn ($q) => $q->where('created_at', '>=', now()->subDays($this->days)));
 
         $steps = [
             'Created a shop' => $shops()->count(),

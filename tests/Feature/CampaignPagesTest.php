@@ -88,6 +88,16 @@ class CampaignPagesTest extends TestCase
         $this->assertTrue(CampaignPage::where('slug', 'derry-city')->exists());
     }
 
+    public function test_the_sitemap_updates_straight_away_when_a_page_is_unpublished(): void
+    {
+        $page = CampaignPage::create(['slug' => 'omagh', 'area' => 'Omagh', 'headline' => 'x', 'intro' => 'y', 'is_published' => true]);
+        $this->get(route('sitemap'))->assertSee(url('/in/omagh'));
+
+        $this->actingAs($this->admin);
+        Volt::test('admin.campaigns')->call('togglePublished', $page->id);
+        $this->get(route('sitemap'))->assertDontSee(url('/in/omagh'));
+    }
+
     public function test_other_people_cannot_reach_the_admin_page(): void
     {
         $this->actingAs(User::factory()->create())->get(route('admin.campaigns'))->assertNotFound();

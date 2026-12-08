@@ -198,7 +198,7 @@ class InsightsService
         // What shops took through bookings (in the platform's currency only: amounts in other currencies don't add up).
         $bookings = fn ($a, $b) => Booking::query()
             ->whereIn('status', self::EARNED)
-            ->whereHas('shop', fn ($q) => $q->where('currency', $currency))
+            ->whereHas('shop', fn ($q) => $q->where('currency', $currency)->where('is_demo', false))
             ->where('starts_at', '>=', $a)->where('starts_at', '<', $b);
         $gmv = $this->emptyBuckets($p['start'], $p['end'], $p['bucket']);
         foreach ($bookings($from, $to)->toBase()->select(['price', 'starts_at'])->cursor() as $row) {
@@ -210,7 +210,7 @@ class InsightsService
         }
 
         $signups = $this->emptyBuckets($p['start'], $p['end'], $p['bucket']);
-        foreach (Shop::where('created_at', '>=', $from)->where('created_at', '<', $to)->pluck('created_at') as $created) {
+        foreach (Shop::real()->where('created_at', '>=', $from)->where('created_at', '<', $to)->pluck('created_at') as $created) {
             $key = $this->bucketKey(CarbonImmutable::parse($created)->setTimezone($tz), $p['bucket']);
             if (isset($signups[$key])) {
                 $signups[$key]['value']++;
@@ -225,7 +225,7 @@ class InsightsService
         $incomeTotal = (int) $payments($from, $to)->sum('amount');
         $gmvTotal = (int) $bookings($from, $to)->sum('price');
         $bookingCount = $bookings($from, $to)->count();
-        $newShops = Shop::where('created_at', '>=', $from)->where('created_at', '<', $to)->count();
+        $newShops = Shop::real()->where('created_at', '>=', $from)->where('created_at', '<', $to)->count();
 
         return [
             'currency' => $currency,
@@ -238,16 +238,16 @@ class InsightsService
             'bookings' => $bookingCount,
             'bookingsChange' => $this->change($bookingCount, $bookings($before, $from)->count()),
             'newShops' => $newShops,
-            'newShopsChange' => $this->change($newShops, Shop::where('created_at', '>=', $before)->where('created_at', '<', $from)->count()),
-            'deposits' => (int) Booking::whereNotNull('deposit_paid_at')->whereHas('shop', fn ($q) => $q->where('currency', $currency))
+            'newShopsChange' => $this->change($newShops, Shop::real()->where('created_at', '>=', $before)->where('created_at', '<', $from)->count()),
+            'deposits' => (int) Booking::whereNotNull('deposit_paid_at')->whereHas('shop', fn ($q) => $q->where('currency', $currency)->where('is_demo', false))
                 ->where('deposit_paid_at', '>=', $from)->where('deposit_paid_at', '<', $to)->sum('deposit_amount'),
-            'otherCurrencyShops' => Shop::where('currency', '!=', $currency)->count(),
+            'otherCurrencyShops' => Shop::real()->where('currency', '!=', $currency)->count(),
             'incomeSeries' => $this->points($income, $currency, 'payment'),
             'gmvSeries' => $this->points($gmv, $currency, 'booking'),
             'signupSeries' => $this->points($signups, null, null),
             'topShops' => $this->ranked($topShops->mapWithKeys(fn ($total, $id) => [$names[$id] ?? 'Deleted shop' => (int) $total])->all(), $currency, limit: 8),
             'byType' => $this->ranked(
-                Shop::published()->toBase()->selectRaw('business_type, count(*) as total')->groupBy('business_type')->pluck('total', 'business_type')
+                Shop::real()->published()->toBase()->selectRaw('business_type, count(*) as total')->groupBy('business_type')->pluck('total', 'business_type')
                     ->mapWithKeys(fn ($total, $type) => [(\App\Models\BusinessType::names(true)[$type] ?? ucfirst((string) $type)) => (int) $total])->all(),
                 null,
             ),

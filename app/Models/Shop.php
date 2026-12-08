@@ -231,6 +231,12 @@ class Shop extends Model
      * Shops listed for the public to find (homepage, search, sitemap, llms.txt): published ones,
      * minus demos, which only people with the link see.
      */
+    /** Leave out demo shops, so their made-up bookings and clients don't skew the admin's figures. */
+    public function scopeReal($query): void
+    {
+        $query->where('shops.is_demo', false);
+    }
+
     public function scopeListed($query)
     {
         $query->published()->where('is_demo', false);

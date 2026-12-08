@@ -123,4 +123,27 @@ class DemoShopTest extends TestCase
         $this->assertTrue(app(DemoData::class)->hasDemoData($shop));
         $this->assertGreaterThan(100, Booking::where('shop_id', $shop->id)->count());
     }
+
+    public function test_demo_shops_are_left_out_of_the_admin_figures(): void
+    {
+        $admin = User::factory()->create();
+        $admin->forceFill(['is_admin' => true])->save();
+        $this->actingAs($admin);
+
+        Volt::test('onboarding.create-shop')->set('name', 'Show Cuts')->set('demo', true)->call('create');
+        $this->assertGreaterThan(100, Booking::count());
+
+        $platform = app(\App\Services\InsightsService::class)->forPlatform('12m');
+        $this->assertSame(0, $platform['bookings']);
+        $this->assertSame(0, $platform['gmv']);
+        $this->assertSame(0, $platform['newShops']);
+
+        Volt::test('admin.overview')->assertViewHas('totalShops', 0)->assertViewHas('bookings', 0);
+        $this->get(route('admin.insights'))->assertOk()->assertDontSee('Show Cuts');
+        $this->get(route('admin.growth'))->assertOk();
+        $this->get(route('admin.shop-health'))->assertOk()->assertDontSee('Show Cuts');
+
+        // Still listed under Shops, with its badge.
+        $this->get(route('admin.shops'))->assertSee('Show Cuts');
+    }
 }

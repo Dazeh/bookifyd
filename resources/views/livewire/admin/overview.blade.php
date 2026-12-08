@@ -12,7 +12,7 @@ use Livewire\Volt\Component;
 new #[Layout('components.layouts.admin'), Title('Admin')] class extends Component {
     public function with(BillingService $billing): array
     {
-        $states = collect(Shop::BILLING_STATES)->map(fn ($meta, $state) => Shop::inBillingState($state)->count());
+        $states = collect(Shop::BILLING_STATES)->map(fn ($meta, $state) => Shop::real()->inBillingState($state)->count());
         $prices = rescue(fn () => $billing->prices(), report: true);
         $since = now()->subDays(30);
 
@@ -21,19 +21,19 @@ new #[Layout('components.layouts.admin'), Title('Admin')] class extends Componen
         return [
             'billing' => $billing->enabled(),
             'states' => $states,
-            'totalShops' => Shop::count(),
-            'liveShops' => Shop::published()->count(),
+            'totalShops' => Shop::real()->count(),
+            'liveShops' => Shop::real()->published()->count(),
             'mrr' => $mrr !== null ? Money::format($mrr, $prices['currency']) : null,
-            'newShops' => Shop::where('created_at', '>=', $since)->count(),
+            'newShops' => Shop::real()->where('created_at', '>=', $since)->count(),
             'newUsers' => User::where('created_at', '>=', $since)->count(),
-            'bookings' => Booking::where('created_at', '>=', $since)->count(),
-            'attention' => Shop::with('owner')
+            'bookings' => Booking::whereIn('shop_id', Shop::real()->select('id'))->where('created_at', '>=', $since)->count(),
+            'attention' => Shop::real()->with('owner')
                 ->where(fn ($q) => $q
-                    ->whereIn('id', Shop::inBillingState('grace')->select('id'))
-                    ->orWhereIn('id', Shop::inBillingState('suspended')->select('id')))
+                    ->whereIn('id', Shop::real()->inBillingState('grace')->select('id'))
+                    ->orWhereIn('id', Shop::real()->inBillingState('suspended')->select('id')))
                 ->orderByDesc('payment_failed_at')->take(10)->get(),
-            'recent' => Shop::with('owner')->latest()->take(8)->get(),
-            'endingSoon' => Shop::inBillingState('trialing')->whereBetween('trial_ends_at', [now(), now()->addDays(7)])->count(),
+            'recent' => Shop::real()->with('owner')->latest()->take(8)->get(),
+            'endingSoon' => Shop::real()->inBillingState('trialing')->whereBetween('trial_ends_at', [now(), now()->addDays(7)])->count(),
             'openReports' => \App\Models\ShopReport::where('status', 'open')->count(),
             'failedEmails' => \App\Models\EmailLog::where('status', 'failed')->where('created_at', '>=', now()->subDay())->count(),
             'schedulerDown' => ! (($beat = \App\Support\Health::get('scheduler')) && $beat['at']->gt(now()->subMinutes(3))),

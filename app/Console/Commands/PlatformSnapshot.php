@@ -21,11 +21,11 @@ class PlatformSnapshot extends Command
     {
         $stat = PlatformStat::updateOrCreate(['date' => today()->toDateString()], [
             'mrr' => $billing->enabled() ? $billing->monthlyRecurringRevenue() : null,
-            'active' => Shop::inBillingState('active')->count(),
-            'trialing' => Shop::inBillingState('trialing')->count(),
-            'grace' => Shop::inBillingState('grace')->count(),
-            'shops' => Shop::count(),
-            'live_shops' => Shop::published()->count(),
+            'active' => Shop::real()->inBillingState('active')->count(),
+            'trialing' => Shop::real()->inBillingState('trialing')->count(),
+            'grace' => Shop::real()->inBillingState('grace')->count(),
+            'shops' => Shop::real()->count(),
+            'live_shops' => Shop::real()->published()->count(),
         ]);
 
         $pruned = EmailLog::where('created_at', '<', now()->subDays(EmailLog::KEEP_DAYS))->delete();

@@ -13,7 +13,7 @@ new #[Layout('components.layouts.admin'), Title('Shop health')] class extends Co
 
     public function with(): array
     {
-        $base = fn () => Shop::with('owner')->whereNull('suspended_at');
+        $base = fn () => Shop::real()->with('owner')->whereNull('suspended_at');
 
         $groups = [
             'unpublished' => [
@@ -40,7 +40,7 @@ new #[Layout('components.layouts.admin'), Title('Shop health')] class extends Co
             'stripe' => $base()->where('deposit_type', '!=', DepositType::None->value)
                 ->where(fn ($q) => $q->whereNull('stripe_account_id')->orWhere('stripe_charges_enabled', false))->latest()->get(),
             'quality' => $this->tab === 'quality'
-                ? Shop::published()->with('owner', 'staff')->orderBy('name')->get()
+                ? Shop::real()->published()->with('owner', 'staff')->orderBy('name')->get()
                     ->map(fn ($shop) => ['shop' => $shop, 'flags' => $shop->qualityFlags()])
                     ->filter(fn ($row) => $row['flags'])->values()
                 : collect(),

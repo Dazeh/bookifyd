@@ -279,7 +279,7 @@ class BillingService
     {
         $prices = rescue(fn () => $this->prices(), report: true);
 
-        return $prices ? (int) Shop::inBillingState('active')->get(['id', 'billed_extra_barbers', 'plan_base_amount', 'plan_extra_amount'])
+        return $prices ? (int) Shop::real()->inBillingState('active')->get(['id', 'billed_extra_barbers', 'plan_base_amount', 'plan_extra_amount'])
             ->sum(fn ($shop) => ($shop->plan_base_amount ?? $prices['base']) + $shop->billed_extra_barbers * ($shop->plan_extra_amount ?? $prices['extra'])) : null;
     }
 

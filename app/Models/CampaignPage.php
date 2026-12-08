@@ -21,6 +21,13 @@ class CampaignPage extends Model
 
     protected $casts = ['is_published' => 'boolean', 'views' => 'integer'];
 
+    /** The sitemap is cached for an hour; publishing, unpublishing or deleting a page updates it straight away. */
+    protected static function booted(): void
+    {
+        static::saved(fn () => \Illuminate\Support\Facades\Cache::forget('sitemap'));
+        static::deleted(fn () => \Illuminate\Support\Facades\Cache::forget('sitemap'));
+    }
+
     public function getRouteKeyName(): string
     {
         return 'slug';
