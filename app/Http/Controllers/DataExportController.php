@@ -58,6 +58,7 @@ class DataExportController extends Controller
                 'price' => $b->price !== null ? $b->shop?->formatMoney($b->price) : null,
                 'deposit' => $b->deposit_amount ? $b->shop?->formatMoney($b->deposit_amount) : null,
                 'notes_you_added' => $b->customer_notes,
+                'photos_you_added' => count($b->photos ?? []),
                 'reference' => $b->reference,
                 'booked_at' => $date($b->created_at),
             ])->values(),

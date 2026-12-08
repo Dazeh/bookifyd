@@ -39,6 +39,7 @@
         <ul>
             <li>Your name, email address and mobile number.</li>
             <li>The appointment: business, service, any extras, team member, date and time, price, and any notes you add.</li>
+            <li>Any photos you choose to add when booking, if the business asks for them. Only that business can see them.</li>
             <li>Your history with that business: past and upcoming bookings, cancellations and missed appointments.</li>
             <li>
                 If you pay a deposit: payment is handled by Stripe. We never see or store your card number. We receive the payment's status and amount
@@ -200,6 +201,7 @@
                 <strong>Booking records:</strong> for as long as the business keeps using {{ $app }}, so it can see its history. When a business
                 leaves, we delete or anonymise its client records within a reasonable time, unless the law requires us to keep them.
             </li>
+            <li><strong>Photos you add to a booking:</strong> {{ \App\Support\BookingPhotos::KEEP_DAYS }} days after the appointment.</li>
             <li><strong>Payment and billing records:</strong> for six years, as UK tax law requires.</li>
             <li><strong>Individual website visits:</strong> 90 days. After that only daily totals are kept, which don't relate to anyone.</li>
             <li><strong>Records of emails sent:</strong> 90 days.</li>

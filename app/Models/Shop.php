@@ -43,9 +43,16 @@ class Shop extends Model
         'review_requests' => true,
         'waitlist_enabled' => true,
         'staff_see_all_bookings' => false,
+        'booking_photos' => false,
         'rebook_reminder_weeks' => 0,
         'deposit_no_show_threshold' => 0,
     ];
+
+    protected static function booted(): void
+    {
+        // Client photos are files, not rows: the database's cascade wouldn't remove them.
+        static::deleting(fn (Shop $shop) => \App\Support\BookingPhotos::deleteForShop($shop));
+    }
 
     protected function casts(): array
     {
@@ -58,6 +65,7 @@ class Shop extends Model
             'review_requests' => 'boolean',
             'waitlist_enabled' => 'boolean',
             'staff_see_all_bookings' => 'boolean',
+            'booking_photos' => 'boolean',
             'rebook_reminder_weeks' => 'integer',
             'deposit_no_show_threshold' => 'integer',
             'stripe_charges_enabled' => 'boolean',

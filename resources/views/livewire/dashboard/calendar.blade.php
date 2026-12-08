@@ -570,6 +570,18 @@ new #[Title('Calendar')] class extends Component {
                 @if ($b->customer_notes)
                     <flux:callout icon="chat-bubble-left-ellipsis" :heading="'Client note: '.$b->customer_notes" />
                 @endif
+                @if ($b->photos)
+                    <div>
+                        <flux:text class="mb-2 text-sm">Photos from {{ $b->customer->name }}</flux:text>
+                        <div class="flex flex-wrap gap-2">
+                            @foreach ($b->photos as $i => $path)
+                                <a href="{{ \App\Support\BookingPhotos::url($b, $i) }}" target="_blank" rel="noopener" class="block overflow-hidden rounded-lg border border-zinc-200 hover:opacity-90 dark:border-zinc-700">
+                                    <img src="{{ \App\Support\BookingPhotos::url($b, $i) }}" alt="Photo {{ $i + 1 }} from {{ $b->customer->name }}" loading="lazy" class="size-24 object-cover" />
+                                </a>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
                 @if ($b->customer->notes)
                     <flux:callout icon="document-text" variant="secondary" :heading="'Client record: '.$b->customer->notes" />
                 @endif

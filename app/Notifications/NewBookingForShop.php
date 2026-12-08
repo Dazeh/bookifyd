@@ -35,6 +35,7 @@ class NewBookingForShop extends Notification implements ShouldQueueAfterCommit
             'Phone' => $customer->phone,
             'Email' => $customer->email,
             'Notes' => $this->booking->customer_notes,
+            'Photos' => ($n = count($this->booking->photos ?? [])) ? $n.' '.\Illuminate\Support\Str::plural('photo', $n).' added: see the booking in your calendar' : null,
         ])
             ->action('Open calendar', route('dashboard.calendar', ['date' => $this->booking->localStart()->format('Y-m-d')]));
     }

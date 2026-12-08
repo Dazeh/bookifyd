@@ -25,6 +25,7 @@ new #[Layout('components.layouts.admin'), Title('System health')] class extends 
         'shops:nudge' => ['Sends setup reminders', 26 * 60],
         'bookings:send-rebook-reminders' => ['Sends rebooking reminders', 26 * 60],
         'waitlist-prune' => ['Clears old waitlist entries', 26 * 60],
+        'booking-photos-prune' => ['Deletes old client photos', 26 * 60],
         'model:prune' => ['Forgets old errors', 26 * 60],
     ];
 

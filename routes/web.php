@@ -172,6 +172,7 @@ Route::middleware(['auth', 'shop', 'subscribed'])->prefix('dashboard')->group(fu
     Volt::route('bookings', 'dashboard.bookings')->name('dashboard.bookings');
     Volt::route('customers', 'dashboard.customers')->name('dashboard.customers');
     Volt::route('customers/{customer}', 'dashboard.customer')->name('dashboard.customers.show');
+    Route::get('bookings/{booking}/photos/{index}', \App\Http\Controllers\BookingPhotoController::class)->whereNumber('index')->name('dashboard.booking-photo');
 
     Route::middleware('shop.manager')->group(function () {
         Volt::route('insights', 'dashboard.insights')->name('dashboard.insights');

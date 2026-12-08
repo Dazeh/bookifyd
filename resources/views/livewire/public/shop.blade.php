@@ -19,8 +19,11 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Volt\Component;
+use Livewire\WithFileUploads;
 
 new #[Layout('components.layouts.shop')] class extends Component {
+    use WithFileUploads;
+
     public Shop $shop;
 
     public string $step = 'services';
@@ -45,6 +48,10 @@ new #[Layout('components.layouts.shop')] class extends Component {
     public string $phone = '';
     public string $notes = '';
     public bool $textReminder = true;
+
+    /** Photos the client is adding (if the shop allows them): kept in $photos, chosen through $newPhotos. */
+    public array $photos = [];
+    public array $newPhotos = [];
 
     /** Links in emails can pick the person ("book with Jo again") and the day (a waitlist alert). Used once. */
     public ?int $preferredStaffId = null;
@@ -527,6 +534,27 @@ new #[Layout('components.layouts.shop')] class extends Component {
         $this->redirect($this->shop->loginUrl($return));
     }
 
+    /** Each pick adds to the photos already chosen, up to the limit. */
+    public function updatedNewPhotos(): void
+    {
+        abort_unless($this->shop->booking_photos, 403);
+
+        $this->validate(
+            ['newPhotos.*' => \App\Support\BookingPhotos::rules()],
+            ['newPhotos.*.image' => 'Photos must be images (JPG, PNG or WebP).', 'newPhotos.*.mimes' => 'Photos must be images (JPG, PNG or WebP).',
+                'newPhotos.*.max' => 'Each photo can be up to '.(\App\Support\BookingPhotos::MAX_SIZE / 1024).' MB.'],
+        );
+
+        $this->photos = array_slice(array_merge($this->photos, $this->newPhotos), 0, \App\Support\BookingPhotos::MAX);
+        $this->newPhotos = [];
+    }
+
+    public function removePhoto(int $index): void
+    {
+        unset($this->photos[$index]);
+        $this->photos = array_values($this->photos);
+    }
+
     public function book(BookingService $bookings): void
     {
         if ($this->mustLogIn) {
@@ -540,6 +568,8 @@ new #[Layout('components.layouts.shop')] class extends Component {
             'email' => ['required', 'email', 'max:255'],
             'phone' => ['required', 'string', 'max:40'],
             'notes' => ['nullable', 'string', 'max:1000'],
+            'photos' => ['array', 'max:'.\App\Support\BookingPhotos::MAX],
+            'photos.*' => \App\Support\BookingPhotos::rules(),
         ]);
 
         abort_unless($this->service && $this->date && $this->time, 422);
@@ -564,6 +594,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
                 notes: $this->notes ?: null,
                 extras: $this->extras,
                 textReminder: $this->textReminder || ! \App\Support\TextMessages::onFor($this->shop),
+                photos: $this->shop->booking_photos ? $this->photos : [],
             );
         } catch (SlotUnavailableException $e) {
             $this->time = null;
@@ -814,6 +845,9 @@ new #[Layout('components.layouts.shop')] class extends Component {
                             <flux:checkbox wire:model="textReminder" label="Text me a reminder the day before" />
                         @endif
                         <flux:textarea wire:model="notes" :label="'Notes for your '.$shop->staffNoun().' (optional)'" rows="3" :placeholder="match ($shop->business_type) { 'nail_salon' => 'e.g. almond shape, nude colour, short length', 'barber' => 'e.g. skin fade, keep length on top', default => 'e.g. anything we should know' }" />
+                        @if ($shop->booking_photos)
+                            @include('partials.booking-photos-field')
+                        @endif
 
                         <p class="text-sm text-(--site-muted)">
                             Free cancellation up to {{ $shop->cancellation_notice_hours }} hours before your appointment.

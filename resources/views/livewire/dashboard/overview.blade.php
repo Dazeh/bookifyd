@@ -163,6 +163,15 @@ new #[Title('Overview')] class extends Component {
                         @if ($booking->customer_notes)
                             <div class="mt-1 text-sm text-zinc-600 dark:text-zinc-300">“{{ Str::limit($booking->customer_notes, 120) }}”</div>
                         @endif
+                        @if ($booking->photos)
+                            <div class="mt-1 flex gap-1.5">
+                                @foreach ($booking->photos as $i => $path)
+                                    <a href="{{ \App\Support\BookingPhotos::url($booking, $i) }}" target="_blank" rel="noopener" class="block overflow-hidden rounded-md border border-zinc-200 dark:border-zinc-700">
+                                        <img src="{{ \App\Support\BookingPhotos::url($booking, $i) }}" alt="Photo {{ $i + 1 }} from {{ $booking->customer->name }}" loading="lazy" class="size-10 object-cover" />
+                                    </a>
+                                @endforeach
+                            </div>
+                        @endif
                     </div>
                     <div class="flex w-full items-center gap-2 sm:w-auto">
                         @if ($booking->customer->phone)

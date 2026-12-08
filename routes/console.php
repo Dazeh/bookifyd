@@ -17,6 +17,7 @@ Schedule::command('bookings:request-reviews')->hourly()->withoutOverlapping();
 Schedule::command('bookings:send-rebook-reminders')->dailyAt('10:30')->withoutOverlapping();
 Schedule::command('calendars:sync')->everyFifteenMinutes()->withoutOverlapping()->runInBackground();
 Schedule::call(fn () => \App\Services\Waitlist::prune())->dailyAt('03:30')->name('waitlist-prune');
+Schedule::call(fn () => \App\Support\BookingPhotos::prune())->dailyAt('03:35')->name('booking-photos-prune');
 // Forget errors not seen for 30 days (admin → System → Errors).
 Schedule::command('model:prune', ['--model' => [\App\Models\ErrorReport::class]])->dailyAt('03:40');
 

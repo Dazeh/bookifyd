@@ -34,6 +34,7 @@ class BookingService
      * @param  bool  $force  staff override: skip the availability check (dashboard only)
      * @param  iterable<Service>  $extras  add-ons the shop suggests with $service, done straight after it
      * @param  bool  $textReminder  false: the client unticked "Text me a reminder"
+     * @param  iterable<\Illuminate\Http\UploadedFile>  $photos  the client's photos, if the shop allows them (online only)
      *
      * @throws SlotUnavailableException
      */
@@ -49,6 +50,7 @@ class BookingService
         ?string $notes = null,
         iterable $extras = [],
         bool $textReminder = true,
+        iterable $photos = [],
     ): Booking {
         abort_unless($service->shop_id === $shop->id, 404);
         abort_if($staff && $staff->shop_id !== $shop->id, 404);
@@ -113,6 +115,11 @@ class BookingService
 
             return $booking;
         });
+
+        // Saved once the booking is certain, so a slot that's just gone doesn't leave files behind.
+        if ($online && $shop->booking_photos) {
+            \App\Support\BookingPhotos::attach($booking, $photos);
+        }
 
         if ($booking->status === BookingStatus::Confirmed) {
             $this->sendConfirmations($booking);

@@ -28,6 +28,7 @@ class Booking extends Model
             'review_requested_at' => 'datetime',
             'rebook_sent_at' => 'datetime',
             'text_reminder' => 'boolean',
+            'photos' => 'array',
             'status' => BookingStatus::class,
         ];
     }
@@ -38,6 +39,8 @@ class Booking extends Model
             $booking->uuid ??= (string) Str::uuid();
             $booking->reference ??= static::generateReference();
         });
+
+        static::deleting(fn (Booking $booking) => \App\Support\BookingPhotos::delete($booking));
     }
 
     public static function generateReference(): string

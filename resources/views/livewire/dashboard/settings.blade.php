@@ -45,6 +45,7 @@ new #[Title('Settings')] class extends Component {
     public int $cancellation_notice_hours = 24;
     public bool $allow_staff_selection = true;
     public bool $require_login = false;
+    public bool $booking_photos = false;
     public bool $sms_reminders = true;
     public string $sms_sender = '';
 
@@ -71,7 +72,7 @@ new #[Title('Settings')] class extends Component {
     {
         $shop = $this->shop;
 
-        foreach (['name', 'slug', 'business_type', 'timezone', 'currency', 'slot_interval', 'min_notice_minutes', 'max_advance_days', 'cancellation_notice_hours', 'allow_staff_selection', 'require_login', 'is_published', 'sms_reminders', 'deposit_no_show_threshold', 'review_requests', 'rebook_reminder_weeks', 'waitlist_enabled'] as $field) {
+        foreach (['name', 'slug', 'business_type', 'timezone', 'currency', 'slot_interval', 'min_notice_minutes', 'max_advance_days', 'cancellation_notice_hours', 'allow_staff_selection', 'require_login', 'booking_photos', 'is_published', 'sms_reminders', 'deposit_no_show_threshold', 'review_requests', 'rebook_reminder_weeks', 'waitlist_enabled'] as $field) {
             $this->{$field} = $shop->{$field};
         }
         foreach (['description', 'phone', 'email', 'address_line1', 'address_line2', 'city', 'postcode', 'tagline', 'instagram_url', 'facebook_url', 'tiktok_url', 'sms_sender'] as $field) {
@@ -160,6 +161,7 @@ new #[Title('Settings')] class extends Component {
             'cancellation_notice_hours' => ['required', 'integer', 'min:0', 'max:336'],
             'allow_staff_selection' => ['boolean'],
             'require_login' => ['boolean'],
+            'booking_photos' => ['boolean'],
             'sms_reminders' => ['boolean'],
             'sms_sender' => ['nullable', 'string', 'max:11', 'regex:/^(?=.*[A-Za-z])[A-Za-z0-9 ]+$/'],
         ], ['sms_sender.regex' => 'Use letters, numbers and spaces only, with at least one letter.']);
@@ -171,6 +173,7 @@ new #[Title('Settings')] class extends Component {
             'cancellation_notice_hours' => $this->cancellation_notice_hours,
             'allow_staff_selection' => $this->allow_staff_selection,
             'require_login' => $this->require_login,
+            'booking_photos' => $this->booking_photos,
             'sms_reminders' => $this->sms_reminders,
             'sms_sender' => trim($this->sms_sender) ?: null,
         ]);
@@ -506,6 +509,8 @@ new #[Title('Settings')] class extends Component {
                 <flux:switch wire:model="allow_staff_selection" :label="'Let clients choose their '.$shop->staffNoun()" />
                 <flux:switch wire:model="require_login" label="Clients must log in to book"
                     description="They log in, or create a free account, before choosing a time. You always know who's booked, and they can see and cancel their bookings." />
+                @php($photosHelp = 'Up to '.\App\Support\BookingPhotos::MAX.' photos, such as a style they would like. You see them with the booking in your calendar. Only your team can see them, and they are deleted '.\App\Support\BookingPhotos::KEEP_DAYS.' days after the appointment.')
+                <flux:switch wire:model="booking_photos" label="Let clients add photos when they book" :description="$photosHelp" />
 
                 @if (\App\Support\TextMessages::availableTo($shop))
                     <flux:separator />

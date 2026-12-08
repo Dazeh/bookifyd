@@ -75,3 +75,25 @@ window.drawQr = async (element, text) => {
     element.innerHTML = await QRCode.toString(text, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
     element.querySelector('svg')?.setAttribute('class', 'size-full');
 };
+
+/**
+ * A photo a client adds when booking, made smaller before it's sent: phone photos are often
+ * 4–8 MB, and redrawing one also drops its hidden details, such as where it was taken.
+ * Anything the browser can't open (some HEIC files, say) is sent as it is.
+ */
+window.shrinkPhoto = async (file, longest = 2000) => {
+    try {
+        const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+        const scale = Math.min(1, longest / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(bitmap.width * scale);
+        canvas.height = Math.round(bitmap.height * scale);
+        canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        bitmap.close?.();
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+
+        return blob ? new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' }) : file;
+    } catch {
+        return file;
+    }
+};
