@@ -145,6 +145,7 @@ class ShopSite
                 'subheading' => ['type' => 'text', 'label' => 'Subheading', 'max' => 160, 'placeholder' => 'Your tagline'],
                 'button' => ['type' => 'text', 'label' => 'Button text', 'max' => 30, 'default' => 'Book an appointment'],
                 'directions' => ['type' => 'toggle', 'label' => 'Show a "Get directions" button', 'default' => true],
+                'next_free' => ['type' => 'toggle', 'label' => 'Show your next free time', 'description' => 'Like "Next free: today, 14:30". Kept up to date for you.'],
                 'image' => ['type' => 'image', 'label' => 'Photo'],
                 'focus' => ['type' => 'focus', 'label' => 'Focus point'],
                 'image_alt' => ['type' => 'text', 'label' => 'Describe the photo', 'max' => 120, 'placeholder' => 'e.g. Our shop on Main Street', 'description' => 'Read out by screen readers and used by Google.'],

@@ -125,4 +125,35 @@ class ShopWebsiteTest extends TestCase
             ->call('saveWebsite')
             ->assertHasErrors(['instagram_url', 'tiktok_url']);
     }
+
+    public function test_the_header_can_show_the_next_free_time(): void
+    {
+        $turnOn = function (bool $on) {
+            $site = $this->shop->site()->toArray();
+            foreach ($site['sections'] as &$section) {
+                if ($section['type'] === 'hero') {
+                    $section['settings']['next_free'] = $on;
+                }
+            }
+            $this->shop->update(['site' => $site]);
+            \Illuminate\Support\Facades\Cache::flush();
+        };
+
+        // Off unless the owner turns it on.
+        $this->get($this->shop->bookingUrl())->assertOk()->assertDontSee('Next free:');
+
+        // It's 08:00 on Tuesday and the shop opens at 09:00.
+        $turnOn(true);
+        $this->get($this->shop->bookingUrl())->assertOk()->assertSee('Next free: today, 09:00');
+
+        // After closing: tomorrow's first time.
+        \Illuminate\Support\Carbon::setTestNow(\Illuminate\Support\Carbon::parse('2027-01-05 17:30', 'Europe/London'));
+        \Illuminate\Support\Facades\Cache::flush();
+        $this->get($this->shop->bookingUrl())->assertSee('Next free: tomorrow, 09:00');
+
+        // Nothing bookable at all: no chip.
+        $this->shop->services()->update(['is_active' => false]);
+        \Illuminate\Support\Facades\Cache::flush();
+        $this->get($this->shop->bookingUrl())->assertDontSee('Next free:');
+    }
 }

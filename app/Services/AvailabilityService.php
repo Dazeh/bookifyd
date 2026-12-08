@@ -225,4 +225,46 @@ class AvailabilityService
 
         return false;
     }
+
+    /**
+     * The soonest time anyone can book anything, in the next fortnight: for "Next free: today, 14:30"
+     * on the shop's website. Worked out at most every five minutes per shop, as it checks every service.
+     */
+    public function nextFree(Shop $shop, int $days = 14): ?CarbonImmutable
+    {
+        $at = \Illuminate\Support\Facades\Cache::remember("next-free:{$shop->id}", now()->addMinutes(5), function () use ($shop, $days) {
+            $services = $shop->services()->active()->bookableAlone()->get();
+            $today = CarbonImmutable::now($shop->timezone)->startOfDay();
+
+            for ($i = 0; $i < min($days, $shop->max_advance_days + 1); $i++) {
+                $day = $today->addDays($i);
+                $times = $services->flatMap(fn (Service $service) => array_keys($this->slots($shop, $service, $day)));
+
+                if ($times->isNotEmpty()) {
+                    return $day->setTimeFromTimeString($times->min())->getTimestamp();
+                }
+            }
+
+            return false;   // nothing free (false, so "nothing" is remembered too)
+        });
+
+        return $at ? CarbonImmutable::createFromTimestamp($at, $shop->timezone) : null;
+    }
+
+    /** "today, 14:30", "tomorrow, 09:00" or "Thu 9 Jan, 11:15"; null if nothing's free soon. */
+    public function nextFreeLabel(Shop $shop): ?string
+    {
+        if (! $at = $this->nextFree($shop)) {
+            return null;
+        }
+
+        $today = CarbonImmutable::now($shop->timezone)->startOfDay();
+        $day = match (true) {
+            $at->isSameDay($today) => 'today',
+            $at->isSameDay($today->addDay()) => 'tomorrow',
+            default => $at->format('D j M'),
+        };
+
+        return $day.', '.$at->format('H:i');
+    }
 }

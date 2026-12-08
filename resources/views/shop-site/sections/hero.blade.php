@@ -8,6 +8,9 @@
     $focus = \App\Support\ShopSite::focusPosition($section);
     $centred = ($section['settings']['align'] ?? 'left') === 'center';   // full-width photo only
     $eyebrow = $shop->typeName('Barbershop').($shop->city ? ' · '.$shop->city : '');
+    // "Next free: today, 14:30" beside the button, if the owner has turned it on and something's free soon.
+    $nextFree = ($section['settings']['next_free'] ?? false) ? app(\App\Services\AvailabilityService::class)->nextFreeLabel($shop) : null;
+    $chip = 'inline-flex items-center gap-2 rounded-(--site-radius) px-4 py-3 text-sm font-medium';
 @endphp
 
 @if ($layout === 'split')
@@ -21,6 +24,9 @@
                 @endif
                 <div class="mt-8 flex flex-wrap items-center gap-4">
                     <a href="#services" class="rounded-(--site-radius) bg-(--brand) px-5 py-3 text-sm font-semibold text-(--brand-fg) hover:opacity-90">{{ $button }}</a>
+                    @if ($nextFree)
+                        <a href="#services" class="{{ $chip }} border border-(--site-border) bg-(--site-surface) hover:border-(--brand)"><span class="size-2 rounded-full bg-green-500"></span> Next free: {{ $nextFree }}</a>
+                    @endif
                     @if ($section['settings']['directions'] && ($directions = $site->directionsUrl()))
                         <a href="{{ $directions }}" target="_blank" rel="noopener" class="text-sm font-semibold underline-offset-4 hover:underline">Get directions</a>
                     @endif
@@ -47,7 +53,12 @@
             @if ($subheading)
                 <p class="mx-auto mt-5 max-w-xl text-lg text-(--site-muted)">{{ $subheading }}</p>
             @endif
-            <a href="#services" class="mt-10 inline-block rounded-(--site-radius) bg-(--brand) px-6 py-3 text-sm font-semibold text-(--brand-fg) hover:opacity-90">{{ $button }}</a>
+            <div class="mt-10 flex flex-wrap items-center justify-center gap-3">
+                <a href="#services" class="inline-block rounded-(--site-radius) bg-(--brand) px-6 py-3 text-sm font-semibold text-(--brand-fg) hover:opacity-90">{{ $button }}</a>
+                @if ($nextFree)
+                    <a href="#services" class="{{ $chip }} border border-(--site-border) bg-(--site-surface) hover:border-(--brand)"><span class="size-2 rounded-full bg-green-500"></span> Next free: {{ $nextFree }}</a>
+                @endif
+            </div>
         </div>
     </section>
 @else
@@ -68,6 +79,9 @@
             @endif
             <div @class(['mt-8 flex flex-wrap gap-3', 'justify-center' => $centred])>
                 <a href="#services" class="rounded-(--site-radius) bg-white px-5 py-3 text-sm font-semibold text-zinc-900 shadow-sm hover:bg-zinc-100">{{ $button }}</a>
+                @if ($nextFree)
+                    <a href="#services" class="{{ $chip }} border border-white/20 bg-white/10 text-white backdrop-blur hover:bg-white/15"><span class="size-2 rounded-full bg-green-400"></span> Next free: {{ $nextFree }}</a>
+                @endif
                 @if ($section['settings']['directions'] && ($directions = $site->directionsUrl()))
                     <a href="{{ $directions }}" target="_blank" rel="noopener" class="rounded-(--site-radius) px-5 py-3 text-sm font-semibold text-white ring-1 ring-white/40 hover:bg-white/10">Get directions</a>
                 @endif
