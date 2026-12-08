@@ -193,27 +193,78 @@
                     </div>
                 </div>
 
-                {{-- A shop website, in a browser window --}}
-                <div class="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-xl shadow-zinc-200/60 dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-black/30" aria-hidden="true">
-                    <div class="flex items-center gap-2 border-b border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
-                        <span class="size-2.5 rounded-full bg-zinc-300 dark:bg-zinc-700"></span>
-                        <span class="size-2.5 rounded-full bg-zinc-300 dark:bg-zinc-700"></span>
-                        <span class="size-2.5 rounded-full bg-zinc-300 dark:bg-zinc-700"></span>
-                        <span class="ml-3 flex-1 truncate rounded-md bg-white px-3 py-1 text-xs text-zinc-500 dark:bg-zinc-900">{{ \App\Models\Shop::urlForSlug('your-shop') }}</span>
-                    </div>
-                    <div class="bg-[#1c1917] px-6 py-10 text-center text-white">
-                        <div class="text-xs uppercase tracking-[0.25em] text-amber-300/80">Est. 2019</div>
-                        <div class="mt-2 text-2xl font-semibold tracking-wide">THE GENTS' ROOM</div>
-                        <div class="mt-1 text-sm text-stone-300">Classic cuts & hot towel shaves</div>
-                        <div class="mt-5 inline-block rounded bg-amber-400 px-4 py-2 text-xs font-semibold text-stone-900">Book now</div>
-                    </div>
-                    <div class="grid gap-2 p-5 text-sm">
-                        @foreach ([['Classic cut', '45 min', '£22'], ['Skin fade', '30 min', '£20'], ['Hot towel shave', '30 min', '£18']] as [$name, $length, $price])
-                            <div class="flex items-center justify-between rounded-lg border border-zinc-200 px-4 py-3 dark:border-zinc-800">
-                                <span><span class="font-medium">{{ $name }}</span> <span class="text-zinc-500">· {{ $length }}</span></span>
-                                <span class="font-semibold">{{ $price }}</span>
+                {{-- A shop website, in a browser window, with a review arriving --}}
+                <div class="relative" aria-hidden="true">
+                    <div class="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl shadow-brand/15 dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-black/40">
+                        <div class="flex items-center gap-2 border-b border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
+                            <span class="size-2.5 rounded-full bg-red-300"></span>
+                            <span class="size-2.5 rounded-full bg-amber-300"></span>
+                            <span class="size-2.5 rounded-full bg-green-300"></span>
+                            <span class="ml-3 flex flex-1 items-center gap-1.5 truncate rounded-md bg-white px-3 py-1 text-xs text-zinc-500 dark:bg-zinc-900">
+                                <flux:icon.lock-closed variant="micro" class="size-3 shrink-0 text-green-600" />
+                                {{ \App\Models\Shop::urlForSlug('the-gents-room') }}
+                            </span>
+                        </div>
+
+                        {{-- Hero: dark, with a warm glow and faint barber-pole stripes --}}
+                        <div class="relative isolate overflow-hidden bg-[#1c1917] px-6 pb-8 pt-5 text-white">
+                            <div class="absolute inset-0 -z-10 [background:radial-gradient(22rem_12rem_at_80%_0%,rgb(251_191_36/0.22),transparent),repeating-linear-gradient(135deg,rgb(255_255_255/0.035)_0_12px,transparent_12px_24px)]"></div>
+                            <div class="flex items-center justify-between text-[11px] text-stone-300">
+                                <span class="flex size-7 items-center justify-center rounded-full bg-amber-400 text-[10px] font-bold text-stone-900">GR</span>
+                                <span class="flex gap-4"><span>Services</span><span>Team</span><span>Reviews</span></span>
                             </div>
-                        @endforeach
+                            <div class="mt-7 text-center">
+                                <div class="text-[11px] uppercase tracking-[0.3em] text-amber-300/90">Est. 2019 · Belfast</div>
+                                <div class="mt-2 text-2xl font-semibold tracking-wide">THE GENTS' ROOM</div>
+                                <div class="mt-1 text-sm text-stone-300">Classic cuts &amp; hot towel shaves</div>
+                                <div class="mt-3 flex items-center justify-center gap-1.5 text-xs">
+                                    <span class="flex text-amber-400">@for ($i = 0; $i < 5; $i++)<flux:icon.star variant="micro" class="size-3.5" />@endfor</span>
+                                    <span class="font-semibold">4.9</span><span class="text-stone-400">· 128 reviews</span>
+                                </div>
+                                <div class="mt-5 flex flex-wrap items-center justify-center gap-2">
+                                    <span class="rounded-md bg-amber-400 px-4 py-2 text-xs font-semibold text-stone-900 shadow-lg shadow-amber-500/30">Book now</span>
+                                    <span class="flex items-center gap-1.5 rounded-md border border-white/15 bg-white/5 px-3 py-2 text-xs text-stone-200">
+                                        <span class="size-1.5 rounded-full bg-green-400"></span> Next free: today, 14:30
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {{-- The team --}}
+                        <div class="flex items-center gap-3 border-b border-zinc-100 px-5 py-3 text-xs dark:border-zinc-800">
+                            <span class="flex -space-x-2">
+                                @foreach ([['D', 'bg-amber-500'], ['E', 'bg-rose-400'], ['M', 'bg-sky-500']] as [$initial, $colour])
+                                    <span class="flex size-7 items-center justify-center rounded-full border-2 border-white font-semibold text-white dark:border-zinc-900 {{ $colour }}">{{ $initial }}</span>
+                                @endforeach
+                            </span>
+                            <span class="text-zinc-600 dark:text-zinc-400">Book with <span class="font-medium text-zinc-900 dark:text-white">Dan, Ella or Marco</span></span>
+                        </div>
+
+                        {{-- Services (room underneath for the review card) --}}
+                        <div class="grid gap-2 p-5 pb-16 text-sm">
+                            @foreach ([['Classic cut', '45 min', '£22', false], ['Skin fade', '30 min', '£20', true], ['Hot towel shave', '30 min', '£18', false]] as [$name, $length, $price, $popular])
+                                <div @class(['flex items-center justify-between gap-3 rounded-lg border px-4 py-3', 'border-amber-300 bg-amber-50/60 dark:border-amber-500/40 dark:bg-amber-500/5' => $popular, 'border-zinc-200 dark:border-zinc-800' => ! $popular])>
+                                    <span class="min-w-0">
+                                        <span class="font-medium">{{ $name }}</span>
+                                        @if ($popular)<span class="ml-1.5 rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-semibold text-stone-900">Popular</span>@endif
+                                        <span class="block text-xs text-zinc-500">{{ $length }}</span>
+                                    </span>
+                                    <span class="flex shrink-0 items-center gap-3">
+                                        <span class="font-semibold">{{ $price }}</span>
+                                        <span class="rounded-md bg-[#1c1917] px-2.5 py-1 text-xs font-semibold text-white dark:bg-white dark:text-stone-900">Book</span>
+                                    </span>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+
+                    {{-- A new review, just in --}}
+                    <div class="absolute -bottom-6 -right-3 max-w-[15rem] rounded-2xl border border-zinc-100 bg-white p-3.5 text-zinc-900 shadow-xl shadow-brand/15 sm:-right-8 lg:rotate-2 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white">
+                        <div class="flex items-center gap-2">
+                            <span class="flex size-7 items-center justify-center rounded-full bg-brand text-xs font-semibold text-white">JR</span>
+                            <span class="flex text-amber-400">@for ($i = 0; $i < 5; $i++)<flux:icon.star variant="micro" class="size-3.5" />@endfor</span>
+                        </div>
+                        <p class="mt-2 text-xs leading-snug">“Best fade in town, and booking took ten seconds.”</p>
                     </div>
                 </div>
             </div>
@@ -233,7 +284,7 @@
                     ['chart-bar', 'Clients & insights', 'Visit history and notes for every client, plus your bookings, takings and busiest times.'],
                 ] as [$icon, $title, $text])
                     <div class="flex gap-4">
-                        <span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand text-white">
+                        <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand text-white">
                             <flux:icon :name="$icon" class="size-5" />
                         </span>
                         <div>
