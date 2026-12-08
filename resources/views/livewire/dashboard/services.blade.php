@@ -329,40 +329,52 @@ new #[Title('Services')] class extends Component {
     </div>
 
     {{-- Service form --}}
-    <flux:modal wire:model.self="showForm" class="w-full max-w-lg">
-        <form wire:submit="save" class="space-y-5">
-            <flux:heading size="lg">{{ $editingId ? 'Edit service' : 'New service' }}</flux:heading>
-
-            <flux:input wire:model="name" label="Name" placeholder="e.g. Skin fade" required />
-
-            <flux:select wire:model="categoryId" label="Category">
-                <flux:select.option value="">None</flux:select.option>
-                @foreach ($this->categories as $category)
-                    <flux:select.option :value="$category->id">{{ $category->name }}</flux:select.option>
-                @endforeach
-            </flux:select>
-
-            <div class="grid grid-cols-2 gap-4">
-                <flux:input wire:model="price" label="Price (£)" inputmode="decimal" required />
-                <flux:checkbox wire:model="priceFrom" label='Show as "from" price' class="self-end pb-2" />
+    <flux:modal wire:model.self="showForm" class="w-full max-w-xl">
+        <form wire:submit="save" class="space-y-6">
+            <div>
+                <flux:heading size="lg">{{ $editingId ? 'Edit service' : 'New service' }}</flux:heading>
+                <flux:text class="mt-1">What clients see on your menu and book.</flux:text>
             </div>
 
-            <div class="grid grid-cols-2 gap-4">
-                <flux:select wire:model="duration" label="Duration">
-                    @foreach ([5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300] as $m)
-                        <flux:select.option :value="$m">{{ $m >= 60 ? intdiv($m, 60).'h'.($m % 60 ? ' '.($m % 60).'min' : '') : $m.' min' }}</flux:select.option>
+            {{-- The basics --}}
+            <div class="space-y-4">
+                <flux:input wire:model="name" label="Name" placeholder="e.g. Skin fade" required />
+                <flux:select wire:model="categoryId" label="Category">
+                    <flux:select.option value="">No category</flux:select.option>
+                    @foreach ($this->categories as $category)
+                        <flux:select.option :value="$category->id">{{ $category->name }}</flux:select.option>
                     @endforeach
                 </flux:select>
-                <flux:select wire:model="buffer" label="Clean-up time after">
-                    @foreach ([0, 5, 10, 15, 20, 30, 45, 60] as $m)
-                        <flux:select.option :value="$m">{{ $m ? $m.' min' : 'None' }}</flux:select.option>
-                    @endforeach
-                </flux:select>
+                <flux:textarea wire:model="description" label="Description" badge="Optional" rows="2" placeholder="What's included, who it's for…" />
             </div>
 
-            <flux:textarea wire:model="description" label="Description" rows="2" />
+            {{-- Price and time --}}
+            <div class="rounded-xl bg-zinc-50 p-4 dark:bg-zinc-800/50">
+                <div class="grid gap-4 sm:grid-cols-3">
+                    <flux:field>
+                        <flux:label>Price</flux:label>
+                        <flux:input.group>
+                            <flux:input.group.prefix>£</flux:input.group.prefix>
+                            <flux:input wire:model="price" inputmode="decimal" placeholder="0.00" required />
+                        </flux:input.group>
+                        <flux:error name="price" />
+                    </flux:field>
+                    <flux:select wire:model="duration" label="Duration">
+                        @foreach ([5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300] as $m)
+                            <flux:select.option :value="$m">{{ $m >= 60 ? intdiv($m, 60).'h'.($m % 60 ? ' '.($m % 60).'min' : '') : $m.' min' }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                    <flux:select wire:model="buffer" label="Clean-up after">
+                        @foreach ([0, 5, 10, 15, 20, 30, 45, 60] as $m)
+                            <flux:select.option :value="$m">{{ $m ? $m.' min' : 'None' }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                </div>
+                <flux:checkbox wire:model="priceFrom" label='Show as a "from" price' description="For prices that vary, e.g. by hair length." class="mt-4" />
+            </div>
 
-            <flux:checkbox.group wire:model="staffIds" label="Who offers this service?">
+            {{-- Team --}}
+            <flux:checkbox.group wire:model="staffIds" variant="pills" label="Who offers this service?">
                 @forelse ($this->staff as $member)
                     <flux:checkbox :value="(string) $member->id" :label="$member->name" />
                 @empty
@@ -370,38 +382,51 @@ new #[Title('Services')] class extends Component {
                 @endforelse
             </flux:checkbox.group>
 
-            <flux:checkbox.group wire:model="addOnIds" label="Suggest with this service" description="After choosing this service, clients are offered these as optional extras.">
+            {{-- Extras --}}
+            <flux:checkbox.group wire:model="addOnIds" variant="pills" label="Suggest as extras" badge="Optional" description="After choosing this service, clients are offered these as optional add-ons.">
                 @php($addOnGroups = $this->addOnGroups)
                 @forelse ($addOnGroups as $group)
                     @if ($addOnGroups->count() > 1)
-                        @php($allTicked = ! array_diff($group['ids'], array_map('strval', $addOnIds)))
-                        <div class="mt-2 flex items-center justify-between gap-2 first:mt-0" wire:key="addon-group-{{ $group['id'] ?? 'none' }}">
-                            <flux:heading size="sm">{{ $group['name'] }}</flux:heading>
-                            <flux:button size="xs" variant="ghost" wire:click="toggleAddOnGroup({{ (int) $group['id'] }})">
-                                {{ $allTicked ? 'Clear all' : 'Select all' }}
-                            </flux:button>
+                        @php($ticked = count(array_intersect($group['ids'], array_map('strval', $addOnIds))))
+                        <div class="flex w-full items-center justify-between gap-2 {{ $loop->first ? '' : 'mt-1' }}" wire:key="addon-group-{{ $group['id'] ?? 'none' }}">
+                            <div class="text-xs font-medium uppercase tracking-wide text-zinc-500">
+                                {{ $group['name'] }}
+                                @if ($ticked)<span class="ml-1 normal-case tracking-normal text-zinc-400">· {{ $ticked }} picked</span>@endif
+                            </div>
+                            <button type="button" wire:click="toggleAddOnGroup({{ (int) $group['id'] }})" class="text-xs font-medium text-zinc-500 underline-offset-2 hover:text-zinc-800 hover:underline dark:hover:text-white">
+                                {{ $ticked === count($group['ids']) ? 'Clear all' : 'Select all' }}
+                            </button>
                         </div>
                     @endif
                     @foreach ($group['services'] as $choice)
-                        <flux:checkbox :value="(string) $choice->id" :label="$choice->name.' · +'.$choice->formattedPrice()" wire:key="addon-{{ $choice->id }}" />
+                        <flux:checkbox :value="(string) $choice->id" wire:key="addon-{{ $choice->id }}" class="whitespace-normal! py-1.5!">
+                            <span>{{ $choice->name }} <span class="ml-0.5 opacity-60">+{{ $choice->formattedPrice() }}</span></span>
+                        </flux:checkbox>
                     @endforeach
                 @empty
                     <flux:text>Add another service first.</flux:text>
                 @endforelse
             </flux:checkbox.group>
 
-            <flux:switch wire:model="active" label="Bookable online" />
-            <flux:checkbox wire:model="addOnOnly" label="Only offer as an add-on" description="Hide it from the menu: clients can only add it to another service (e.g. a beard tidy or nail art)." />
+            {{-- Visibility --}}
+            <div class="divide-y divide-zinc-200 rounded-xl border border-zinc-200 dark:divide-zinc-700 dark:border-zinc-700">
+                <div class="p-4">
+                    <flux:switch wire:model="active" label="Bookable online" description="Turn off to hide it from clients without deleting it." />
+                </div>
+                <div class="p-4">
+                    <flux:switch wire:model="addOnOnly" label="Only offer as an add-on" description="Hide it from the menu: clients can only add it to another service (e.g. a beard tidy or nail art)." />
+                </div>
+            </div>
 
-            <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center justify-between gap-2 border-t border-zinc-200 pt-4 dark:border-zinc-700">
                 @if ($editingId)
-                    <flux:button variant="danger" size="sm" wire:click="delete({{ $editingId }})" wire:confirm="Delete this service?">Delete</flux:button>
+                    <flux:button variant="ghost" size="sm" icon="trash" class="text-red-600! hover:text-red-700! dark:text-red-400!" wire:click="delete({{ $editingId }})" wire:confirm="Delete this service?">Delete</flux:button>
                 @else
                     <span></span>
                 @endif
                 <div class="flex gap-2">
                     <flux:modal.close><flux:button variant="ghost">Cancel</flux:button></flux:modal.close>
-                    <flux:button type="submit" variant="primary">Save</flux:button>
+                    <flux:button type="submit" variant="primary">{{ $editingId ? 'Save changes' : 'Add service' }}</flux:button>
                 </div>
             </div>
         </form>
