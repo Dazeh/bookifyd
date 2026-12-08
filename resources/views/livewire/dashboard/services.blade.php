@@ -62,11 +62,42 @@ new #[Title('Services')] class extends Component {
             ->values();
     }
 
+    /** The add-on choices grouped by category, in the shop's category order (no category last). */
+    #[Computed]
+    public function addOnGroups()
+    {
+        $order = $this->categories->pluck('id')->flip();
+
+        return $this->addOnChoices
+            ->groupBy(fn (Service $service) => (int) $service->service_category_id)
+            ->sortBy(fn ($services, $categoryId) => $categoryId ? ($order[$categoryId] ?? PHP_INT_MAX - 1) : PHP_INT_MAX)
+            ->map(fn ($services, $categoryId) => [
+                'id' => $categoryId ?: null,
+                'name' => $categoryId ? ($this->categories->firstWhere('id', $categoryId)?->name ?? 'Other') : 'Other',
+                'ids' => $services->map(fn ($s) => (string) $s->id)->all(),
+                'services' => $services,
+            ]);
+    }
+
+    /** Tick every service in a category as an add-on, or untick them all if they're all ticked already. */
+    public function toggleAddOnGroup(int $categoryId): void
+    {
+        $group = $this->addOnGroups->first(fn ($g) => (int) $g['id'] === $categoryId);
+        if (! $group) {
+            return;
+        }
+
+        $selected = array_map('strval', $this->addOnIds);
+        $this->addOnIds = array_diff($group['ids'], $selected)
+            ? array_values(array_unique([...$selected, ...$group['ids']]))
+            : array_values(array_diff($selected, $group['ids']));
+    }
+
     public function create(?int $categoryId = null): void
     {
         $this->resetErrorBag();
         $this->reset('editingId', 'name', 'description', 'buffer', 'price', 'priceFrom', 'addOnIds', 'addOnOnly');
-        unset($this->addOnChoices);
+        unset($this->addOnChoices, $this->addOnGroups);
         $this->duration = 30;
         $this->active = true;
         $this->categoryId = $categoryId;
@@ -90,7 +121,7 @@ new #[Title('Services')] class extends Component {
         $this->staffIds = $service->staff()->pluck('staff.id')->map(fn ($id) => (string) $id)->all();
         $this->addOnIds = $service->addOns()->pluck('services.id')->map(fn ($id) => (string) $id)->all();
         $this->addOnOnly = $service->is_add_on_only;
-        unset($this->addOnChoices);
+        unset($this->addOnChoices, $this->addOnGroups);
         $this->showForm = true;
     }
 
@@ -177,21 +208,38 @@ new #[Title('Services')] class extends Component {
     }
 
     /** Move a category up (-1) or down (1): the order clients see on the website and when booking. */
-    public function moveCategory(int $id, int $direction): void
+    /** A category was dragged to a new position (0 = first). */
+    public function sortCategory(int $id, int $position): void
     {
-        $ids = $this->categories->pluck('id')->values();
-        $from = $ids->search($id);
-        $to = $from === false ? false : $from + ($direction < 0 ? -1 : 1);
-        if ($to === false || $to < 0 || $to >= $ids->count()) {
-            return;
-        }
-
-        $order = $ids->all();
-        [$order[$from], $order[$to]] = [$order[$to], $order[$from]];
-        foreach ($order as $position => $categoryId) {
-            ServiceCategory::where('shop_id', $this->shop->id)->whereKey($categoryId)->update(['sort_order' => $position]);
+        $order = $this->reorder($this->categories->pluck('id'), $id, $position);
+        foreach ($order as $i => $categoryId) {
+            ServiceCategory::where('shop_id', $this->shop->id)->whereKey($categoryId)->update(['sort_order' => $i]);
         }
         unset($this->categories);
+    }
+
+    /** A service was dragged to a new position within its category (0 = first). */
+    public function sortService(int $id, int $position): void
+    {
+        $service = $this->findService($id);
+        $ids = $this->shop->services()->where('service_category_id', $service->service_category_id)->pluck('id');
+        foreach ($this->reorder($ids, $id, $position) as $i => $serviceId) {
+            Service::where('shop_id', $this->shop->id)->whereKey($serviceId)->update(['sort_order' => $i]);
+        }
+        unset($this->categories, $this->uncategorised);
+    }
+
+    /** The ids with $id taken out and put back at $position. */
+    private function reorder($ids, int $id, int $position): array
+    {
+        $ids = $ids->map(fn ($v) => (int) $v)->values()->all();
+        if (! in_array($id, $ids, true)) {
+            return $ids;
+        }
+        $ids = array_values(array_diff($ids, [$id]));
+        array_splice($ids, max(0, min($position, count($ids))), 0, [$id]);
+
+        return $ids;
     }
 
     public function deleteCategory(int $id): void
@@ -227,22 +275,28 @@ new #[Title('Services')] class extends Component {
     @endphp
 
     @php($categoryCount = $this->categories->count())
+    {{-- Drag the dotted handles to reorder: categories by the one beside their name, services by the one on each row. --}}
+    <div class="space-y-8" wire:sort="sortCategory" wire:sort:config="{ handle: '[data-category-handle]' }">
     @forelse ($groups as $g => $group)
-        <section wire:key="cat-{{ $group['id'] ?? 'none' }}">
+        <section wire:key="cat-{{ $group['id'] ?? 'none' }}" @if ($group['id']) wire:sort:item="{{ $group['id'] }}" @endif>
             <div class="mb-2 flex items-center gap-2">
-                <h2 class="font-semibold">{{ $group['name'] }}</h2>
                 @if ($group['id'] && $categoryCount > 1)
-                    <flux:button size="xs" variant="ghost" icon="chevron-up" wire:click="moveCategory({{ $group['id'] }}, -1)" :disabled="$g === 0" aria-label="Move {{ $group['name'] }} up" />
-                    <flux:button size="xs" variant="ghost" icon="chevron-down" wire:click="moveCategory({{ $group['id'] }}, 1)" :disabled="$g === $categoryCount - 1" aria-label="Move {{ $group['name'] }} down" />
+                    <span data-category-handle class="-ml-1 cursor-grab touch-none rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600 active:cursor-grabbing dark:hover:bg-zinc-800" title="Drag to reorder" aria-label="Drag to reorder {{ $group['name'] }}"><svg class="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.25"/><circle cx="10.5" cy="3.5" r="1.25"/><circle cx="5.5" cy="8" r="1.25"/><circle cx="10.5" cy="8" r="1.25"/><circle cx="5.5" cy="12.5" r="1.25"/><circle cx="10.5" cy="12.5" r="1.25"/></svg></span>
                 @endif
+                <h2 class="font-semibold">{{ $group['name'] }}</h2>
                 @if ($group['id'])
                     <flux:button size="xs" variant="ghost" icon="pencil-square" wire:click="editCategory({{ $group['id'] }})" aria-label="Rename category" />
                     <flux:button size="xs" variant="ghost" icon="plus" wire:click="create({{ $group['id'] }})">Add</flux:button>
                 @endif
             </div>
-            <div class="divide-y divide-zinc-200 rounded-xl border border-zinc-200 dark:divide-zinc-700 dark:border-zinc-700">
-                @forelse ($group['services'] as $service)
-                    <button type="button" wire:key="svc-{{ $service->id }}" wire:click="edit({{ $service->id }})" class="flex w-full items-center gap-4 p-4 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+            @php($serviceCount = $group['services']->count())
+            <div class="divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white dark:divide-zinc-700 dark:border-zinc-700 dark:bg-zinc-900" wire:sort="sortService" wire:sort:config="{ handle: '[data-service-handle]' }">
+                @forelse ($group['services'] as $i => $service)
+                    <div wire:key="svc-{{ $service->id }}" wire:sort:item="{{ $service->id }}" class="flex items-stretch bg-white dark:bg-zinc-900">
+                    @if ($serviceCount > 1)
+                        <span data-service-handle class="flex cursor-grab touch-none items-center px-2 text-zinc-400 hover:text-zinc-600 active:cursor-grabbing" title="Drag to reorder" aria-label="Drag to reorder {{ $service->name }}"><svg class="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.25"/><circle cx="10.5" cy="3.5" r="1.25"/><circle cx="5.5" cy="8" r="1.25"/><circle cx="10.5" cy="8" r="1.25"/><circle cx="5.5" cy="12.5" r="1.25"/><circle cx="10.5" cy="12.5" r="1.25"/></svg></span>
+                    @endif
+                    <button type="button" wire:click="edit({{ $service->id }})" class="flex min-w-0 flex-1 items-center gap-4 p-4 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
                         <div class="min-w-0 flex-1">
                             <div class="font-medium {{ $service->is_active ? '' : 'text-zinc-400 line-through' }}">{{ $service->name }}</div>
                             <div class="text-sm text-zinc-500">
@@ -260,6 +314,7 @@ new #[Title('Services')] class extends Component {
                         @endif
                         <div class="font-semibold tabular-nums">{{ $service->formattedPrice() }}</div>
                     </button>
+                    </div>
                 @empty
                     <div class="p-4 text-sm text-zinc-500">No services in this category.</div>
                 @endforelse
@@ -271,6 +326,7 @@ new #[Title('Services')] class extends Component {
             <flux:button class="mt-4" variant="primary" wire:click="create">Add your first service</flux:button>
         </div>
     @endforelse
+    </div>
 
     {{-- Service form --}}
     <flux:modal wire:model.self="showForm" class="w-full max-w-lg">
@@ -315,8 +371,20 @@ new #[Title('Services')] class extends Component {
             </flux:checkbox.group>
 
             <flux:checkbox.group wire:model="addOnIds" label="Suggest with this service" description="After choosing this service, clients are offered these as optional extras.">
-                @forelse ($this->addOnChoices as $choice)
-                    <flux:checkbox :value="(string) $choice->id" :label="$choice->name.' · +'.$choice->formattedPrice()" wire:key="addon-{{ $choice->id }}" />
+                @php($addOnGroups = $this->addOnGroups)
+                @forelse ($addOnGroups as $group)
+                    @if ($addOnGroups->count() > 1)
+                        @php($allTicked = ! array_diff($group['ids'], array_map('strval', $addOnIds)))
+                        <div class="mt-2 flex items-center justify-between gap-2 first:mt-0" wire:key="addon-group-{{ $group['id'] ?? 'none' }}">
+                            <flux:heading size="sm">{{ $group['name'] }}</flux:heading>
+                            <flux:button size="xs" variant="ghost" wire:click="toggleAddOnGroup({{ (int) $group['id'] }})">
+                                {{ $allTicked ? 'Clear all' : 'Select all' }}
+                            </flux:button>
+                        </div>
+                    @endif
+                    @foreach ($group['services'] as $choice)
+                        <flux:checkbox :value="(string) $choice->id" :label="$choice->name.' · +'.$choice->formattedPrice()" wire:key="addon-{{ $choice->id }}" />
+                    @endforeach
                 @empty
                     <flux:text>Add another service first.</flux:text>
                 @endforelse
