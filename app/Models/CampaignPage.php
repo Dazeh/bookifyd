@@ -72,7 +72,12 @@ class CampaignPage extends Model
             'lisburn' => 'Lisburn', 'newry' => 'Newry', 'bangor' => 'Bangor', 'armagh' => 'Armagh',
             'craigavon' => 'Craigavon', 'ballymena' => 'Ballymena', 'coleraine' => 'Coleraine',
             'newtownards' => 'Newtownards', 'enniskillen' => 'Enniskillen', 'omagh' => 'Omagh',
-            'antrim' => 'Antrim', 'dungannon' => 'Dungannon',
+            'antrim' => 'Antrim', 'dungannon' => 'Dungannon', 'cookstown' => 'Cookstown',
+            'magherafelt' => 'Magherafelt', 'portadown' => 'Portadown', 'lurgan' => 'Lurgan',
+            'banbridge' => 'Banbridge', 'newtownabbey' => 'Newtownabbey', 'carrickfergus' => 'Carrickfergus',
+            'larne' => 'Larne', 'ballymoney' => 'Ballymoney', 'limavady' => 'Limavady',
+            'strabane' => 'Strabane', 'downpatrick' => 'Downpatrick', 'holywood' => 'Holywood',
+            'portrush' => 'Portrush',
         ];
 
         return collect($towns)->map(fn ($area, $slug) => [

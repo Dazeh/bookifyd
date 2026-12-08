@@ -27,7 +27,8 @@ class CampaignPagesTest extends TestCase
         $this->actingAs($this->admin)->get(route('admin.campaigns'))->assertOk()->assertSee('Add Northern Ireland pages');
 
         Volt::test('admin.campaigns')->call('addNorthernIreland')->call('addNorthernIreland');   // twice: no copies
-        $this->assertSame(15, CampaignPage::count());
+        $this->assertSame(count(CampaignPage::northernIrelandStarters()), CampaignPage::count());
+        $this->assertTrue(CampaignPage::where('slug', 'cookstown')->exists());
         $belfast = CampaignPage::where('slug', 'belfast')->sole();
         $this->assertFalse($belfast->is_published);
 
