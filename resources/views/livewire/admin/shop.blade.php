@@ -384,6 +384,7 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
                     'Extra team members billed' => $shop->subscription_id ? $shop->billed_extra_barbers : null,
                     'Monthly price' => $monthly,
                     'Invited by' => $shop->referredBy?->referrer?->name,
+                    'Came from' => $shop->campaignPage ? $shop->campaignPage->area.' campaign page' : null,
                     'Businesses invited' => ($invited = $shop->referrals()->count()) ? $invited.' ('.$shop->referrals()->where('status', 'rewarded')->count().' paying)' : null,
                 ] as $label => $value)
                     <div class="flex justify-between gap-4">

@@ -30,6 +30,8 @@ class Shop extends Model
         'subscription_renews_at', 'payment_failed_at', 'billed_extra_barbers',
         // Platform admin controls.
         'billing_exempt', 'suspended_at', 'suspension_reason', 'is_demo',
+        // Set once, from the campaign page they signed up from.
+        'campaign_page_id',
         'plan_base_amount', 'plan_extra_amount',
         'site_reviewed_at', 'canceled_at', 'cancel_reason', 'cancel_comment', 'nudged_at', 'sms_allowed', 'referral_code',
     ];
@@ -186,6 +188,12 @@ class Shop extends Model
     }
 
     /** Businesses this shop invited. */
+    /** The campaign page they signed up from, if any. */
+    public function campaignPage(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(CampaignPage::class);
+    }
+
     public function referrals(): HasMany
     {
         return $this->hasMany(Referral::class, 'referrer_shop_id');

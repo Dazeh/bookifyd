@@ -87,6 +87,8 @@ Route::get('join/{code}', function (Request $request, string $code) {
 Volt::route('team/join/{staff}', 'team-join')->middleware(['signed:relative', 'throttle:30,1'])->name('team.join');
 
 Volt::route('explore', 'public.explore')->name('explore');
+// Campaign pages for businesses in a town or region (Admin → Campaign pages).
+Route::get('in/{campaign:slug}', \App\Http\Controllers\CampaignController::class)->name('campaign');
 Route::view('privacy', 'legal.privacy')->name('privacy');
 Route::view('terms', 'legal.terms')->name('terms');
 Volt::route('contact', 'public.contact')->name('contact');
@@ -220,6 +222,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::middleware('admin:owner')->group(function () {
         Volt::route('pricing', 'admin.pricing')->name('admin.pricing');
         Volt::route('settings', 'admin.settings')->name('admin.settings');
+        Volt::route('campaigns', 'admin.campaigns')->name('admin.campaigns');
         Volt::route('business-types', 'admin.business-types')->name('admin.business-types');
         Volt::route('announcements', 'admin.announcements')->name('admin.announcements');
         Volt::route('broadcasts', 'admin.broadcasts')->name('admin.broadcasts');

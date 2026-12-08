@@ -60,9 +60,11 @@ new #[Layout('components.layouts.public')] class extends Component {
 
         $view->title($plural ? "$plural – book online" : 'Explore local businesses')
             ->layoutData([
+                // The main Explore page's title and description can be changed in Admin → Settings.
+                'fullTitle' => $plural ? null : (config('seo.explore_title') ?: null),
                 'description' => $plural
                     ? "Find $plural near you and book online with $app. See prices, opening hours and reviews, and book any hour."
-                    : "Find barbers, hair and nail salons, beauty studios and personal trainers near you, and book online with $app.",
+                    : (config('seo.explore_description') ?: "Find barbers, hair and nail salons, beauty studios and personal trainers near you, and book online with $app."),
                 'canonical' => \App\Support\MainSite::route('explore', $plural ? ['type' => $this->type] : []),
             ]);
     }

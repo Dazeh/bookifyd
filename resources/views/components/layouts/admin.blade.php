@@ -35,6 +35,7 @@
                     <flux:navlist.item icon="chat-bubble-left-ellipsis" :href="route('admin.texts')" :current="request()->routeIs('admin.texts')" wire:navigate>Texts</flux:navlist.item>
                     @if ($me->isAdminOwner())
                         <flux:navlist.item icon="megaphone" :href="route('admin.announcements')" :current="request()->routeIs('admin.announcements')" wire:navigate>Announcements</flux:navlist.item>
+                        <flux:navlist.item icon="map-pin" :href="route('admin.campaigns')" :current="request()->routeIs('admin.campaigns')" wire:navigate>Campaign pages</flux:navlist.item>
                         <flux:navlist.item icon="paper-airplane" :href="route('admin.broadcasts')" :current="request()->routeIs('admin.broadcasts')" wire:navigate>Email owners</flux:navlist.item>
                     @endif
                 </flux:navlist.group>

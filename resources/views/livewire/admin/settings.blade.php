@@ -20,6 +20,11 @@ new #[Layout('components.layouts.admin'), Title('Settings')] class extends Compo
     public string $smsSender = 'shop';
     public string $smsPartCost = '4';
 
+    public string $homeTitle = '';
+    public string $homeDescription = '';
+    public string $exploreTitle = '';
+    public string $exploreDescription = '';
+
     public function mount(): void
     {
         $this->smsMode = TextMessages::mode();
@@ -30,6 +35,35 @@ new #[Layout('components.layouts.admin'), Title('Settings')] class extends Compo
         $this->signupsOpen = (bool) config('platform.signups_open');
         $this->nudges = (bool) config('platform.nudges');
         $this->supportEmail = (string) config('platform.support_email');
+
+        $this->homeTitle = (string) config('seo.home_title');
+        $this->homeDescription = (string) config('seo.home_description');
+        $this->exploreTitle = (string) config('seo.explore_title');
+        $this->exploreDescription = (string) config('seo.explore_description');
+    }
+
+    /** Search engine titles and descriptions. Blank ones go back to the built-in wording. */
+    public function saveSeo(): void
+    {
+        $this->validate([
+            'homeTitle' => 'nullable|string|max:120',
+            'homeDescription' => 'nullable|string|max:300',
+            'exploreTitle' => 'nullable|string|max:120',
+            'exploreDescription' => 'nullable|string|max:300',
+        ]);
+
+        foreach (['homeTitle', 'homeDescription', 'exploreTitle', 'exploreDescription'] as $field) {
+            $this->{$field} = trim(preg_replace('/\s+/', ' ', $this->{$field}));
+        }
+        PlatformSettings::set([
+            'seo.home_title' => $this->homeTitle,
+            'seo.home_description' => $this->homeDescription,
+            'seo.explore_title' => $this->exploreTitle,
+            'seo.explore_description' => $this->exploreDescription,
+        ]);
+        ActivityLog::record('admin.settings', 'Search engine titles and descriptions changed');
+
+        Flux::toast('Saved. Search engines pick up changes the next time they visit.', variant: 'success');
     }
 
     public function save(): void
@@ -126,6 +160,53 @@ new #[Layout('components.layouts.admin'), Title('Settings')] class extends Compo
             </flux:select>
             <flux:text class="text-sm">With each shop's name, clients see "CutMe" rather than a number, and can't reply. Owners can change the name in their settings. Some countries, including Ireland, need sender names registered first, or texts may be flagged as spam.</flux:text>
         </div>
+
+        <flux:button type="submit" variant="primary">Save</flux:button>
+    </form>
+
+    {{-- Search engines --}}
+    @php
+        $app = config('app.name');
+        $defaults = [
+            'homeTitle' => $app.' – Book local appointments online',
+            'homeDescription' => \App\Support\StructuredData::DEFAULT_DESCRIPTION,
+            'exploreTitle' => 'Explore local businesses · '.$app,
+            'exploreDescription' => "Find barbers, hair and nail salons, beauty studios and personal trainers near you, and book online with $app.",
+        ];
+        $pages = [
+            ['Homepage', 'homeTitle', 'homeDescription', \App\Support\MainSite::url('/')],
+            ['Explore page', 'exploreTitle', 'exploreDescription', \App\Support\MainSite::route('explore')],
+        ];
+    @endphp
+    <form wire:submit="saveSeo" class="space-y-6 rounded-xl border border-zinc-200 p-6 dark:border-zinc-700">
+        <div>
+            <flux:heading>Search engines</flux:heading>
+            <flux:text class="mt-1 text-sm">The title and description Google shows for your main pages, also used when a link is shared. Leave a box empty to use the wording shown in it. Shops set their own in their website settings.</flux:text>
+        </div>
+
+        @foreach ($pages as [$label, $titleField, $descField, $url])
+            <div class="space-y-3" wire:key="seo-{{ $titleField }}">
+                <flux:heading size="sm">{{ $label }}</flux:heading>
+                <flux:field>
+                    <flux:label badge="{{ mb_strlen($this->{$titleField}) }}/60">Title</flux:label>
+                    <flux:input wire:model.live.debounce.300ms="{{ $titleField }}" :placeholder="$defaults[$titleField]" />
+                    <flux:error :name="$titleField" />
+                </flux:field>
+                <flux:field>
+                    <flux:label badge="{{ mb_strlen($this->{$descField}) }}/160">Description</flux:label>
+                    <flux:textarea wire:model.live.debounce.300ms="{{ $descField }}" rows="2" :placeholder="$defaults[$descField]" />
+                    <flux:error :name="$descField" />
+                </flux:field>
+
+                {{-- Roughly how it looks in Google --}}
+                <div class="rounded-lg border border-zinc-200 bg-white p-4 font-sans dark:border-zinc-700 dark:bg-zinc-900">
+                    <div class="truncate text-xs text-zinc-500">{{ preg_replace('#^https?://#', '', rtrim($url, '/')) }}</div>
+                    <div class="mt-1 truncate text-lg leading-snug text-[#1a0dab] dark:text-[#8ab4f8]">{{ Str::limit($this->{$titleField} ?: $defaults[$titleField], 62) }}</div>
+                    <div class="mt-1 line-clamp-2 text-sm text-zinc-600 dark:text-zinc-400">{{ Str::limit($this->{$descField} ?: $defaults[$descField], 162) }}</div>
+                </div>
+            </div>
+            @unless ($loop->last)<flux:separator variant="subtle" />@endunless
+        @endforeach
 
         <flux:button type="submit" variant="primary">Save</flux:button>
     </form>

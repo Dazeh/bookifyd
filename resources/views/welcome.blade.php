@@ -20,7 +20,7 @@
     ];
 @endphp
 
-<x-layouts.public :full-title="$app.' – Book local appointments online'"
+<x-layouts.public :full-title="\App\Support\StructuredData::homeTitle()"
     :schema="[...\App\Support\StructuredData::platform(), \App\Support\StructuredData::faq($faq)]">
 
     {{-- ============================================================ Hero --}}

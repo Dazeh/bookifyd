@@ -32,9 +32,14 @@ new #[Title('Set up your business')] class extends Component {
     #[Locked]
     public ?string $referralCode = null;
 
+    /** The campaign page they came from in the last month (see CampaignController). */
+    #[Locked]
+    public ?int $campaignPageId = null;
+
     public function mount(): void
     {
         $this->referralCode = request()->cookie(\App\Models\Referral::COOKIE);
+        $this->campaignPageId = (int) request()->cookie(\App\Models\CampaignPage::COOKIE) ?: null;
 
         // Start on the first type on offer if admins have removed the usual one.
         $types = \App\Models\BusinessType::names();
@@ -185,6 +190,10 @@ new #[Title('Set up your business')] class extends Component {
                 $shop->forceFill(['is_demo' => true, 'billing_exempt' => true]);
             }
             $shop->save();
+
+            if (! $shop->is_demo && ! $forSomeoneElse && $this->campaignPageId && \App\Models\CampaignPage::whereKey($this->campaignPageId)->exists()) {
+                $shop->forceFill(['campaign_page_id' => $this->campaignPageId])->save();
+            }
 
             if (! $shop->is_demo && ! $forSomeoneElse && $inviter = $this->invitedBy) {
                 \App\Models\Referral::create(['referrer_shop_id' => $inviter->id, 'referred_shop_id' => $shop->id]);

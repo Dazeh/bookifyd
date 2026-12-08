@@ -64,8 +64,16 @@ class StructuredData
 
     public static function platformDescription(): string
     {
-        return 'Book barbers, salons and local professionals online. Any hour, no phone calls.';
+        return config('seo.home_description') ?: self::DEFAULT_DESCRIPTION;
     }
+
+    /** The homepage's title in search results and link previews (an admin can change it in Settings). */
+    public static function homeTitle(): string
+    {
+        return config('seo.home_title') ?: config('app.name').' – Book local appointments online';
+    }
+
+    public const DEFAULT_DESCRIPTION = 'Book barbers, salons and local professionals online. Any hour, no phone calls.';
 
     /** @param  array<string, string>  $questions  question => answer */
     public static function faq(array $questions): array
