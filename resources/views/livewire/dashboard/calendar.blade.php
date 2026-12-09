@@ -28,6 +28,9 @@ new #[Title('Calendar')] class extends Component {
     public ?int $newStaffId = null;
     public string $newTime = '';
     public ?int $newServiceId = null;
+
+    /** Bumped on every open so the service <select> is rebuilt and its placeholder shows again. */
+    public int $newFormKey = 0;
     public string $customerSearch = '';
     public ?int $customerId = null;
     public string $newName = '';
@@ -399,6 +402,7 @@ new #[Title('Calendar')] class extends Component {
         $this->resetErrorBag();
         $this->reset('newServiceId', 'customerSearch', 'customerId', 'newName', 'newPhone', 'newEmail', 'newNotes', 'walkIn', 'allowOverlap');
         $this->newStaffId = $staffId ?? $this->staff->first()?->id;
+        $this->newFormKey++;
         $this->newTime = $time ?? now($this->shop->timezone)->addMinutes(15 - now()->minute % 15)->format('H:i');
         $this->showNew = true;
     }
@@ -720,7 +724,7 @@ new #[Title('Calendar')] class extends Component {
         <form wire:submit="createBooking" class="space-y-5">
             <flux:heading size="lg">New booking · {{ $this->day->format('D j M') }}</flux:heading>
 
-            <flux:select wire:model="newServiceId" label="Service" placeholder="Choose a service…">
+            <flux:select wire:model="newServiceId" wire:key="new-service-{{ $newFormKey }}" label="Service" placeholder="Choose a service…">
                 @foreach ($this->services as $service)
                     <flux:select.option :value="$service->id">{{ $service->name }} ({{ $service->formattedDuration() }}, {{ $service->formattedPrice() }})</flux:select.option>
                 @endforeach

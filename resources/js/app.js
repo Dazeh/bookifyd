@@ -219,3 +219,152 @@ window.calendarDrag = (wire) => ({
         if (d.drop) wire.drop(d.id, d.drop.date, d.drop.minutes, d.drop.staff);
     },
 });
+
+// Keep native <select>s honest. When a wire:model property is empty, the browser can't show a
+// disabled placeholder, so it shows the first real option instead while Livewire still holds
+// nothing, and the form then fails "required" for a choice the user can see. If the select
+// has a placeholder, show it; if it has none, adopt the visible option as the value.
+function syncSelects() {
+    document.querySelectorAll('select').forEach((el) => {
+        if (el.multiple) return;
+        const attr = el.getAttributeNames().find((name) => name.startsWith('wire:model'));
+        const root = attr && el.closest('[wire\:id]');
+        if (!root || !window.Livewire) return;
+        const component = window.Livewire.find(root.getAttribute('wire:id'));
+        if (!component) return;
+        const prop = el.getAttribute(attr);
+        const value = component.$wire.get(prop);
+        if (value !== null && value !== undefined && value !== '') return;
+
+        const placeholder = el.querySelector('option[value=""]');
+        if (placeholder) {
+            if (!placeholder.selected) placeholder.selected = true;
+        } else if (el.value !== '') {
+            component.$wire.set(prop, el.value, false);
+        }
+    });
+}
+
+const queueSelectSync = () => requestAnimationFrame(() => requestAnimationFrame(syncSelects));
+// Livewire usually starts before this module runs, so its init events may already have fired.
+let selectSyncHooked = false;
+function hookSelectSync() {
+    if (selectSyncHooked || !window.Livewire) return;
+    selectSyncHooked = true;
+    window.Livewire.hook('commit', ({ succeed }) => succeed(queueSelectSync));
+    queueSelectSync();
+}
+hookSelectSync();
+document.addEventListener('livewire:init', hookSelectSync);
+document.addEventListener('livewire:initialized', hookSelectSync);
+document.addEventListener('change', (e) => e.target.matches?.('select') && queueSelectSync());
+document.addEventListener('livewire:navigated', queueSelectSync);
+
+// Crop a picture before it uploads: drag to position, slide to zoom, inside a round frame.
+// The cropped square (800px) is uploaded to the Livewire property instead of the original.
+window.photoCropper = (wire, prop, out = 800) => ({
+    open: false,
+    src: null,
+    name: 'photo',
+    type: 'image/jpeg',
+    natW: 0,
+    natH: 0,
+    box: 256,
+    zoom: 1,
+    x: 0,
+    y: 0,
+    busy: false,
+    drag: null,
+
+    pick(event) {
+        const file = event.target.files[0];
+        event.target.value = '';
+        if (!file) return;
+        this.name = file.name.replace(/\.[^.]+$/, '') || 'photo';
+        this.type = file.type === 'image/png' || file.type === 'image/webp' ? file.type : 'image/jpeg';
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+            if (this.src) URL.revokeObjectURL(this.src);
+            this.natW = img.naturalWidth;
+            this.natH = img.naturalHeight;
+            this.src = url;
+            this.zoom = 1;
+            this.x = this.y = 0;
+            this.open = true;
+            this.$nextTick(() => (this.box = this.$refs.frame?.clientWidth || 256));
+        };
+        // Not something the browser can draw: send it as it is and let the server say what's wrong.
+        img.onerror = () => {
+            URL.revokeObjectURL(url);
+            this.busy = true;
+            wire.upload(prop, file, () => (this.busy = false), () => (this.busy = false));
+        };
+        img.src = url;
+    },
+
+    get scale() {
+        return Math.max(this.box / this.natW, this.box / this.natH) * this.zoom;
+    },
+    get imgStyle() {
+        const w = this.natW * this.scale;
+        const h = this.natH * this.scale;
+        return `width:${w}px;height:${h}px;left:${this.box / 2 - w / 2 + this.x}px;top:${this.box / 2 - h / 2 + this.y}px`;
+    },
+    clamp() {
+        const mx = Math.max(0, (this.natW * this.scale - this.box) / 2);
+        const my = Math.max(0, (this.natH * this.scale - this.box) / 2);
+        this.x = Math.min(mx, Math.max(-mx, this.x));
+        this.y = Math.min(my, Math.max(-my, this.y));
+    },
+    setZoom(value) {
+        const next = Math.min(4, Math.max(1, Number(value)));
+        const ratio = next / this.zoom;
+        this.zoom = next;
+        this.x *= ratio;
+        this.y *= ratio;
+        this.clamp();
+    },
+    wheel(event) {
+        this.setZoom(this.zoom * (event.deltaY < 0 ? 1.08 : 1 / 1.08));
+    },
+    down(event) {
+        this.drag = { id: event.pointerId, px: event.clientX, py: event.clientY, x: this.x, y: this.y };
+        event.currentTarget.setPointerCapture(event.pointerId);
+    },
+    move(event) {
+        if (!this.drag || this.drag.id !== event.pointerId) return;
+        this.x = this.drag.x + event.clientX - this.drag.px;
+        this.y = this.drag.y + event.clientY - this.drag.py;
+        this.clamp();
+    },
+    up() {
+        this.drag = null;
+    },
+    cancel() {
+        this.open = false;
+        if (this.src) URL.revokeObjectURL(this.src);
+        this.src = null;
+    },
+    save() {
+        const img = this.$refs.image;
+        const k = out / this.box;
+        const w = this.natW * this.scale;
+        const h = this.natH * this.scale;
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = out;
+        const ctx = canvas.getContext('2d');
+        if (this.type === 'image/jpeg') {
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, out, out);
+        }
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, (this.box / 2 - w / 2 + this.x) * k, (this.box / 2 - h / 2 + this.y) * k, w * k, h * k);
+        this.busy = true;
+        canvas.toBlob((blob) => {
+            const ext = { 'image/png': 'png', 'image/webp': 'webp' }[blob.type] || 'jpg';
+            const file = new File([blob], `${this.name}.${ext}`, { type: blob.type });
+            wire.upload(prop, file, () => { this.busy = false; this.cancel(); }, () => { this.busy = false; });
+        }, this.type, 0.9);
+    },
+});
