@@ -227,6 +227,7 @@ class BookingService
 
         if ($by === 'customer') {
             $this->notifyShop($booking, new BookingCancelled($booking, forShop: true));
+            $this->alertShop($booking, 'Cancelled: '.$booking->customer->name, 'x-circle');
         }
     }
 
@@ -304,6 +305,7 @@ class BookingService
 
         if ($booking->source === 'online') {
             $this->notifyShop($booking, new NewBookingForShop($booking));
+            $this->alertShop($booking, 'New booking: '.$booking->customer->name, 'calendar-days');
         }
     }
 
@@ -315,6 +317,17 @@ class BookingService
         } catch (Throwable $e) {
             report($e);
         }
+    }
+
+    /** A line under the bell in the dashboard. */
+    private function alertShop(Booking $booking, string $title, string $icon): void
+    {
+        $booking->loadMissing('shop', 'service', 'staff');
+        \App\Support\Alerts::forShop(
+            $booking->shop, $title,
+            $booking->service->name.' with '.$booking->staff->name.', '.$booking->localStart()->format('D j M, H:i'),
+            route('dashboard.calendar', ['booking' => $booking->id]), $icon, $booking->staff,
+        );
     }
 
     private function notifyShop(Booking $booking, $notification): void

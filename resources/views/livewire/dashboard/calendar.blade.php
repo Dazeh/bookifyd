@@ -19,6 +19,10 @@ new #[Title('Calendar')] class extends Component {
     #[Url]
     public string $date = '';
 
+    /** week (the default), day (a column per team member) or month. Remembered between visits. */
+    #[Url(except: 'week')]
+    public string $view = 'week';
+
     // New booking form
     public bool $showNew = false;
     public ?int $newStaffId = null;
@@ -43,8 +47,27 @@ new #[Title('Calendar')] class extends Component {
 
     public function mount(): void
     {
+        if (! request()->has('view') && in_array(session('calendar_view'), ['day', 'week', 'month'], true)) {
+            $this->view = session('calendar_view');
+        }
+        if (! in_array($this->view, ['day', 'week', 'month'], true)) {
+            $this->view = 'week';
+        }
         $tz = $this->shop->timezone;
         $this->date = rescue(fn () => CarbonImmutable::parse($this->date ?: 'today', $tz)->format('Y-m-d'), now($tz)->format('Y-m-d'), false);
+
+        // ?booking=123 (from the dashboard search) opens that booking on its day.
+        if ($id = (int) request()->query('booking')) {
+            $this->selectedId = $id;
+            if ($this->selected) {
+                $this->date = $this->selected->localStart()->format('Y-m-d');
+                $this->select($id);
+            } else {
+                $this->selectedId = null;
+            }
+        } elseif (request()->boolean('new')) {
+            $this->openNew();   // "New booking" in the top bar
+        }
     }
 
     #[Computed]
@@ -210,12 +233,160 @@ new #[Title('Calendar')] class extends Component {
 
     public function go(string $where): void
     {
+        $step = fn (CarbonImmutable $d, int $n) => match ($this->view) {
+            'week' => $d->addWeeks($n),
+            'month' => $d->startOfMonth()->addMonths($n),
+            default => $d->addDays($n),
+        };
         $this->date = match ($where) {
-            'prev' => $this->day->subDay()->format('Y-m-d'),
-            'next' => $this->day->addDay()->format('Y-m-d'),
+            'prev' => $step($this->day, -1)->format('Y-m-d'),
+            'next' => $step($this->day, 1)->format('Y-m-d'),
             default => now($this->shop->timezone)->format('Y-m-d'),
         };
         $this->resetDay();
+    }
+
+    public function updatedView(): void
+    {
+        if (! in_array($this->view, ['day', 'week', 'month'], true)) {
+            $this->view = 'week';
+        }
+        session(['calendar_view' => $this->view]);
+        $this->resetDay();
+    }
+
+    /** From the week or month: open one day. */
+    public function showDay(string $date): void
+    {
+        $this->date = rescue(fn () => CarbonImmutable::parse($date, $this->shop->timezone)->format('Y-m-d'), $this->date, false);
+        $this->view = 'day';   // just this visit: their chosen view stays as it was
+        $this->resetDay();
+    }
+
+    /** Clicking an empty time in the week: a new booking that day. */
+    public function openNewOn(string $date, string $time): void
+    {
+        $this->date = rescue(fn () => CarbonImmutable::parse($date, $this->shop->timezone)->format('Y-m-d'), $this->date, false);
+        $this->resetDay();
+        $this->openNew(null, preg_match('/^\d{2}:\d{2}$/', $time) ? $time : null);
+    }
+
+    /** The days on screen in week and month view. */
+    #[Computed]
+    public function days(): array
+    {
+        if ($this->view === 'month') {
+            $first = $this->day->startOfMonth()->startOfWeek(CarbonImmutable::MONDAY);
+            $last = $this->day->endOfMonth()->endOfWeek(CarbonImmutable::SUNDAY)->startOfDay();
+        } else {
+            $first = $this->day->startOfWeek(CarbonImmutable::MONDAY);
+            $last = $first->addDays(6);
+        }
+
+        $days = [];
+        for ($d = $first; $d->lte($last); $d = $d->addDay()) {
+            $days[] = $d;
+        }
+
+        return $days;
+    }
+
+    /** Everyone's bookings across the week or month, by local date. */
+    #[Computed]
+    public function periodBookings()
+    {
+        $days = $this->days;
+
+        return Booking::with('customer', 'service', 'extras', 'staff')
+            ->where('shop_id', $this->shop->id)
+            ->where('status', '!=', BookingStatus::Cancelled)
+            ->whereBetween('starts_at', [$days[0]->utc(), end($days)->endOfDay()->utc()])
+            ->when($this->onlyStaffId() !== null, fn ($q) => $q->where('staff_id', $this->onlyStaffId()))
+            ->orderBy('starts_at')
+            ->get()
+            ->groupBy(fn ($b) => $b->localStart()->format('Y-m-d'));
+    }
+
+    /** Week view hours: opening times and bookings across the week, at least 9–18. */
+    #[Computed]
+    public function weekRange(): array
+    {
+        $starts = [9 * 60];
+        $ends = [18 * 60];
+        $staff = $this->staff;
+        foreach ($this->days as $day) {
+            foreach (app(AvailabilityService::class)->workingWindows($this->shop, $staff, $day) as $windows) {
+                foreach ($windows as [$ws, $we]) {
+                    $starts[] = $ws->hour * 60 + $ws->minute;
+                    $ends[] = $we->isSameDay($day) ? $we->hour * 60 + $we->minute : 24 * 60;
+                }
+            }
+        }
+        foreach ($this->periodBookings->flatten() as $b) {
+            $starts[] = $b->localStart()->hour * 60 + $b->localStart()->minute;
+            $ends[] = $b->localEnd()->isSameDay($b->localStart()) ? $b->localEnd()->hour * 60 + $b->localEnd()->minute : 24 * 60;
+        }
+
+        return [(int) floor(min($starts) / 60) * 60, (int) min(24 * 60, ceil(max($ends) / 60) * 60)];
+    }
+
+    /**
+     * Side by side when they overlap: each booking in a day gets a lane, and a
+     * group of overlapping bookings shares the column width between its lanes.
+     *
+     * @return array<string, list<array{booking: Booking, lane: int, lanes: int}>>
+     */
+    #[Computed]
+    public function weekLayout(): array
+    {
+        $layout = [];
+        foreach ($this->periodBookings as $date => $bookings) {
+            $placed = [];
+            $group = [];
+            $groupEnd = null;
+            $laneEnds = [];
+            $flush = function () use (&$group, &$placed, &$laneEnds) {
+                $lanes = max(1, count($laneEnds));
+                foreach ($group as $item) {
+                    $placed[] = $item + ['lanes' => $lanes];
+                }
+                $group = [];
+                $laneEnds = [];
+            };
+
+            foreach ($bookings->sortBy('starts_at') as $b) {
+                if ($groupEnd !== null && $b->starts_at->gte($groupEnd)) {
+                    $flush();
+                    $groupEnd = null;
+                }
+                $lane = 0;
+                while (isset($laneEnds[$lane]) && $laneEnds[$lane]->gt($b->starts_at)) {
+                    $lane++;
+                }
+                $laneEnds[$lane] = $b->ends_at;
+                $group[] = ['booking' => $b, 'lane' => $lane];
+                $groupEnd = $groupEnd === null || $b->ends_at->gt($groupEnd) ? $b->ends_at : $groupEnd;
+            }
+            $flush();
+            $layout[$date] = $placed;
+        }
+
+        return $layout;
+    }
+
+    #[Computed]
+    public function heading(): string
+    {
+        return match ($this->view) {
+            'week' => (function () {
+                $days = $this->days;
+                [$a, $b] = [$days[0], $days[count($days) - 1]];
+
+                return $a->month === $b->month ? $a->format('j').' – '.$b->format('j F Y') : $a->format('j M').' – '.$b->format('j M Y');
+            })(),
+            'month' => $this->day->format('F Y'),
+            default => $this->day->format('l j F Y'),
+        };
     }
 
     public function updatedDate(): void
@@ -341,9 +512,52 @@ new #[Title('Calendar')] class extends Component {
         Flux::toast(variant: 'success', text: 'Booking moved.');
     }
 
+    /**
+     * Dragging a booking to another time (and, in the day view, another team member's
+     * column). The same checks as moving it from the booking's details.
+     */
+    public function drop(BookingService $bookings, int $id, string $date, int $minutes, ?int $staffId = null): void
+    {
+        $booking = Booking::where('shop_id', $this->shop->id)
+            ->when($this->onlyStaffId() !== null, fn ($q) => $q->where('staff_id', $this->onlyStaffId()))
+            ->findOrFail($id);
+
+        if (! in_array($booking->status, [BookingStatus::Confirmed, BookingStatus::PendingPayment], true)) {
+            Flux::toast(variant: 'warning', text: 'Only upcoming bookings can be moved.');
+
+            return;
+        }
+
+        $staff = $this->staff->firstWhere('id', $staffId ?? $booking->staff_id);
+        $at = rescue(fn () => CarbonImmutable::parse($date, $this->shop->timezone)->startOfDay()->addMinutes(max(0, min(24 * 60 - 5, $minutes))), null, false);
+        if (! $staff || ! $at) {
+            Flux::toast(variant: 'warning', text: $staff ? 'That time isn\'t valid.' : 'Choose someone who is on the team.');
+
+            return;
+        }
+
+        if ($at->equalTo($booking->localStart()) && $staff->id === $booking->staff_id) {
+            return;
+        }
+
+        $fromStaff = $booking->staff_id;
+        try {
+            $bookings->reschedule($booking, $at, $staff);
+        } catch (SlotUnavailableException) {
+            $this->resetDay();
+            Flux::toast(variant: 'danger', text: $staff->name.' isn\'t free at '.$at->format('H:i').' on '.$at->format('D j M').'.');
+
+            return;
+        }
+
+        $this->resetDay();
+        Flux::toast(variant: 'success', text: 'Moved to '.$at->format('D j M, H:i').($staff->id !== $fromStaff ? ' with '.$staff->name : '').'.');
+    }
+
     private function resetDay(): void
     {
-        unset($this->day, $this->bookings, $this->windows, $this->range, $this->timeOff, $this->selected, $this->calendarBusy, $this->waitlist, $this->noShows);
+        unset($this->day, $this->bookings, $this->windows, $this->range, $this->timeOff, $this->selected, $this->calendarBusy, $this->waitlist, $this->noShows,
+            $this->days, $this->periodBookings, $this->weekRange, $this->weekLayout, $this->heading);
     }
 }; ?>
 
@@ -354,18 +568,23 @@ new #[Title('Calendar')] class extends Component {
     $nowOffset = $isToday ? $this->offset(now($this->shop->timezone)) : null;
 @endphp
 
-<div class="flex h-full flex-col gap-4">
+<div class="flex h-full flex-col gap-4" x-data="calendarDrag($wire)">
     <div class="flex flex-wrap items-center gap-2">
-        <flux:heading size="xl" class="mr-4">{{ $this->day->format('l j F Y') }}</flux:heading>
-        <flux:button size="sm" icon="chevron-left" wire:click="go('prev')" aria-label="Previous day" />
+        <flux:heading size="xl" class="mr-4">{{ $this->heading }}</flux:heading>
+        <flux:button size="sm" icon="chevron-left" wire:click="go('prev')" aria-label="Previous {{ $view }}" />
         <flux:button size="sm" wire:click="go('today')">Today</flux:button>
-        <flux:button size="sm" icon="chevron-right" wire:click="go('next')" aria-label="Next day" />
+        <flux:button size="sm" icon="chevron-right" wire:click="go('next')" aria-label="Next {{ $view }}" />
         <input type="date" wire:model.live="date" class="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-sm dark:border-zinc-600 dark:bg-zinc-800" />
         <flux:spacer />
+        <flux:radio.group wire:model.live="view" variant="segmented" size="sm">
+            <flux:radio value="day" label="Day" />
+            <flux:radio value="week" label="Week" />
+            <flux:radio value="month" label="Month" />
+        </flux:radio.group>
         <flux:button size="sm" variant="primary" icon="plus" wire:click="openNew">New booking</flux:button>
     </div>
 
-    @if ($this->waitlist->isNotEmpty())
+    @if ($view === 'day' && $this->waitlist->isNotEmpty())
         <details class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm dark:border-amber-900 dark:bg-amber-950/30">
             <summary class="flex cursor-pointer items-center gap-2 font-medium">
                 <flux:icon.bell-alert variant="mini" class="text-amber-600" />
@@ -388,6 +607,10 @@ new #[Title('Calendar')] class extends Component {
 
     @if ($this->columns->isEmpty())
         <flux:callout icon="user-group">Add a team member to start using the calendar.</flux:callout>
+    @elseif ($view === 'week')
+        @include('partials.calendar-week', ['cal' => $this])
+    @elseif ($view === 'month')
+        @include('partials.calendar-month', ['cal' => $this])
     @else
         <div class="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-700">
             <div class="flex min-w-max" wire:loading.class="opacity-60">
@@ -413,7 +636,8 @@ new #[Title('Calendar')] class extends Component {
                             </span>
                         </div>
 
-                        <div class="relative bg-zinc-100 dark:bg-zinc-800/60" style="height: {{ ($gridEnd - $gridStart) * $px }}px">
+                        <div class="relative bg-zinc-100 dark:bg-zinc-800/60" style="height: {{ ($gridEnd - $gridStart) * $px }}px"
+                            @if ($member->is_active) data-drop-col data-date="{{ $this->day->format('Y-m-d') }}" data-staff="{{ $member->id }}" data-start="{{ $gridStart }}" data-end="{{ $gridEnd }}" data-px="{{ $px }}" @endif>
                             {{-- Working hours (white) over the non-working background (grey) --}}
                             @foreach ($this->windows[$member->id] ?? [] as [$ws, $we])
                                 <div class="absolute inset-x-0 bg-white dark:bg-zinc-900" style="top: {{ $this->offset($ws) }}px; height: {{ $ws->diffInMinutes($we) * $px }}px"></div>
@@ -461,9 +685,14 @@ new #[Title('Calendar')] class extends Component {
                                     $bs = $booking->localStart();
                                     $height = max(22, $booking->starts_at->diffInMinutes($booking->ends_at) * $px - 2);
                                 @endphp
-                                <button type="button" wire:key="bk-{{ $booking->id }}" wire:click="select({{ $booking->id }})"
+                                @php
+                                    $movable = in_array($booking->status, [\App\Enums\BookingStatus::Confirmed, \App\Enums\BookingStatus::PendingPayment], true) && $booking->starts_at->isFuture();
+                                @endphp
+                                <button type="button" wire:key="bk-{{ $booking->id }}" x-on:click="open({{ $booking->id }})" x-on:pointerdown="start($event, $el)"
+                                    data-booking-id="{{ $booking->id }}" data-duration="{{ $booking->starts_at->diffInMinutes($booking->ends_at) }}" data-movable="{{ $movable ? 1 : 0 }}"
                                     @class([
-                                        'absolute inset-x-1 z-10 overflow-hidden rounded-md border-l-4 px-2 py-1 text-left text-xs shadow-sm hover:z-20 hover:ring-2 hover:ring-zinc-400',
+                                        'absolute inset-x-1 z-10 overflow-hidden rounded-md border-l-4 px-2 py-1 text-left text-xs shadow-sm select-none hover:z-20 hover:ring-2 hover:ring-zinc-400',
+                                        'cursor-grab' => $movable,
                                         'opacity-60' => in_array($booking->status, [BookingStatus::Completed, BookingStatus::NoShow]),
                                         'border-dashed' => $booking->status === BookingStatus::PendingPayment,
                                     ])

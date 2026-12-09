@@ -228,7 +228,7 @@ class ClientRetentionTest extends TestCase
 
         // The team see who's waiting on the calendar.
         $this->actingAs($this->owner);
-        Volt::test('dashboard.calendar')->set('date', '2027-01-06')->assertSee('waiting for a time')->assertSee('Alex');
+        Volt::test('dashboard.calendar')->set('view', 'day')->set('date', '2027-01-06')->assertSee('waiting for a time')->assertSee('Alex');
     }
 
     /* ------------------------------------------------------------ no-show deposits */

@@ -1,6 +1,9 @@
 <x-layouts.app.sidebar>
     <flux:main>
         @php($billingShop = \App\Support\CurrentShop::get())
+        @if ($billingShop)
+            @include('partials.dashboard-topbar', ['shop' => $billingShop])
+        @endif
         @if ($billingShop && auth()->user()->is_admin && ! auth()->user()->accessibleShops()->whereKey($billingShop->id)->exists())
             <flux:callout icon="shield-check" variant="secondary" class="mb-6">
                 <flux:callout.heading>You're in {{ $billingShop->name }} as a platform admin</flux:callout.heading>

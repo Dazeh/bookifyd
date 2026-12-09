@@ -135,7 +135,7 @@ ICS;
 
         // The team see it in the calendar.
         $this->actingAs($this->owner);
-        Volt::test('dashboard.calendar')->set('date', '2027-01-06')->assertSee('Busy (own calendar)');
+        Volt::test('dashboard.calendar')->set('view', 'day')->set('date', '2027-01-06')->assertSee('Busy (own calendar)');
     }
 
     public function test_addresses_inside_the_server_network_are_refused(): void

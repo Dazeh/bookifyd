@@ -224,7 +224,7 @@ class DashboardTest extends TestCase
             \Carbon\CarbonImmutable::parse('2027-01-06 14:00', 'Europe/London'), ['name' => 'Dessie Client', 'email' => 'dessie@example.com']);
         $this->barber->update(['is_active' => false]);
 
-        Volt::test('dashboard.calendar', ['date' => '2027-01-06'])
+        Volt::test('dashboard.calendar', ['date' => '2027-01-06'])->set('view', 'day')
             ->set('date', '2027-01-06')
             ->assertSee('Dessie Client')
             ->assertSee('Not active')
@@ -236,13 +236,13 @@ class DashboardTest extends TestCase
         foreach ([$sam, $jo] as $member) {
             $member->services()->attach($this->haircut);
         }
-        Volt::test('dashboard.calendar')->set('date', '2027-01-06')
+        Volt::test('dashboard.calendar')->set('view', 'day')->set('date', '2027-01-06')
             ->call('select', $booking->id)->assertSet('rsStaffId', $jo->id)
             ->set('rsStaffId', $this->barber->id)->call('reschedule')->assertHasErrors('rsStaffId')
             ->set('rsStaffId', $jo->id)->call('reschedule')->assertHasNoErrors();
         $this->assertSame($jo->id, $booking->fresh()->staff_id);
 
         // A day with nothing for them: no column.
-        Volt::test('dashboard.calendar')->set('date', '2027-01-07')->assertDontSee('Not active');
+        Volt::test('dashboard.calendar')->set('view', 'day')->set('date', '2027-01-07')->assertDontSee('Not active');
     }
 }

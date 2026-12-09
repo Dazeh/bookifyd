@@ -89,6 +89,8 @@ new class extends Component {
             if ($email) {
                 Notification::route('mail', $email)->notify(new NewReviewForShop($review));
             }
+            \App\Support\Alerts::forShop($booking->shop, "New {$review->rating}-star review from {$review->reviewer_name}",
+                $review->comment ? \Illuminate\Support\Str::limit($review->comment, 160) : null, route('dashboard.reviews'), 'star', $booking->staff);
         }
 
         $this->booking->setRelation('review', $review);

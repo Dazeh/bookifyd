@@ -169,6 +169,13 @@ Route::middleware(['auth', 'shop'])->prefix('dashboard/billing')->group(function
     });
 });
 
+// Help and notifications work even when billing has lapsed: that's often when people need help.
+Route::middleware(['auth', 'shop'])->prefix('dashboard')->group(function () {
+    Volt::route('notifications', 'dashboard.notifications')->name('dashboard.notifications');
+    Volt::route('support', 'dashboard.support')->name('dashboard.support');
+    Volt::route('support/{ticket}', 'dashboard.support-ticket')->name('dashboard.support.show');
+});
+
 Route::middleware(['auth', 'shop', 'subscribed'])->prefix('dashboard')->group(function () {
     Volt::route('/', 'dashboard.overview')->name('dashboard');
     Volt::route('calendar', 'dashboard.calendar')->name('dashboard.calendar');
@@ -217,6 +224,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Volt::route('emails', 'admin.emails')->name('admin.emails');
     Volt::route('texts', 'admin.texts')->name('admin.texts');
     Volt::route('activity', 'admin.activity')->name('admin.activity');
+    Volt::route('tickets', 'admin.tickets')->name('admin.tickets');
+    Volt::route('tickets/{ticket}', 'admin.ticket')->name('admin.tickets.show');
     Volt::route('system', 'admin.system')->name('admin.system');
     Route::post('users/{user}/impersonate', [ImpersonationController::class, 'start'])->name('admin.impersonate');
 

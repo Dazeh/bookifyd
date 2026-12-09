@@ -132,3 +132,90 @@ document.addEventListener('change', async (event) => {
     shrunkInputs.add(input);
     input.dispatchEvent(new Event('change', { bubbles: true }));
 }, true);
+
+/**
+ * Calendar: drag a booking to another time (week view: any day; day view: any team member's column).
+ * Columns that take a drop carry data-drop-col with data-date, data-start (first minute shown),
+ * data-end and data-px (pixels per minute); day-view columns add data-staff. Bookings carry
+ * data-booking-id, data-duration and data-movable. Mouse and pen only: on phones a finger
+ * scrolls the calendar, and moving is done from the booking's details.
+ *
+ *   <div x-data="calendarDrag($wire)"> ... <button x-on:pointerdown="start($event, $el)" x-on:click="open(id)">
+ */
+window.calendarDrag = (wire) => ({
+    drag: null,
+    justDragged: false,
+
+    open(id) {
+        if (! this.justDragged) wire.select(id);
+    },
+
+    start(event, el) {
+        if (event.button !== 0 || event.pointerType === 'touch' || el.dataset.movable !== '1') return;
+        const box = el.getBoundingClientRect();
+        this.drag = { el, id: Number(el.dataset.bookingId), duration: Number(el.dataset.duration), x: event.clientX, y: event.clientY, grabY: event.clientY - box.top, moving: false, drop: null, ghost: null };
+        this.onMove = (e) => this.move(e);
+        this.onUp = (e) => this.end(e);
+        window.addEventListener('pointermove', this.onMove);
+        window.addEventListener('pointerup', this.onUp, { once: true });
+    },
+
+    move(event) {
+        const d = this.drag;
+        if (! d) return;
+        if (! d.moving) {
+            if (Math.hypot(event.clientX - d.x, event.clientY - d.y) < 5) return;
+            d.moving = true;
+            d.ghost = d.el.cloneNode(true);
+            d.ghost.removeAttribute('wire:key');
+            Object.assign(d.ghost.style, { position: 'fixed', zIndex: 60, pointerEvents: 'none', margin: 0, opacity: 0.92, boxShadow: '0 10px 24px rgb(0 0 0 / .18)' });
+            d.label = document.createElement('div');
+            d.label.className = 'absolute right-1 top-0.5 rounded bg-zinc-900 px-1 text-[10px] font-semibold text-white';
+            d.ghost.appendChild(d.label);
+            document.body.appendChild(d.ghost);
+            d.el.style.opacity = 0.35;
+            document.body.style.cursor = 'grabbing';
+        }
+        event.preventDefault();
+
+        const under = document.elementFromPoint(event.clientX, event.clientY);
+        const col = under?.closest('[data-drop-col]');
+        if (! col) {
+            d.drop = null;
+            d.ghost.style.display = 'none';
+            return;
+        }
+        const box = col.getBoundingClientRect();
+        const px = Number(col.dataset.px);
+        const first = Number(col.dataset.start);
+        const last = Number(col.dataset.end);
+        let minutes = first + (event.clientY - d.grabY - box.top) / px;
+        minutes = Math.round(minutes / 15) * 15;
+        minutes = Math.max(first, Math.min(minutes, last - Math.min(d.duration, last - first)));
+
+        d.drop = { date: col.dataset.date, minutes, staff: col.dataset.staff ? Number(col.dataset.staff) : null };
+        Object.assign(d.ghost.style, {
+            display: '',
+            left: `${box.left + 2}px`,
+            width: `${box.width - 4}px`,
+            top: `${box.top + (minutes - first) * px + 1}px`,
+            height: `${Math.max(20, d.duration * px - 2)}px`,
+        });
+        d.label.textContent = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+    },
+
+    end() {
+        const d = this.drag;
+        window.removeEventListener('pointermove', this.onMove);
+        this.drag = null;
+        if (! d?.moving) return;
+
+        d.ghost.remove();
+        d.el.style.opacity = '';
+        document.body.style.cursor = '';
+        this.justDragged = true;
+        setTimeout(() => this.justDragged = false, 50);
+
+        if (d.drop) wire.drop(d.id, d.drop.date, d.drop.minutes, d.drop.staff);
+    },
+});

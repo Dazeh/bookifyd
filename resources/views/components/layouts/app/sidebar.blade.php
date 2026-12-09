@@ -99,6 +99,7 @@
 
             @if ($currentShop)
                 <flux:navlist variant="outline">
+                    <flux:navlist.item icon="lifebuoy" :href="route('dashboard.support')" :current="request()->routeIs('dashboard.support*')" wire:navigate>Help & support</flux:navlist.item>
                     <flux:navlist.item icon="calendar" :href="route('my-bookings')" wire:navigate>My own bookings</flux:navlist.item>
                 </flux:navlist>
             @endif
@@ -116,10 +117,25 @@
         </flux:sidebar>
 
         <!-- Mobile User Menu -->
-        <flux:header class="lg:hidden">
+        {{-- Phones: the same Plum Ink as the sidebar, with the logo. --}}
+        <flux:header class="dark brand-sidebar border-b lg:hidden">
             <flux:sidebar.toggle class="lg:hidden" icon="bars-2" inset="left" />
 
+            <a href="{{ $currentShop ? route('dashboard') : route('home') }}" class="ml-2 flex items-center" wire:navigate aria-label="{{ config('app.name') }}">
+                <x-app-logo class="!h-6" />
+            </a>
+
             <flux:spacer />
+
+            @if ($currentShop)
+                <flux:button variant="ghost" icon="magnifying-glass" x-on:click="$dispatch('open-search')" aria-label="Search" />
+                <a href="{{ route('dashboard.notifications') }}" wire:navigate aria-label="Notifications" class="relative inline-flex size-10 items-center justify-center text-white/80 hover:text-white">
+                    <flux:icon.bell class="size-5" />
+                    @if (auth()->user()->unreadNotifications()->where(fn ($q) => $q->where('data->shop_id', $currentShop->id)->orWhereNull('data->shop_id'))->exists())
+                        <span class="absolute right-2 top-2 size-2 rounded-full bg-brand-light ring-2 ring-ink"></span>
+                    @endif
+                </a>
+            @endif
 
             <flux:dropdown position="top" align="end">
                 <flux:profile
