@@ -27,12 +27,13 @@
         <flux:button size="sm" variant="ghost" icon="lifebuoy" :href="route('dashboard.support')" wire:navigate aria-label="Help & support" />
     </flux:tooltip>
     <flux:tooltip content="Notifications">
-        <a href="{{ route('dashboard.notifications') }}" wire:navigate aria-label="Notifications{{ $unreadAlerts ? ', '.$unreadAlerts.' unread' : '' }}"
+        <a href="{{ route('dashboard.notifications') }}" wire:navigate aria-label="Notifications"
+            x-data="{ unread: {{ $unreadAlerts }} }" x-on:alerts-count.window="unread = $event.detail.count"
             class="relative inline-flex size-8 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-white">
             <flux:icon.bell variant="mini" class="size-5" />
-            @if ($unreadAlerts)
-                <span class="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-semibold leading-none text-white">{{ $unreadAlerts > 9 ? '9+' : $unreadAlerts }}</span>
-            @endif
+            <span x-show="unread > 0" x-text="unread > 9 ? '9+' : unread" @if (! $unreadAlerts) style="display: none" @endif
+                class="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-semibold leading-none text-white">{{ $unreadAlerts > 9 ? '9+' : $unreadAlerts }}</span>
+            <span class="sr-only">{{ $unreadAlerts ? $unreadAlerts.' unread' : '' }}</span>
         </a>
     </flux:tooltip>
 </div>

@@ -34,6 +34,69 @@ class ImageUpload
         return $file->store($folder, $disk);
     }
 
+    /**
+     * A browser icon: trimmed to a centred square and saved as a 180 × 180 PNG (the size a
+     * phone's home screen wants; browsers shrink it for the tab). Transparency is kept.
+     * ICO files, and anything GD can't read, are stored as they are.
+     */
+    public static function icon(UploadedFile $file, string $folder, string $disk = 'public'): string
+    {
+        try {
+            if ($png = static::square($file->getRealPath(), 180)) {
+                $path = trim($folder, '/').'/icon-'.Str::random(32).'.png';
+                Storage::disk($disk)->put($path, $png);
+
+                return $path;
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return $file->store($folder, $disk);
+    }
+
+    /** PNG bytes of the image cropped to a centred square of $size pixels, or null. */
+    public static function square(string $path, int $size): ?string
+    {
+        if (! function_exists('imagepng') || ! function_exists('imagecreatefromstring')) {
+            return null;
+        }
+
+        $info = @getimagesize($path);
+        if (! $info || ! in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP, IMAGETYPE_GIF], true) || $info[0] * $info[1] > self::MAX_PIXELS) {
+            return null;
+        }
+        if (! static::ensureMemory($info[0] * $info[1])) {
+            return null;
+        }
+
+        $image = @imagecreatefromstring((string) file_get_contents($path));
+        if (! $image) {
+            return null;
+        }
+
+        try {
+            $image = static::orient($image, $path, $info[2]);
+            $width = imagesx($image);
+            $height = imagesy($image);
+            $side = min($width, $height);
+
+            $square = imagecreatetruecolor($size, $size);
+            imagealphablending($square, false);
+            imagesavealpha($square, true);
+            imagefill($square, 0, 0, imagecolorallocatealpha($square, 0, 0, 0, 127));
+            imagecopyresampled($square, $image, 0, 0, intdiv($width - $side, 2), intdiv($height - $side, 2), $size, $size, $side, $side);
+
+            ob_start();
+            $ok = imagepng($square, null, 9);
+            $bytes = ob_get_clean();
+
+            return $ok && $bytes ? $bytes : null;
+        } finally {
+            unset($image, $square);
+        }
+    }
+
     /** WebP bytes, or null to keep the original. $maxSize is the longest side in pixels. */
     public static function optimise(string $path, int $maxSize): ?string
     {

@@ -131,9 +131,11 @@
                 <flux:button variant="ghost" icon="magnifying-glass" x-on:click="$dispatch('open-search')" aria-label="Search" />
                 <a href="{{ route('dashboard.notifications') }}" wire:navigate aria-label="Notifications" class="relative inline-flex size-10 items-center justify-center text-white/80 hover:text-white">
                     <flux:icon.bell class="size-5" />
-                    @if (auth()->user()->unreadNotifications()->where(fn ($q) => $q->where('data->shop_id', $currentShop->id)->orWhereNull('data->shop_id'))->exists())
-                        <span class="absolute right-2 top-2 size-2 rounded-full bg-brand-light ring-2 ring-ink"></span>
-                    @endif
+                    @php
+                        $hasUnread = auth()->user()->unreadNotifications()->where(fn ($q) => $q->where('data->shop_id', $currentShop->id)->orWhereNull('data->shop_id'))->exists();
+                    @endphp
+                    <span x-data="{ on: @js($hasUnread) }" x-on:alerts-count.window="on = $event.detail.count > 0" x-show="on" @unless ($hasUnread) style="display: none" @endunless
+                        class="absolute right-2 top-2 size-2 rounded-full bg-brand-light ring-2 ring-ink"></span>
                 </a>
             @endif
 

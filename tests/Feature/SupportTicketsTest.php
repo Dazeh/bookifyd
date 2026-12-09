@@ -89,7 +89,7 @@ class SupportTicketsTest extends TestCase
         $this->assertSame('New booking: Pat Kelly', $this->owner->notifications()->oldest()->first()->data['title']);
 
         $this->actingAs($this->owner);
-        $this->get(route('dashboard'))->assertOk()->assertSee('Notifications, 2 unread');
+        $this->get(route('dashboard'))->assertOk()->assertSee('2 unread');
 
         // Opening the ticket reads its notification.
         $this->get(route('dashboard.support.show', $ticket))->assertOk();
@@ -101,5 +101,32 @@ class SupportTicketsTest extends TestCase
 
         $id = $this->owner->notifications()->first()->id;
         $page->call('open', $id)->assertRedirect();
+    }
+
+    public function test_new_notifications_pop_up_while_the_dashboard_is_open(): void
+    {
+        $this->createShop();
+        $this->actingAs($this->owner);
+        \App\Support\Alerts::forShop($this->shop, 'Before the page opened');
+
+        $this->travel(5)->seconds();
+        $alerts = Volt::test('dashboard.live-alerts');
+        $alerts->call('check')->assertNotDispatched('live-alert')->assertDispatched('alerts-count', count: 1);
+
+        $this->travel(5)->seconds();
+        \App\Support\Alerts::forShop($this->shop, 'New booking: Pat', 'Haircut with Jo', route('dashboard.calendar'));
+        \App\Support\Alerts::forShop(\App\Models\Shop::factory()->create(), 'Another business');   // not theirs
+
+        $alerts->call('check')
+            ->assertDispatched('live-alert', title: 'New booking: Pat', body: 'Haircut with Jo')
+            ->assertDispatched('alerts-count', count: 2);
+
+        // Shown once only.
+        $alerts->call('check')->assertNotDispatched('live-alert');
+
+        // Clicking it reads it.
+        $id = $this->owner->notifications()->where('data->title', 'New booking: Pat')->value('id');
+        $alerts->call('read', $id);
+        $this->assertSame(1, $this->owner->unreadNotifications()->count());
     }
 }

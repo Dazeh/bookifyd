@@ -52,6 +52,8 @@ new #[Title('Website')] class extends Component {
 
     public $shareUpload;
 
+    public $faviconUpload;
+
     #[Computed]
     public function shop(): Shop
     {
@@ -370,6 +372,25 @@ new #[Title('Website')] class extends Component {
 
         $this->site['seo']['image'] = ImageUpload::store($this->shareUpload, ShopSite::uploadFolder($this->shop), 1200);
         $this->shareUpload = null;
+        $this->saveDraft();
+    }
+
+    public function updatedFaviconUpload(): void
+    {
+        // Not SVG: it could carry scripts, and it's served from the site's own address.
+        $this->validate(['faviconUpload' => ['file', 'mimes:png,jpg,jpeg,webp,gif,ico', 'max:2048']], [
+            'faviconUpload.mimes' => 'Use a PNG, JPG, WebP, GIF or ICO file.',
+            'faviconUpload.max' => 'The icon must be 2 MB or smaller.',
+        ]);
+
+        $this->site['seo']['favicon'] = ImageUpload::icon($this->faviconUpload, ShopSite::uploadFolder($this->shop));
+        $this->faviconUpload = null;
+        $this->saveDraft();
+    }
+
+    public function removeFavicon(): void
+    {
+        $this->site['seo']['favicon'] = null;
         $this->saveDraft();
     }
 
@@ -1214,6 +1235,41 @@ new #[Title('Website')] class extends Component {
                         <div wire:loading wire:target="shareUpload" class="text-sm text-zinc-500">Uploading…</div>
                         <flux:error name="shareUpload" />
                         <flux:description>Landscape works best. Without one, your header photo (or logo) is used.</flux:description>
+                    </div>
+                </div>
+
+                <flux:separator />
+
+                <div class="space-y-3">
+                    <div>
+                        <flux:heading>Browser icon</flux:heading>
+                        <flux:text class="text-sm">The little picture in the browser tab, and on a phone's home screen if someone saves your site.</flux:text>
+                    </div>
+
+                    @php($favicon = $draft->faviconUrl())
+                    <div class="flex items-center gap-4">
+                        {{-- How it looks in a tab --}}
+                        <div class="flex w-56 items-center gap-2 rounded-t-lg border border-b-0 border-zinc-200 bg-zinc-50 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-800" aria-hidden="true">
+                            @if ($favicon)
+                                <img src="{{ $favicon }}" alt="" class="size-4 rounded-sm object-cover" />
+                            @else
+                                <span class="size-4 rounded-sm bg-zinc-300 dark:bg-zinc-600"></span>
+                            @endif
+                            <span class="truncate text-xs">{{ $draft->pageTitle() }}</span>
+                        </div>
+                        @if ($favicon)
+                            <img src="{{ $favicon }}" alt="Your icon" class="size-12 rounded-xl border border-zinc-200 object-cover dark:border-zinc-700" />
+                        @endif
+                    </div>
+
+                    <div class="space-y-2">
+                        @if ($site['seo']['favicon'] ?? null)
+                            <flux:button size="sm" variant="ghost" icon="x-mark" wire:click="removeFavicon">{{ $this->shop->logoUrl() ? 'Use my logo instead' : 'Remove' }}</flux:button>
+                        @endif
+                        <flux:input type="file" wire:model="faviconUpload" accept="image/png,image/jpeg,image/webp,image/gif,image/x-icon,.ico" />
+                        <div wire:loading wire:target="faviconUpload" class="text-sm text-zinc-500">Uploading…</div>
+                        <flux:error name="faviconUpload" />
+                        <flux:description>A square picture works best, at least 180 × 180 pixels. We trim it to a square. Without one, your logo is used.</flux:description>
                     </div>
                 </div>
 

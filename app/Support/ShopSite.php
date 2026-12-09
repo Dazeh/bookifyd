@@ -328,7 +328,7 @@ class ShopSite
         public readonly string $brandColor,
         public readonly array $sections,
         public readonly array $fonts = ['heading' => '', 'body' => ''],
-        public readonly array $seo = ['title' => '', 'description' => '', 'image' => null],
+        public readonly array $seo = ['title' => '', 'description' => '', 'image' => null, 'favicon' => null],
         public readonly array $header = ['logo_size' => 'small', 'show_name' => true],
     ) {}
 
@@ -388,6 +388,7 @@ class ShopSite
                 'title' => static::cleanText($seo['title'] ?? null, self::SEO_TITLE_MAX),
                 'description' => static::cleanText($seo['description'] ?? null, self::SEO_DESCRIPTION_MAX),
                 'image' => static::cleanImagePath($seo['image'] ?? null, $shop),
+                'favicon' => static::cleanImagePath($seo['favicon'] ?? null, $shop),
             ],
             [
                 'logo_size' => isset(self::LOGO_SIZES[$header['logo_size'] ?? null]) ? $header['logo_size'] : 'small',
@@ -731,6 +732,12 @@ class ShopSite
     public function shareImageUrl(): ?string
     {
         return static::imageUrl($this->seo['image']) ?? $this->heroImageUrl() ?? $this->shop->logoUrl();
+    }
+
+    /** The little picture in the browser tab (and on a phone's home screen): their own, else the logo. */
+    public function faviconUrl(): ?string
+    {
+        return static::imageUrl($this->seo['favicon'] ?? null) ?? $this->shop->logoUrl();
     }
 
     /* ---------------------------------------------------------------- style */

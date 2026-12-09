@@ -3,6 +3,10 @@
         @php($billingShop = \App\Support\CurrentShop::get())
         @if ($billingShop)
             @include('partials.dashboard-topbar', ['shop' => $billingShop])
+            {{-- Kept alive across pages, so it keeps checking for new notifications. --}}
+            @persist('live-alerts-'.$billingShop->id)
+                <livewire:dashboard.live-alerts />
+            @endpersist
         @endif
         @if ($billingShop && auth()->user()->is_admin && ! auth()->user()->accessibleShops()->whereKey($billingShop->id)->exists())
             <flux:callout icon="shield-check" variant="secondary" class="mb-6">

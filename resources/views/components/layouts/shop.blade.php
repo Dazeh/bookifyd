@@ -49,9 +49,9 @@
             <link rel="canonical" href="{{ $canonical }}" />
             {!! \App\Support\StructuredData::tags([\App\Support\StructuredData::shop($shop, $site->pageDescription(), $shopImage)]) !!}
         @endif
-        @if ($shop->logoUrl())
-            <link rel="icon" href="{{ $shop->logoUrl() }}" />
-            <link rel="apple-touch-icon" href="{{ $shop->logoUrl() }}" />
+        @if ($favicon = $site->faviconUrl())
+            <link rel="icon" href="{{ $favicon }}" />
+            <link rel="apple-touch-icon" href="{{ $favicon }}" />
         @endif
         @if ($preview || ! $indexed)
             <meta name="robots" content="noindex" />
