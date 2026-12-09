@@ -18,9 +18,9 @@
                 <h3 class="mb-3 text-sm font-semibold uppercase tracking-widest text-(--site-muted)">{{ $category['name'] }}</h3>
                 <div class="divide-y divide-(--site-border) overflow-hidden rounded-(--site-radius) border border-(--site-border) bg-(--site-surface)">
                     @foreach ($category['services'] as $service)
-                        <div wire:key="svc-{{ $service->id }}">
+                        <div wire:key="svc-{{ $service->id }}" class="transition hover:bg-(--site-alt)">
                         <button type="button" wire:click="selectService({{ $service->id }})"
-                            class="group flex w-full items-center gap-4 p-5 text-left transition hover:bg-(--site-alt)">
+                            class="group flex w-full items-center gap-4 p-5 text-left">
                             <div class="min-w-0 flex-1">
                                 <div class="font-semibold">{{ $service->name }}</div>
                                 <div class="text-sm text-(--site-muted)">{{ $service->formattedDuration() }}</div>
