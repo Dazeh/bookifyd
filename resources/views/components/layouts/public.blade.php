@@ -47,7 +47,7 @@
                 <nav class="ml-6 hidden items-center gap-5 text-sm font-medium text-zinc-600 sm:flex dark:text-zinc-300">
                     <a href="{{ \App\Support\MainSite::route('explore') }}" class="hover:text-zinc-900 dark:hover:text-white" wire:navigate>Explore</a>
                     <a href="{{ \App\Support\MainSite::url('/#for-business') }}" class="hover:text-zinc-900 dark:hover:text-white">For business</a>
-                    <a href="{{ \App\Support\MainSite::url('/#pricing') }}" class="hover:text-zinc-900 dark:hover:text-white">Pricing</a>
+                    <a href="{{ \App\Support\MainSite::route('pricing') }}" class="hover:text-zinc-900 dark:hover:text-white">Pricing</a>
                     {{-- From md up: at sm the signed-in buttons need the room. --}}
                     <a href="{{ \App\Support\MainSite::route('contact') }}" class="hidden hover:text-zinc-900 md:inline dark:hover:text-white" wire:navigate>Contact</a>
                 </nav>
@@ -106,7 +106,7 @@
                     <div class="font-semibold">For business</div>
                     <ul class="mt-4 space-y-2.5 text-zinc-500">
                         <li><a href="{{ auth()->check() ? \App\Support\MainSite::route('shop.create') : \App\Support\MainSite::route('register', ['type' => 'business']) }}" class="hover:text-zinc-900 dark:hover:text-white">List your business</a></li>
-                        <li><a href="{{ \App\Support\MainSite::url('/#pricing') }}" class="hover:text-zinc-900 dark:hover:text-white">Pricing</a></li>
+                        <li><a href="{{ \App\Support\MainSite::route('pricing') }}" class="hover:text-zinc-900 dark:hover:text-white">Pricing</a></li>
                         <li><a href="{{ \App\Support\MainSite::route('login') }}" class="hover:text-zinc-900 dark:hover:text-white">Business log in</a></li>
                     </ul>
                 </div>

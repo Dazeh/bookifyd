@@ -19,7 +19,7 @@ class SitemapController extends Controller
     public function __invoke(): Response
     {
         $xml = Cache::remember('sitemap', now()->addHour(), function () {
-            $urls = collect(['home', 'explore', 'contact', 'privacy', 'terms'])
+            $urls = collect(['home', 'pricing', 'explore', 'contact', 'privacy', 'terms'])
                 ->map(fn ($name) => ['loc' => MainSite::route($name), 'lastmod' => null])
                 // Each type of business has its own Explore page ("Nail salons – book online").
                 ->merge(collect(array_keys(BusinessType::plurals()))

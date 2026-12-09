@@ -92,6 +92,7 @@ Route::get('in/{campaign:slug}', \App\Http\Controllers\CampaignController::class
 Route::view('privacy', 'legal.privacy')->name('privacy');
 Route::view('terms', 'legal.terms')->name('terms');
 Volt::route('contact', 'public.contact')->name('contact');
+Route::get('pricing', \App\Http\Controllers\PricingController::class)->name('pricing');
 Volt::route('report/{shop}', 'public.report-shop')->name('shop.report');
 if ($shopDomain) {
     // Old /book/{slug} links keep working by forwarding to the shop's subdomain.

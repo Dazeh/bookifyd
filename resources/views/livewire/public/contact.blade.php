@@ -74,14 +74,14 @@ new #[Layout('components.layouts.public'), Title('Contact us')] class extends Co
 
 <div>
     <section class="bg-mist text-ink dark:bg-ink dark:text-white">
-        <div class="mx-auto max-w-5xl px-4 py-14 sm:py-16">
+        <div class="mx-auto max-w-6xl px-4 py-14 sm:py-16">
             <p class="text-sm font-semibold text-brand dark:text-brand-light">Contact</p>
             <h1 class="mt-2 text-4xl font-extrabold tracking-tight sm:text-5xl">Get in touch</h1>
             <p class="mt-4 max-w-2xl text-lg text-ink/70 dark:text-white/70">Questions about {{ config('app.name') }}, setting up your business, or your account? Send us a message and we'll get back to you, usually within a working day.</p>
         </div>
     </section>
 
-    <div class="mx-auto grid max-w-5xl gap-10 px-4 py-14 lg:grid-cols-[1fr_20rem]">
+    <div class="mx-auto grid max-w-6xl gap-10 px-4 py-14 lg:grid-cols-[1fr_22rem]">
         <div>
             @if ($sent)
                 <div class="rounded-2xl border border-brand/20 bg-mist p-8 text-center dark:border-white/10 dark:bg-white/5">
@@ -142,7 +142,7 @@ new #[Layout('components.layouts.public'), Title('Contact us')] class extends Co
                 <flux:icon.building-storefront class="size-5 text-brand dark:text-brand-light" />
                 <h2 class="mt-3 font-semibold">Thinking of joining?</h2>
                 <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">See what's included and what it costs.</p>
-                <flux:link class="mt-2 inline-block text-sm" :href="\App\Support\MainSite::url('/#pricing')">Pricing</flux:link>
+                <flux:link class="mt-2 inline-block text-sm" :href="\App\Support\MainSite::route('pricing')">Pricing</flux:link>
             </div>
             <div class="rounded-2xl border border-zinc-200 p-5 dark:border-zinc-700">
                 <flux:icon.calendar-days class="size-5 text-brand dark:text-brand-light" />
