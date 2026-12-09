@@ -1,6 +1,7 @@
 {{--
-    Google Tag Manager (with GA4) for Bookifyd's own pages: the main site and its log in / sign up
-    pages. Never on shop websites or the dashboard (their layouts don't include this).
+    Google Tag Manager (with GA4), Bookifyd's own container: on the main site and its log in / sign up
+    pages, and on shop websites (pass $shop; each visit is then tagged with the shop in the dataLayer).
+    Never in the dashboard, admin or the website builder's preview.
 
     With GTM_ADVERTISING on, the same choice covers advertising cookies (the Meta Pixel), and a choice
     made before that was switched on is asked again.
@@ -11,6 +12,8 @@
 --}}
 @php($gtm = config('services.gtm.id'))
 @php($ads = (bool) config('services.gtm.advertising'))
+@php($shop = $shop ?? null)
+@php($siteName = $shop ? $shop->name."'s booking site" : config('app.name'))
 @if ($gtm && preg_match('/^GTM-[A-Z0-9]+$/', $gtm))
     <div x-data="{
             key: 'bookifyd-cookie-consent',
@@ -51,6 +54,11 @@
                 window.gtag = function () { dataLayer.push(arguments); };
                 const ads = @js($ads) ? 'granted' : 'denied';
                 gtag('consent', 'default', { analytics_storage: 'granted', ad_storage: ads, ad_user_data: ads, ad_personalization: ads });
+                @if ($shop)
+                    dataLayer.push({ site_type: 'shop', shop_slug: @js($shop->slug), shop_id: {{ (int) $shop->id }} });
+                @else
+                    dataLayer.push({ site_type: 'main' });
+                @endif
                 dataLayer.push({ 'gtm.start': Date.now(), event: 'gtm.js' });
                 const script = document.createElement('script');
                 script.async = true;
@@ -71,11 +79,14 @@
         role="dialog" aria-label="Cookie choice"
         class="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-lg rounded-2xl border border-zinc-200 bg-white p-5 text-zinc-700 shadow-2xl sm:bottom-5 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
         <p class="text-sm leading-6">
+            @if ($shop)
+                {{ $siteName }} is run by {{ config('app.name') }}.
+            @endif
             @if ($ads)
-                We'd like to use cookies from Google Analytics, to see how people find and use {{ config('app.name') }}, and from Meta
+                We'd like to use cookies from Google Analytics, to see how people find and use {{ $shop ? 'it' : config('app.name') }}, and from Meta
                 (Facebook and Instagram), to measure and improve our adverts. They're only set if you accept.
             @else
-                We'd like to use Google Analytics cookies to see how people find and use {{ config('app.name') }}, so we can improve it.
+                We'd like to use Google Analytics cookies to see how people find and use {{ $shop ? 'it' : config('app.name') }}, so we can improve it.
                 They're only set if you accept.
             @endif
             <a href="{{ \App\Support\MainSite::route('privacy') }}#cookies" class="font-medium text-zinc-900 underline underline-offset-2 dark:text-white">More about cookies</a>

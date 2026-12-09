@@ -143,6 +143,41 @@ class WebsiteBuilderExtrasTest extends TestCase
         $this->assertNull(ShopSite::videoEmbedUrl('javascript:alert(1)'));
     }
 
+    public function test_reel_links_are_recognised(): void
+    {
+        $this->assertSame('https://www.instagram.com/reel/C9xYz_1-AbC/embed/', ShopSite::reelEmbed('https://www.instagram.com/reel/C9xYz_1-AbC/?igsh=abc')['src']);
+        $this->assertSame('https://www.instagram.com/reel/C9xYz_1-AbC/embed/', ShopSite::reelEmbed('instagram.com/reels/C9xYz_1-AbC')['src']);
+        $this->assertSame('https://www.instagram.com/p/C9xYz_1-AbC/embed/', ShopSite::reelEmbed('https://www.instagram.com/someshop/p/C9xYz_1-AbC/')['src']);
+        $this->assertSame(['platform' => 'tiktok', 'src' => 'https://www.tiktok.com/player/v1/7312345678901234567?rel=0', 'link' => 'https://www.tiktok.com/@some.shop/video/7312345678901234567'],
+            ShopSite::reelEmbed('https://www.tiktok.com/@some.shop/video/7312345678901234567?lang=en'));
+        $this->assertNull(ShopSite::reelEmbed('https://vm.tiktok.com/ZMabc123/'));
+        $this->assertNull(ShopSite::reelEmbed('https://evil.test/instagram.com/reel/C9xYz_1-AbC'));
+        $this->assertNull(ShopSite::reelEmbed('javascript:alert(1)'));
+    }
+
+    public function test_reels_section_shows_tap_to_play_cards_without_loading_anything(): void
+    {
+        $builder = Volt::test('dashboard.website')->call('add', 'reels');
+        $reels = $this->index($builder, 'reels');
+        $builder->set("site.sections.$reels.settings.urls", "https://www.instagram.com/reel/C9xYz_1-AbC/
+
+not a link
+https://www.tiktok.com/@shop/video/7312345678901234567")
+            ->assertSee('Not an Instagram or TikTok video link.');
+
+        // Kept as typed, blank lines dropped.
+        $this->assertCount(3, $builder->get('site')['sections'][$reels]['settings']['urls']);
+
+        $builder->call('publish');
+        $this->get($this->shop->bookingUrl())
+            ->assertSee('See our work')
+            ->assertSee('Instagram reel')->assertSee('TikTok video')
+            ->assertSee('https://www.instagram.com/reel/C9xYz_1-AbC/embed/', false)
+            // Inside an x-if template, so the browser doesn't load it until play is pressed.
+            ->assertSeeInOrder(['<template x-if="on">', 'https://www.instagram.com/reel/C9xYz_1-AbC/embed/'], false)
+            ->assertDontSee('not a link');
+    }
+
     public function test_backgrounds_menu_entries_fonts_and_map(): void
     {
         $builder = Volt::test('dashboard.website');

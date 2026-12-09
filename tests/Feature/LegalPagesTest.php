@@ -48,9 +48,10 @@ class LegalPagesTest extends TestCase
         $this->get(route('privacy'))->assertSee('Meta Pixel')->assertSee('_fbp')->assertDontSee('Advertising features are switched off.');
         config(['services.gtm.advertising' => false]);
 
-        // Never on shop websites or the dashboard.
+        // Shop websites ask too, tagging visits with the shop; never the dashboard.
         $this->createShop(['is_published' => true]);
-        $this->get($this->shop->bookingUrl())->assertOk()->assertDontSee('GTM-ABC1234', false);
+        $this->get($this->shop->bookingUrl())->assertOk()->assertSee('GTM-ABC1234', false)
+            ->assertSee("shop_slug: '".$this->shop->slug."'", false)->assertSee('Cookie settings')->assertSee('is run by');
         $this->actingAs($this->owner)->get(route('dashboard'))->assertDontSee('GTM-ABC1234', false);
 
         // Something that isn't a GTM ID is ignored.

@@ -172,6 +172,22 @@
             </div>
             @break
 
+        @case('reels')
+            <div class="flex flex-1 flex-col justify-center gap-1.5 px-3">
+                <div class="{{ $h }} text-center text-[13px]">See our work</div>
+                <div class="mx-auto flex gap-1.5">
+                    @foreach (['#d62976', '#962fbf', '#fa7e1e'] as $tint)
+                        <div class="relative aspect-[9/16] w-9 overflow-hidden {{ $r }} border border-(--site-border) bg-(--site-surface)">
+                            <div class="absolute inset-0 opacity-25" style="background: {{ $tint }}"></div>
+                            <div class="absolute left-1/2 top-1/2 flex size-3.5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-(--brand)">
+                                <div class="ml-px size-0 border-y-[3px] border-l-[4px] border-y-transparent border-l-(--brand-fg)"></div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+            @break
+
         @case('reviews')
             <div class="flex flex-1 flex-col justify-center gap-2 bg-(--site-alt) px-3">
                 <div class="{{ $h }} text-center text-[13px]">What our clients say</div>

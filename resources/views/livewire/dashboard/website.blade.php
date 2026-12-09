@@ -822,10 +822,43 @@ new #[Title('Website')] class extends Component {
                                             @case('video')
                                                 <flux:input wire:model.live.debounce.600ms="{{ $model }}" :label="$field['label']" :placeholder="$placeholder" />
                                                 @if ($value && ! ShopSite::videoEmbedUrl($value))
-                                                    <flux:text class="-mt-2 text-sm text-amber-600 dark:text-amber-400">That doesn't look like a YouTube or Vimeo link. Copy it from the Share button under the video.</flux:text>
+                                                    <flux:text class="-mt-2 text-sm text-amber-600 dark:text-amber-400">{{ ShopSite::reelEmbed($value) ? 'For Instagram or TikTok, add a Reels section instead: this one plays YouTube and Vimeo.' : "That doesn't look like a YouTube or Vimeo link. Copy it from the Share button under the video." }}</flux:text>
                                                 @else
                                                     <flux:description class="-mt-2">Paste a YouTube or Vimeo link.</flux:description>
                                                 @endif
+                                                @break
+
+                                            @case('reels')
+                                                {{-- Typed freely (wire:ignore, so saving never trims a line being typed); stored as a list. --}}
+                                                <flux:field>
+                                                    <flux:label>{{ $field['label'] }}</flux:label>
+                                                    <div wire:ignore wire:key="reels-{{ $section['id'] }}">
+                                                        <flux:textarea rows="4" :placeholder="$placeholder" x-data
+                                                            x-init="$el.value = @js(implode("
+", (array) $value))"
+                                                            x-on:input.debounce.700ms="$wire.set('{{ $model }}', $el.value)" />
+                                                    </div>
+                                                    <flux:description>One Instagram or TikTok link per line, up to {{ $field['max'] }}. Copy it from Share → Copy link. The account must be public.</flux:description>
+                                                </flux:field>
+                                                @foreach ((array) $value as $reelUrl)
+                                                    @php($reel = ShopSite::reelEmbed($reelUrl))
+                                                    <div class="-mt-2 flex items-center gap-2 text-sm">
+                                                        @if ($reel)
+                                                            <flux:icon.check-circle class="size-4 shrink-0 text-emerald-600" />
+                                                            <span class="truncate text-zinc-600 dark:text-zinc-300">{{ $reel['platform'] === 'tiktok' ? 'TikTok' : 'Instagram' }} · {{ Str::after($reel['link'], '.com/') }}</span>
+                                                        @else
+                                                            <flux:icon.exclamation-triangle class="size-4 shrink-0 text-amber-600" />
+                                                            <span class="min-w-0 text-amber-700 dark:text-amber-400">
+                                                                <span class="block truncate">{{ $reelUrl }}</span>
+                                                                @if (Str::contains($reelUrl, ['vm.tiktok', 'tiktok.com/t/']))
+                                                                    TikTok's short links don't say which video it is. Open the link in your browser and copy the full address instead.
+                                                                @else
+                                                                    Not an Instagram or TikTok video link.
+                                                                @endif
+                                                            </span>
+                                                        @endif
+                                                    </div>
+                                                @endforeach
                                                 @break
 
                                             @case('image')

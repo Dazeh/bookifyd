@@ -215,6 +215,16 @@ class ShopSite
                 'url' => ['type' => 'video', 'label' => 'Video link', 'placeholder' => 'https://www.youtube.com/watch?v=…'],
             ],
         ],
+        'reels' => [
+            'label' => 'Reels', 'icon' => 'film', 'multiple' => true, 'required' => false,
+            'backgrounds' => ['plain', 'tinted', 'brand'], 'menu' => null,
+            'description' => 'Instagram reels or TikTok videos, side by side. Just paste the links.',
+            'fields' => [
+                'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'See our work'],
+                'urls' => ['type' => 'reels', 'label' => 'Reel links', 'max' => self::MAX_REELS, 'placeholder' => "https://www.instagram.com/reel/…
+https://www.tiktok.com/@you/video/…"],
+            ],
+        ],
         'reviews' => [
             'label' => 'Reviews', 'icon' => 'chat-bubble-left-right', 'multiple' => false, 'required' => false,
             'backgrounds' => ['plain', 'tinted'], 'menu' => 'Reviews',
@@ -567,6 +577,7 @@ class ShopSite
             'offers' => $this->offerServices($section)->isNotEmpty(),
             'beforeafter' => collect($s['items'])->contains(fn ($p) => $p['before'] && $p['after']),
             'video' => static::videoEmbedUrl($s['url']) !== null,
+            'reels' => static::reels($section) !== [],
             'team' => $this->shop->staff()->bookable()->exists(),
             'text' => filled($s['heading'] ?? null) || filled($s['body'] ?? null),
             default => true,
@@ -627,6 +638,38 @@ class ShopSite
         return $hours % 24 === 0 && $hours >= 24
             ? ($hours / 24).' '.Str::plural('day', $hours / 24)
             : $hours.' '.Str::plural('hour', $hours);
+    }
+
+    /** Most reels in one Reels section. */
+    public const MAX_REELS = 6;
+
+    /**
+     * An Instagram or TikTok link as something to embed, or null if not recognised.
+     * Instagram's own /embed page needs no API key; TikTok's player shows just the video.
+     * TikTok's short links (vm.tiktok.com, tiktok.com/t/…) hide the video id, so aren't accepted.
+     *
+     * @return array{platform: string, src: string, link: string}|null
+     */
+    public static function reelEmbed(?string $url): ?array
+    {
+        $url = trim((string) $url);
+
+        if (preg_match('~^(?:https?://)?(?:www\.)?instagram\.com/(?:[A-Za-z0-9._]+/)?(reels?|p|tv)/([A-Za-z0-9_-]{5,40})~', $url, $m)) {
+            $kind = str_starts_with($m[1], 'reel') ? 'reel' : $m[1];
+
+            return ['platform' => 'instagram', 'src' => "https://www.instagram.com/$kind/{$m[2]}/embed/", 'link' => "https://www.instagram.com/$kind/{$m[2]}/"];
+        }
+        if (preg_match('~^(?:https?://)?(?:www\.|m\.)?tiktok\.com/@([A-Za-z0-9._-]{1,40})/video/(\d{8,25})~', $url, $m)) {
+            return ['platform' => 'tiktok', 'src' => "https://www.tiktok.com/player/v1/{$m[2]}?rel=0", 'link' => "https://www.tiktok.com/@{$m[1]}/video/{$m[2]}"];
+        }
+
+        return null;
+    }
+
+    /** The recognised reels of a Reels section, in order. */
+    public static function reels(array $section): array
+    {
+        return array_values(array_filter(array_map(fn ($url) => static::reelEmbed($url), $section['settings']['urls'] ?? [])));
     }
 
     /** A YouTube or Vimeo link as an embeddable player URL (privacy-enhanced YouTube); null if not recognised. */
@@ -886,6 +929,9 @@ class ShopSite
                 'focus' => is_string($value) && preg_match('/^(\d{1,3}),(\d{1,3})$/', $value, $m) && $m[1] <= 100 && $m[2] <= 100 ? "{$m[1]},{$m[2]}" : '50,50',
                 // Kept as typed (so a half-pasted link isn't wiped); only a recognised link is ever embedded.
                 'video' => static::cleanText($value, 255),
+                // Links as typed (one per line in the builder), blank lines dropped.
+                'reels' => array_slice(array_values(array_filter(array_map(fn ($url) => static::cleanText($url, 255),
+                    is_array($value) ? $value : preg_split('/\R/', (string) (is_scalar($value) ? $value : ''))), 'strlen')), 0, $field['max']),
                 'image' => static::cleanImagePath($value, $shop),
                 // Photos with captions. Older drafts stored bare paths.
                 'gallery' => array_values(array_slice(array_filter(array_map(fn ($img) => ($path = static::cleanImagePath(is_array($img) ? ($img['path'] ?? null) : $img, $shop))

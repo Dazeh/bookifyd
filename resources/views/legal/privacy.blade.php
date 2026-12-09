@@ -152,7 +152,8 @@
             <li>
                 <strong>Services that booking websites load</strong>, which receive your IP address when you view a page that uses them:
                 OpenStreetMap, for maps; Bunny Fonts, for some website fonts; and YouTube (in its privacy-enhanced mode) or Vimeo, if the business has
-                added a video. Google Maps is only opened if you choose "Get directions".
+                added a video. Instagram and TikTok videos only load when you press play on them, and Instagram or TikTok may then set their own cookies.
+                Google Maps is only opened if you choose "Get directions".
             </li>
             <li><strong>Advisers and authorities</strong>, such as our accountant or the police, where the law requires it or to protect people's rights and safety.</li>
             <li><strong>A buyer</strong>, if {{ $app }} or its business is ever sold, who would have to keep to this policy.</li>
@@ -175,7 +176,7 @@
         @if ($ga)
             <h3>{{ $ads ? 'Analytics and advertising cookies' : 'Analytics cookies' }} (only if you accept)</h3>
             <p>
-                On our own website we ask before using Google Analytics, which sets the cookies <code>_ga</code> and <code>_ga_…</code> to tell visits
+                On our own website, and on businesses' booking websites, we ask before using Google Analytics, which sets the cookies <code>_ga</code> and <code>_ga_…</code> to tell visits
                 apart. They last up to two years. Nothing from Google loads until you choose "Accept", and choosing "Reject" is just as easy.
                 {{ $ads ? 'Google Analytics' : 'Advertising features are switched off. Google' }} may process this information in the United States, under the UK–US data bridge.
             </p>
@@ -188,7 +189,9 @@
             @endif
             <p>
                 Your choice is remembered for 12 months. You can change it at any time with "Cookie settings" at the bottom of our pages; if you
-                withdraw consent, we delete the {{ $ads ? 'Google Analytics and Meta' : 'Google Analytics' }} cookies. Businesses' booking websites never use analytics or advertising cookies.
+                withdraw consent, we delete the {{ $ads ? 'Google Analytics and Meta' : 'Google Analytics' }} cookies. Each booking website asks
+                separately, and has its own "Cookie settings" link. The analytics on booking websites are ours, used to improve {{ $app }}; the business
+                doesn't receive them.
             </p>
         @else
             <p>We use no analytics, advertising or tracking cookies.</p>

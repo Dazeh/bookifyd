@@ -368,3 +368,16 @@ window.photoCropper = (wire, prop, out = 800) => ({
         }, this.type, 0.9);
     },
 });
+
+// Instagram's embed page posts its height ({type: 'MEASURE', details: {height}}) to the page
+// holding it; size the frame to match so nothing is cut off and there's no empty space.
+window.addEventListener('message', (event) => {
+    if (event.origin !== 'https://www.instagram.com' || typeof event.data !== 'string') return;
+    let data;
+    try { data = JSON.parse(event.data); } catch { return; }
+    const height = Number(data?.details?.height);
+    if (data?.type !== 'MEASURE' || !height) return;
+    document.querySelectorAll('iframe[data-instagram-embed]').forEach((frame) => {
+        if (frame.contentWindow === event.source) frame.style.height = `${Math.min(Math.max(height, 200), 1200)}px`;
+    });
+});

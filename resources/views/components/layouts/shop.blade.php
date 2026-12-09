@@ -162,6 +162,9 @@
                         <a href="{{ \App\Support\MainSite::route('privacy') }}" class="hover:text-(--site-text)">Privacy</a>
                         <a href="{{ \App\Support\MainSite::route('terms') }}" class="hover:text-(--site-text)">Terms</a>
                         <a href="{{ \App\Support\MainSite::route('shop.report', $shop) }}" rel="nofollow" class="hover:text-(--site-text)">Report</a>
+                        @if (config('services.gtm.id') && ! $preview)
+                            <button type="button" x-data x-on:click="$dispatch('cookie-settings')" class="hover:text-(--site-text)">Cookie settings</button>
+                        @endif
                         <a href="{{ \App\Support\MainSite::url() }}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 hover:text-(--site-text)">
                             Powered by <x-brand-logo mono class="h-3.5" />
                         </a>
@@ -171,6 +174,7 @@
         </footer>
 
         @unless ($preview)
+            @include('partials.cookie-consent', ['shop' => $shop])
             @include('partials.impersonation-bar')
         @endunless
         @fluxScripts
