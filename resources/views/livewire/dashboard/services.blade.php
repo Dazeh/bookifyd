@@ -8,8 +8,22 @@ use Flux\Flux;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Livewire\Volt\Component;
+use Livewire\WithFileUploads;
+use App\Support\ImageUpload;
+use Illuminate\Support\Facades\Storage;
 
 new #[Title('Services')] class extends Component {
+    use WithFileUploads;
+
+    /** Example photos of the service being edited (public-disk paths, in order). */
+    public array $photos = [];
+
+    /** Photos being uploaded right now. */
+    public array $photoUploads = [];
+
+    /** Photos uploaded since the form opened; removed again if the form is never saved. */
+    public array $freshPhotos = [];
+
     public bool $showForm = false;
     public ?int $editingId = null;
     public string $name = '';
@@ -96,7 +110,8 @@ new #[Title('Services')] class extends Component {
     public function create(?int $categoryId = null): void
     {
         $this->resetErrorBag();
-        $this->reset('editingId', 'name', 'description', 'buffer', 'price', 'priceFrom', 'addOnIds', 'addOnOnly');
+        $this->discardFreshPhotos();
+        $this->reset('editingId', 'name', 'description', 'buffer', 'price', 'priceFrom', 'addOnIds', 'addOnOnly', 'photos');
         unset($this->addOnChoices, $this->addOnGroups);
         $this->duration = 30;
         $this->active = true;
@@ -109,6 +124,8 @@ new #[Title('Services')] class extends Component {
     {
         $service = $this->findService($id);
         $this->resetErrorBag();
+        $this->discardFreshPhotos();
+        $this->photos = $service->photos ?? [];
         $this->editingId = $service->id;
         $this->name = $service->name;
         $this->description = (string) $service->description;
@@ -140,6 +157,11 @@ new #[Title('Services')] class extends Component {
 
         $categoryId = $this->categoryId && $this->categories->contains('id', $this->categoryId) ? $this->categoryId : null;
 
+        // Only photos this form uploaded, or the service already had.
+        $existing = $this->editingId ? ($this->findService($this->editingId)->photos ?? []) : [];
+        $photos = collect($this->photos)->filter(fn ($p) => is_string($p) && (in_array($p, $existing, true) || in_array($p, $this->freshPhotos, true)))
+            ->unique()->take(Service::MAX_PHOTOS)->values()->all();
+
         $data = [
             'name' => $this->name,
             'description' => $this->description ?: null,
@@ -150,6 +172,7 @@ new #[Title('Services')] class extends Component {
             'price_from' => $this->priceFrom,
             'is_active' => $this->active,
             'is_add_on_only' => $this->addOnOnly,
+            'photos' => $photos ?: null,
         ];
 
         $service = $this->editingId
@@ -165,9 +188,64 @@ new #[Title('Services')] class extends Component {
             ->filter(fn ($id) => in_array($id, $allowed, true))->values();
         $service->addOns()->sync($addOns->mapWithKeys(fn ($id, $i) => [$id => ['sort_order' => $i]])->all());
 
+        // Photos taken off the service, and fresh ones not kept, are deleted.
+        $gone = array_diff(array_merge($existing, $this->freshPhotos), $photos);
+        if ($gone) {
+            Storage::disk('public')->delete(array_values($gone));
+        }
+        $this->freshPhotos = [];
+        $this->photos = $photos;
+
         $this->showForm = false;
         unset($this->categories, $this->uncategorised);
         Flux::toast(variant: 'success', text: 'Service saved.');
+    }
+
+    public function updatedPhotoUploads(): void
+    {
+        $this->validate(
+            ['photoUploads.*' => ['image', 'mimes:jpg,jpeg,png,webp,gif', 'max:8192']],
+            ['photoUploads.*.image' => 'Photos must be images (JPG, PNG, WebP or GIF).', 'photoUploads.*.mimes' => 'Photos must be images (JPG, PNG, WebP or GIF).', 'photoUploads.*.max' => 'Each photo must be 8 MB or smaller.'],
+        );
+
+        $room = Service::MAX_PHOTOS - count($this->photos);
+        foreach (array_slice($this->photoUploads, 0, max(0, $room)) as $file) {
+            $path = ImageUpload::store($file, Service::photoFolder($this->shop->id), 1600);
+            $this->photos[] = $path;
+            $this->freshPhotos[] = $path;
+        }
+        if (count($this->photoUploads) > $room) {
+            $this->addError('photoUploads', 'A service can have up to '.Service::MAX_PHOTOS.' photos.');
+        }
+        $this->photoUploads = [];
+    }
+
+    public function removeServicePhoto(int $index): void
+    {
+        $path = $this->photos[$index] ?? null;
+        array_splice($this->photos, $index, 1);
+        // Never saved, so nothing else uses it.
+        if ($path && in_array($path, $this->freshPhotos, true)) {
+            Storage::disk('public')->delete($path);
+            $this->freshPhotos = array_values(array_diff($this->freshPhotos, [$path]));
+        }
+    }
+
+    /** Move a photo one place earlier (the first is shown first on the website). */
+    public function photoFirst(int $index): void
+    {
+        if (isset($this->photos[$index]) && $index > 0) {
+            $path = array_splice($this->photos, $index, 1)[0];
+            array_unshift($this->photos, $path);
+        }
+    }
+
+    private function discardFreshPhotos(): void
+    {
+        if ($this->freshPhotos) {
+            Storage::disk('public')->delete($this->freshPhotos);
+        }
+        $this->freshPhotos = [];
     }
 
     public function delete(int $id): void
@@ -347,6 +425,38 @@ new #[Title('Services')] class extends Component {
                 </flux:select>
                 <flux:textarea wire:model="description" label="Description" badge="Optional" rows="2" placeholder="What's included, who it's for…" />
             </div>
+
+            {{-- Examples of work --}}
+            <flux:field>
+                <flux:label badge="Optional">Examples of your work</flux:label>
+                <flux:description>Photos shown with this service on your website. Up to {{ Service::MAX_PHOTOS }}.</flux:description>
+                <div class="mt-1 grid grid-cols-4 gap-2 sm:grid-cols-5">
+                    @foreach ($photos as $i => $photo)
+                        <div class="group relative aspect-square overflow-hidden rounded-lg bg-zinc-100 dark:bg-zinc-800" wire:key="svc-photo-{{ md5($photo) }}">
+                            <img src="{{ Storage::disk('public')->url($photo) }}" alt="" class="size-full object-cover" />
+                            @if ($i === 0 && count($photos) > 1)
+                                <span class="absolute left-1 top-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white">First</span>
+                            @endif
+                            <div class="absolute inset-x-1 bottom-1 flex justify-end gap-1 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+                                @if ($i > 0)
+                                    <button type="button" wire:click="photoFirst({{ $i }})" class="rounded bg-black/60 p-1 text-white hover:bg-black/80" aria-label="Show this photo first" title="Show first"><flux:icon.arrow-up-left class="size-3.5" /></button>
+                                @endif
+                                <button type="button" wire:click="removeServicePhoto({{ $i }})" class="rounded bg-black/60 p-1 text-white hover:bg-black/80" aria-label="Remove photo" title="Remove"><flux:icon.x-mark class="size-3.5" /></button>
+                            </div>
+                        </div>
+                    @endforeach
+                    @if (count($photos) < Service::MAX_PHOTOS)
+                        <label class="relative flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-zinc-300 text-zinc-500 hover:border-zinc-400 hover:text-zinc-700 dark:border-zinc-600 dark:hover:text-zinc-300">
+                            <flux:icon.plus class="size-5" wire:loading.remove wire:target="photoUploads" />
+                            <flux:icon.arrow-path class="size-5 animate-spin" wire:loading wire:target="photoUploads" />
+                            <span class="text-xs">Add</span>
+                            <input type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif" wire:model="photoUploads" class="sr-only" />
+                        </label>
+                    @endif
+                </div>
+                <flux:error name="photoUploads" />
+                <flux:error name="photoUploads.*" />
+            </flux:field>
 
             {{-- Price and time --}}
             <div class="rounded-xl bg-zinc-50 p-4 dark:bg-zinc-800/50">

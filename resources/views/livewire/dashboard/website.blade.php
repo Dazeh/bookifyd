@@ -419,6 +419,7 @@ new #[Title('Website')] class extends Component {
         $site['fonts'] = $this->site['fonts'];
         $site['seo'] = $this->site['seo'];
         $site['header'] = $this->site['header'];
+        $site['colors'] = $this->site['colors'] ?? [];
         $this->site = $site;
         $this->editing = null;
         $this->saveDraft();
@@ -1156,6 +1157,39 @@ new #[Title('Website')] class extends Component {
                         <div class="text-2xl font-bold" style="font-family: '{{ $draft->fontName('heading') }}'; text-transform: {{ $draft->templateConfig()['heading_transform'] }}">{{ $this->shop->name }}</div>
                         <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-300" style="font-family: '{{ $draft->fontName('body') }}'">Pick a service, choose your time and you're in the chair.</p>
                     </div>
+                </div>
+
+                <flux:separator />
+
+                <div class="space-y-3">
+                    <flux:heading>Font colours</flux:heading>
+                    @php($siteBg = $draft->templateConfig()['palette']['bg'])
+                    @foreach (['heading' => ['Headings', $draft->headingColor()], 'text' => ['Body text', $draft->textColor()]] as $colorRole => [$colorLabel, $colorNow])
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="min-w-0">
+                                <div class="text-sm font-medium text-zinc-800 dark:text-white">{{ $colorLabel }}</div>
+                                <div class="text-xs text-zinc-500">{{ $site['colors'][$colorRole] ?? null ? strtoupper($colorNow) : "Template's colour" }}</div>
+                            </div>
+                            <div class="flex shrink-0 items-center gap-2">
+                                @if ($site['colors'][$colorRole] ?? null)
+                                    <flux:button size="xs" variant="ghost" wire:click="$set('site.colors.{{ $colorRole }}', null)">Reset</flux:button>
+                                @endif
+                                <input type="color" value="{{ $colorNow }}" wire:key="font-colour-{{ $colorRole }}-{{ $colorNow }}" aria-label="{{ $colorLabel }} colour"
+                                    x-on:input.debounce.300ms="$wire.set('site.colors.{{ $colorRole }}', $event.target.value)"
+                                    class="h-10 w-14 cursor-pointer rounded-md border border-zinc-200 bg-white p-1 dark:border-zinc-700" />
+                            </div>
+                        </div>
+                        @if (\App\Support\Color::contrast($colorNow, $siteBg) < ($colorRole === 'text' ? 4.5 : 3))
+                            <flux:callout variant="warning" icon="exclamation-triangle" class="!py-2">
+                                <flux:callout.text>This {{ strtolower($colorLabel) }} colour is hard to read on the {{ ShopSite::TEMPLATES[$site['template']]['label'] }} template's background.</flux:callout.text>
+                            </flux:callout>
+                        @endif
+                    @endforeach
+                    <div class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700" style="background: {{ $siteBg }}">
+                        <div class="text-xl font-bold" style="color: {{ $draft->headingColor() }}; font-family: '{{ $draft->fontName('heading') }}'; text-transform: {{ $draft->templateConfig()['heading_transform'] }}">Our services</div>
+                        <p class="mt-1 text-sm" style="color: {{ $draft->textColor() }}; font-family: '{{ $draft->fontName('body') }}'">Pick a service, choose your time and you're in the chair.</p>
+                    </div>
+                    <flux:text class="text-sm">Photo banners and brand-coloured strips keep their own text colours so they stay readable.</flux:text>
                 </div>
 
                 <flux:separator />

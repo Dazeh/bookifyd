@@ -126,6 +126,14 @@ select:focus[data-flux-control] {
     font-synthesis-weight: none;
 }
 
+/* The owner's heading colour. In a layer, so a text colour class on the heading still wins;
+   sections with their own colours (photo banner, brand strips) reset it to currentColor. */
+@layer base {
+    .site-heading {
+        color: var(--site-heading, inherit);
+    }
+}
+
 [x-cloak] {
     display: none !important;
 }

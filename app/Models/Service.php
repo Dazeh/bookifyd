@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Facades\Storage;
 
 class Service extends Model
 {
@@ -19,7 +20,29 @@ class Service extends Model
             'is_active' => 'boolean',
             'price_from' => 'boolean',
             'is_add_on_only' => 'boolean',
+            'photos' => 'array',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // Deleting a service takes its example photos with it.
+        static::deleted(fn (Service $service) => $service->photos && Storage::disk('public')->delete($service->photos));
+    }
+
+    /** Most example photos a service can have. */
+    public const MAX_PHOTOS = 8;
+
+    /** Folder a shop's service photos are stored in, on the public disk. */
+    public static function photoFolder(int $shopId): string
+    {
+        return 'services/'.$shopId;
+    }
+
+    /** Public URLs of the example photos, in order. */
+    public function photoUrls(): array
+    {
+        return array_map(fn ($path) => Storage::disk('public')->url($path), $this->photos ?? []);
     }
 
     public function shop(): BelongsTo

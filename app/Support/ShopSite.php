@@ -321,6 +321,7 @@ class ShopSite
      * @param  array{heading: string, body: string}  $fonts  font keys ('' = the template's)
      * @param  array{title: string, description: string, image: ?string}  $seo
      * @param  array{logo_size: string, show_name: bool}  $header
+     * @param  array{heading: ?string, text: ?string}  $colors  font colours (null = the template's)
      */
     private function __construct(
         public readonly Shop $shop,
@@ -330,6 +331,7 @@ class ShopSite
         public readonly array $fonts = ['heading' => '', 'body' => ''],
         public readonly array $seo = ['title' => '', 'description' => '', 'image' => null, 'favicon' => null],
         public readonly array $header = ['logo_size' => 'small', 'show_name' => true],
+        public readonly array $colors = ['heading' => null, 'text' => null],
     ) {}
 
     /** Build a clean site from stored JSON; anything missing or invalid falls back to defaults. */
@@ -378,6 +380,7 @@ class ShopSite
         $fonts = is_array($data['fonts'] ?? null) ? $data['fonts'] : [];
         $seo = is_array($data['seo'] ?? null) ? $data['seo'] : [];
         $header = is_array($data['header'] ?? null) ? $data['header'] : [];
+        $colors = is_array($data['colors'] ?? null) ? $data['colors'] : [];
 
         return new self($shop, $template, $brand, array_values($sections),
             [
@@ -393,6 +396,10 @@ class ShopSite
             [
                 'logo_size' => isset(self::LOGO_SIZES[$header['logo_size'] ?? null]) ? $header['logo_size'] : 'small',
                 'show_name' => (bool) ($header['show_name'] ?? true),
+            ],
+            [
+                'heading' => static::cleanColor($colors['heading'] ?? null),
+                'text' => static::cleanColor($colors['text'] ?? null),
             ],
         );
     }
@@ -440,6 +447,7 @@ class ShopSite
             'fonts' => $this->fonts,
             'seo' => $this->seo,
             'header' => $this->header,
+            'colors' => $this->colors,
             'sections' => $this->sections,
         ];
     }
@@ -691,7 +699,7 @@ class ShopSite
 
                 return "--section-bg: $bg; color: $fg; --site-text: $fg; --site-muted: color-mix(in srgb, $fg 78%, $bg);"
                     ." --site-border: color-mix(in srgb, $fg 22%, $bg); --site-surface: color-mix(in srgb, $fg 8%, $bg);"
-                    ." --site-alt: color-mix(in srgb, $fg 8%, $bg); --brand: $fg; --brand-fg: $bg;";
+                    ." --site-alt: color-mix(in srgb, $fg 8%, $bg); --brand: $fg; --brand-fg: $bg; --site-heading: currentColor;";
             })(),
             default => '',
         };
@@ -791,8 +799,9 @@ class ShopSite
             '--site-bg' => $p['bg'],
             '--site-surface' => $p['surface'],
             '--site-alt' => $p['alt'],
-            '--site-text' => $p['text'],
-            '--site-muted' => $p['muted'],
+            '--site-text' => $this->textColor(),
+            // A custom text colour brings its own softer shade for secondary text.
+            '--site-muted' => $this->colors['text'] ? "color-mix(in srgb, {$this->colors['text']} 72%, {$p['bg']})" : $p['muted'],
             '--site-border' => $p['border'],
             '--site-radius' => $t['radius'],
             '--font-heading' => "'{$this->fontName('heading')}', ui-sans-serif, system-ui, sans-serif",
@@ -810,7 +819,23 @@ class ShopSite
             '--color-accent-foreground' => 'var(--brand-fg)',
         ];
 
+        if ($this->colors['heading']) {
+            $vars['--site-heading'] = $this->colors['heading'];
+        }
+
         return collect($vars)->map(fn ($v, $k) => "$k: $v;")->implode(' ');
+    }
+
+    /** Body text colour: the owner's, or the template's. */
+    public function textColor(): string
+    {
+        return $this->colors['text'] ?? $this->templateConfig()['palette']['text'];
+    }
+
+    /** Heading colour: the owner's, or the body text colour. */
+    public function headingColor(): string
+    {
+        return $this->colors['heading'] ?? $this->textColor();
     }
 
     /**

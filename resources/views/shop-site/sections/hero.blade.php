@@ -35,7 +35,7 @@
             @if ($image)
                 <img src="{{ $image }}" alt="{{ $alt }}" style="object-position: {{ $focus }}" class="aspect-[4/3] w-full rounded-(--site-radius) object-cover" />
             @else
-                <div class="flex aspect-[4/3] w-full items-center justify-center rounded-(--site-radius) bg-(--brand) text-(--brand-fg)">
+                <div class="flex aspect-[4/3] w-full items-center justify-center rounded-(--site-radius) bg-(--brand) text-(--brand-fg) [--site-heading:currentColor]">
                     @if ($shop->logoUrl())
                         <img src="{{ $shop->logoUrl() }}" alt="" class="size-32 rounded-(--site-radius) object-cover" />
                     @else
@@ -62,7 +62,7 @@
         </div>
     </section>
 @else
-    <section id="{{ $anchor }}" class="relative isolate scroll-mt-(--site-header-h-sm) sm:scroll-mt-(--site-header-h) overflow-hidden bg-zinc-900 text-white">
+    <section id="{{ $anchor }}" class="relative isolate scroll-mt-(--site-header-h-sm) sm:scroll-mt-(--site-header-h) overflow-hidden bg-zinc-900 text-white [--site-heading:currentColor]">
         @if ($image)
             <img src="{{ $image }}" alt="{{ $alt }}" style="object-position: {{ $focus }}" class="absolute inset-0 -z-10 size-full object-cover" />
             <div class="absolute inset-0 -z-10 bg-linear-to-t from-black/85 via-black/55 to-black/30"></div>
