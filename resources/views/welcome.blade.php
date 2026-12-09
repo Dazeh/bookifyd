@@ -35,7 +35,7 @@
             <circle cx="20" cy="90" r="7" /><rect x="34" y="83" width="96" height="14" rx="7" />
         </svg>
 
-        <div class="mx-auto grid max-w-6xl grid-cols-1 items-center gap-14 px-4 py-20 sm:py-24 lg:grid-cols-[1.1fr_0.9fr] lg:py-28">
+        <div class="mx-auto grid max-w-6xl grid-cols-1 items-center gap-14 px-4 py-20 sm:py-24 lg:grid-cols-[1fr_1.05fr] lg:py-28">
             <div class="min-w-0">
                 <p class="text-sm font-semibold text-brand dark:text-brand-light">Online booking for barbers, salons and local pros</p>
                 <h1 class="mt-3 text-4xl font-extrabold tracking-tight sm:text-6xl sm:leading-[1.05]">
@@ -62,41 +62,9 @@
                 </ul>
             </div>
 
-            {{-- A day in the diary, with a booking arriving --}}
-            <div class="relative mx-auto w-full max-w-sm lg:max-w-none" aria-hidden="true">
-                <div class="relative rounded-3xl border border-ink/5 bg-white p-5 text-ink shadow-2xl shadow-brand/20 lg:rotate-1 dark:shadow-black/50">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <div class="font-semibold">Today</div>
-                            <div class="text-xs text-ink/60">Wed 8 Jan · 6 bookings</div>
-                        </div>
-                        <div class="rounded-lg bg-mist px-3 py-1.5 text-right">
-                            <div class="text-[11px] text-ink/60">Takings</div>
-                            <div class="text-sm font-semibold">£164</div>
-                        </div>
-                    </div>
-
-                    <div class="mt-4 space-y-1.5 text-sm">
-                        @foreach ([
-                            ['09:30', 'Jamie R.', 'Skin fade', 'Dan', false],
-                            ['10:00', 'Chris M.', 'Beard trim', 'Ella', false],
-                            ['10:30', 'Alex P.', 'Skin fade', 'Dan', true],
-                            ['11:15', 'Sam K.', 'Classic cut', 'Ella', false],
-                            ['13:00', 'Jordan T.', 'Hot towel shave', 'Dan', false],
-                        ] as [$time, $client, $service, $staff, $new])
-                            <div @class(['flex items-center gap-3 rounded-xl border px-3 py-2', 'border-brand bg-brand/5' => $new, 'border-ink/10' => ! $new])>
-                                <span class="w-11 shrink-0 font-semibold tabular-nums">{{ $time }}</span>
-                                <span class="min-w-0 flex-1 truncate"><span class="font-medium">{{ $client }}</span> <span class="text-ink/60">· {{ $service }}</span></span>
-                                <span @class(['shrink-0 rounded-full px-2 py-0.5 text-xs font-medium', 'bg-brand text-white' => $new, 'bg-mist text-ink/70' => ! $new])>{{ $new ? 'New' : $staff }}</span>
-                            </div>
-                        @endforeach
-                    </div>
-                </div>
-
-                <div class="absolute -bottom-10 -left-4 flex items-center gap-3 rounded-2xl border border-ink/5 bg-white px-4 py-3 text-ink shadow-xl shadow-brand/15 sm:-left-10 lg:-rotate-2">
-                    <span class="flex size-8 items-center justify-center rounded-full bg-brand text-white"><flux:icon.check class="size-4" /></span>
-                    <span class="text-sm"><span class="block font-semibold">New booking · 10:30</span><span class="text-ink/60">£5 deposit paid</span></span>
-                </div>
+            {{-- The app as it looks: the diary on a laptop, a client booking on their phone, and the booking arriving. --}}
+            <div class="relative mx-auto w-full max-w-xl lg:max-w-none">
+                <x-hero-app />
             </div>
         </div>
     </section>
@@ -127,7 +95,7 @@
                 ['paint-brush', 'Make your website', 'Choose a design, add your photos and colours, and publish'.(config('booking.shop_domain') ? ' at your-name.'.config('booking.shop_domain') : '').'.'],
                 ['share', 'Share your link', 'Put it in your Instagram bio, on Google and in WhatsApp. Clients book themselves in from then on.'],
             ] as $i => [$icon, $title, $text])
-                <div class="relative rounded-2xl bg-white p-6 dark:bg-zinc-900">
+                <div class="relative flex flex-col overflow-hidden rounded-2xl bg-white p-6 pb-0 dark:bg-zinc-900">
                     <div class="flex items-center justify-between">
                         <span class="flex size-11 items-center justify-center rounded-xl bg-brand/10 text-brand dark:bg-brand/20 dark:text-brand-light">
                             <flux:icon :name="$icon" class="size-5" />
@@ -136,6 +104,10 @@
                     </div>
                     <h3 class="mt-5 font-semibold">{{ $title }}</h3>
                     <p class="mt-1.5 text-sm text-zinc-600 dark:text-zinc-400">{{ $text }}</p>
+                    {{-- That step on a phone, rising from the bottom of the card --}}
+                    <div class="mt-auto pt-8">
+                        <x-how-phone :step="$i + 1" class="mx-auto max-w-[15rem]" />
+                    </div>
                 </div>
             @endforeach
         </div>
@@ -193,79 +165,9 @@
                     </div>
                 </div>
 
-                {{-- A shop website, in a browser window, with a review arriving --}}
-                <div class="relative" aria-hidden="true">
-                    <div class="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl shadow-brand/15 dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-black/40">
-                        <div class="flex items-center gap-2 border-b border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
-                            <span class="size-2.5 rounded-full bg-red-300"></span>
-                            <span class="size-2.5 rounded-full bg-amber-300"></span>
-                            <span class="size-2.5 rounded-full bg-green-300"></span>
-                            <span class="ml-3 flex flex-1 items-center gap-1.5 truncate rounded-md bg-white px-3 py-1 text-xs text-zinc-500 dark:bg-zinc-900">
-                                <flux:icon.lock-closed variant="micro" class="size-3 shrink-0 text-green-600" />
-                                {{ \App\Models\Shop::urlForSlug('the-gents-room') }}
-                            </span>
-                        </div>
-
-                        {{-- Hero: dark, with a warm glow and faint barber-pole stripes --}}
-                        <div class="relative isolate overflow-hidden bg-[#1c1917] px-6 pb-8 pt-5 text-white">
-                            <div class="absolute inset-0 -z-10 [background:radial-gradient(22rem_12rem_at_80%_0%,rgb(251_191_36/0.22),transparent),repeating-linear-gradient(135deg,rgb(255_255_255/0.035)_0_12px,transparent_12px_24px)]"></div>
-                            <div class="flex items-center justify-between text-[11px] text-stone-300">
-                                <span class="flex size-7 items-center justify-center rounded-full bg-amber-400 text-[10px] font-bold text-stone-900">GR</span>
-                                <span class="flex gap-4"><span>Services</span><span>Team</span><span>Reviews</span></span>
-                            </div>
-                            <div class="mt-7 text-center">
-                                <div class="text-[11px] uppercase tracking-[0.3em] text-amber-300/90">Est. 2019 · Belfast</div>
-                                <div class="mt-2 text-2xl font-semibold tracking-wide">THE GENTS' ROOM</div>
-                                <div class="mt-1 text-sm text-stone-300">Classic cuts &amp; hot towel shaves</div>
-                                <div class="mt-3 flex items-center justify-center gap-1.5 text-xs">
-                                    <span class="flex text-amber-400">@for ($i = 0; $i < 5; $i++)<flux:icon.star variant="micro" class="size-3.5" />@endfor</span>
-                                    <span class="font-semibold">4.9</span><span class="text-stone-400">· 128 reviews</span>
-                                </div>
-                                <div class="mt-5 flex flex-wrap items-center justify-center gap-2">
-                                    <span class="rounded-md bg-amber-400 px-4 py-2 text-xs font-semibold text-stone-900 shadow-lg shadow-amber-500/30">Book now</span>
-                                    <span class="flex items-center gap-1.5 rounded-md border border-white/15 bg-white/5 px-3 py-2 text-xs text-stone-200">
-                                        <span class="size-1.5 rounded-full bg-green-400"></span> Next free: today, 14:30
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-
-                        {{-- The team --}}
-                        <div class="flex items-center gap-3 border-b border-zinc-100 px-5 py-3 text-xs dark:border-zinc-800">
-                            <span class="flex -space-x-2">
-                                @foreach ([['D', 'bg-amber-500'], ['E', 'bg-rose-400'], ['M', 'bg-sky-500']] as [$initial, $colour])
-                                    <span class="flex size-7 items-center justify-center rounded-full border-2 border-white font-semibold text-white dark:border-zinc-900 {{ $colour }}">{{ $initial }}</span>
-                                @endforeach
-                            </span>
-                            <span class="text-zinc-600 dark:text-zinc-400">Book with <span class="font-medium text-zinc-900 dark:text-white">Dan, Ella or Marco</span></span>
-                        </div>
-
-                        {{-- Services (room underneath for the review card) --}}
-                        <div class="grid gap-2 p-5 pb-16 text-sm">
-                            @foreach ([['Classic cut', '45 min', '£22', false], ['Skin fade', '30 min', '£20', true], ['Hot towel shave', '30 min', '£18', false]] as [$name, $length, $price, $popular])
-                                <div @class(['flex items-center justify-between gap-3 rounded-lg border px-4 py-3', 'border-amber-300 bg-amber-50/60 dark:border-amber-500/40 dark:bg-amber-500/5' => $popular, 'border-zinc-200 dark:border-zinc-800' => ! $popular])>
-                                    <span class="min-w-0">
-                                        <span class="font-medium">{{ $name }}</span>
-                                        @if ($popular)<span class="ml-1.5 rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-semibold text-stone-900">Popular</span>@endif
-                                        <span class="block text-xs text-zinc-500">{{ $length }}</span>
-                                    </span>
-                                    <span class="flex shrink-0 items-center gap-3">
-                                        <span class="font-semibold">{{ $price }}</span>
-                                        <span class="rounded-md bg-[#1c1917] px-2.5 py-1 text-xs font-semibold text-white dark:bg-white dark:text-stone-900">Book</span>
-                                    </span>
-                                </div>
-                            @endforeach
-                        </div>
-                    </div>
-
-                    {{-- A new review, just in --}}
-                    <div class="absolute -bottom-6 -right-3 max-w-[15rem] rounded-2xl border border-zinc-100 bg-white p-3.5 text-zinc-900 shadow-xl shadow-brand/15 sm:-right-8 lg:rotate-2 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white">
-                        <div class="flex items-center gap-2">
-                            <span class="flex size-7 items-center justify-center rounded-full bg-brand text-xs font-semibold text-white">JR</span>
-                            <span class="flex text-amber-400">@for ($i = 0; $i < 5; $i++)<flux:icon.star variant="micro" class="size-3.5" />@endfor</span>
-                        </div>
-                        <p class="mt-2 text-xs leading-snug">“Best fade in town, and booking took ten seconds.”</p>
-                    </div>
+                {{-- The website builder: sections on the left, the live preview of the site on the right --}}
+                <div class="relative pb-10">
+                    <x-builder-app />
                 </div>
             </div>
 

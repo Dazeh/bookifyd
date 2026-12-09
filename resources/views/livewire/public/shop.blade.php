@@ -246,6 +246,17 @@ new #[Layout('components.layouts.shop')] class extends Component {
         return $this->staffId ? $this->staffOptions->firstWhere('id', $this->staffId) : null;
     }
 
+    /** The month(s) the shown days fall in, shown once above the strip, e.g. "December 2026" or "Dec – Jan 2027". */
+    #[Computed]
+    public function stripMonth(): string
+    {
+        $days = $this->days;
+        $first = CarbonImmutable::parse($days[0]['date'] ?? 'today');
+        $last = CarbonImmutable::parse($days[count($days) - 1]['date'] ?? 'today');
+
+        return $first->format('M Y') === $last->format('M Y') ? $first->format('F Y') : $first->format('M').' – '.$last->format('M Y');
+    }
+
     #[Computed]
     public function days(): array
     {
@@ -771,29 +782,33 @@ new #[Layout('components.layouts.shop')] class extends Component {
 
                 {{-- Step 3: date & time --}}
                 @if ($step === 'time')
-                    <h2 class="site-heading mb-4 text-xl font-semibold">Select a date and time</h2>
-
-                    <div class="mb-6 flex items-center gap-2">
-                        <flux:button size="sm" variant="ghost" icon="chevron-left" wire:click="changeWeek(-1)" :disabled="$weekOffset === 0" aria-label="Previous week" />
-                        <div class="grid flex-1 grid-cols-7 gap-1.5">
-                            @foreach ($this->days as $day)
-                                {{-- A full day can still be picked, to join its waitlist. --}}
-                                @php($pickable = $day['available'] || ($day['full'] && $shop->waitlist_enabled))
-                                <button type="button" wire:key="day-{{ $day['date'] }}" wire:click="selectDate('{{ $day['date'] }}')" @disabled(! $pickable)
-                                    @class([
-                                        'flex flex-col items-center rounded-(--site-radius) border py-2 text-sm transition',
-                                        'border-(--brand) bg-(--brand) text-(--brand-fg)' => $date === $day['date'],
-                                        'border-(--site-border) bg-(--site-bg) hover:border-(--brand)' => $date !== $day['date'] && $day['available'],
-                                        'border-dashed border-(--site-border) text-(--site-muted) hover:border-(--brand)' => $date !== $day['date'] && ! $day['available'] && $pickable,
-                                        'cursor-not-allowed border-transparent text-(--site-muted) line-through opacity-50' => ! $pickable,
-                                    ])>
-                                    <span class="text-xs">{{ $day['dow'] }}</span>
-                                    <span class="text-lg font-semibold">{{ $day['day'] }}</span>
-                                    <span class="text-xs">{{ ! $day['available'] && $pickable ? 'Full' : $day['month'] }}</span>
-                                </button>
-                            @endforeach
+                    <div class="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+                        <h2 class="site-heading text-xl font-semibold">Select a date and time</h2>
+                        <div class="-mr-2 flex items-center gap-1">
+                            <span class="mr-1 text-sm font-medium text-(--site-muted)">{{ $this->stripMonth }}</span>
+                            <flux:button size="sm" variant="ghost" icon="chevron-left" wire:click="changeWeek(-1)" :disabled="$weekOffset === 0" aria-label="Previous week" />
+                            <flux:button size="sm" variant="ghost" icon="chevron-right" wire:click="changeWeek(1)" :disabled="! $this->canGoForward" aria-label="Next week" />
                         </div>
-                        <flux:button size="sm" variant="ghost" icon="chevron-right" wire:click="changeWeek(1)" :disabled="! $this->canGoForward" aria-label="Next week" />
+                    </div>
+
+                    <div class="mb-6 grid grid-cols-7 gap-1 sm:gap-2">
+                        @foreach ($this->days as $day)
+                            {{-- A full day can still be picked, to join its waitlist. --}}
+                            @php($pickable = $day['available'] || ($day['full'] && $shop->waitlist_enabled))
+                            <button type="button" wire:key="day-{{ $day['date'] }}" wire:click="selectDate('{{ $day['date'] }}')" @disabled(! $pickable)
+                                aria-label="{{ \Carbon\CarbonImmutable::parse($day['date'])->format('l j F') }}{{ ! $day['available'] && $pickable ? ', fully booked' : '' }}"
+                                @class([
+                                    'flex min-w-0 flex-col items-center rounded-(--site-radius) border px-0.5 py-2 transition sm:py-2.5',
+                                    'border-(--brand) bg-(--brand) text-(--brand-fg)' => $date === $day['date'],
+                                    'border-(--site-border) bg-(--site-bg) hover:border-(--brand)' => $date !== $day['date'] && $day['available'],
+                                    'border-dashed border-(--site-border) text-(--site-muted) hover:border-(--brand)' => $date !== $day['date'] && ! $day['available'] && $pickable,
+                                    'cursor-not-allowed border-transparent text-(--site-muted) opacity-40' => ! $pickable,
+                                ])>
+                                <span class="text-[11px] font-medium uppercase tracking-wide opacity-75 sm:text-xs">{{ $day['dow'] }}</span>
+                                <span @class(['text-lg font-semibold leading-tight sm:text-xl', 'line-through' => ! $pickable])>{{ $day['day'] }}</span>
+                                <span class="h-4 text-[10px] leading-4 sm:text-xs">{{ ! $day['available'] && $pickable ? 'Full' : '' }}</span>
+                            </button>
+                        @endforeach
                     </div>
 
                     <flux:error name="time" class="mb-4" />
