@@ -90,11 +90,14 @@ new class extends Component {
             <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">Service</dt><dd class="text-right">{{ $booking->serviceSummary() }}</dd></div>
             <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">With</dt><dd class="text-right">{{ $booking->staff->name }}</dd></div>
             <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">Price</dt><dd>{{ $shop->formatMoney($booking->price) }}</dd></div>
+            @if ($booking->voucher_amount > 0)
+                <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">Gift voucher</dt><dd>−{{ $shop->formatMoney($booking->voucher_amount) }}{{ $booking->isActive() ? '' : ' (put back on the voucher)' }}</dd></div>
+            @endif
             @if ($booking->deposit_amount > 0)
                 <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">Deposit</dt><dd>{{ $shop->formatMoney($booking->deposit_amount) }} {{ $booking->deposit_paid_at ? '(paid)' : '' }}</dd></div>
-                @if ($booking->deposit_paid_at)
-                    <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">To pay in shop</dt><dd>{{ $shop->formatMoney($booking->balanceDue()) }}</dd></div>
-                @endif
+            @endif
+            @if ($booking->deposit_paid_at || $booking->voucher_amount > 0)
+                <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">To pay in shop</dt><dd>{{ $shop->formatMoney($booking->balanceDue()) }}</dd></div>
             @endif
             @if ($shop->fullAddress())
                 <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">Where</dt><dd class="text-right"><a href="{{ $shop->mapsUrl() }}" target="_blank" rel="noopener" class="hover:underline">{{ $shop->fullAddress() }}</a></dd></div>

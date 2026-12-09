@@ -161,6 +161,14 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
         Flux::toast($this->shop->sms_allowed ? 'Text reminders turned on for this shop.' : 'Text reminders turned off for this shop.', variant: 'success');
     }
 
+    /** Connecting Instagram for this shop, while it's on for chosen shops only. */
+    public function toggleInstagram(): void
+    {
+        $this->ownerOnly();
+        $this->shop->forceFill(['instagram_allowed' => ! $this->shop->instagram_allowed])->save();
+        Flux::toast($this->shop->instagram_allowed ? 'This shop can now connect Instagram.' : 'Instagram turned off for this shop.', variant: 'success');
+    }
+
     public function markReviewed(): void
     {
         $this->shop->forceFill(['site_reviewed_at' => now()])->save();
@@ -510,6 +518,30 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
                     <flux:button wire:click="toggleTexts">{{ $shop->sms_allowed ? 'Turn off' : 'Turn on' }}</flux:button>
                 @elseif ($textMode === 'all')
                     <flux:text class="text-xs">On for all shops</flux:text>
+                @endif
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-4 py-3">
+                @php($igMode = \App\Services\Instagram::mode())
+                @php($igAccount = $shop->instagramAccount)
+                <div>
+                    <flux:heading>Instagram reels</flux:heading>
+                    <flux:text class="text-sm">
+                        @if (! \App\Services\Instagram::configured())
+                            Off: the INSTAGRAM_* settings aren't on the server yet.
+                        @else
+                            {{ \App\Services\Instagram::availableTo($shop) ? 'They can connect their Instagram in the website builder' : 'Not turned on for this shop' }}.
+                            {{ $igAccount ? 'Connected: @'.$igAccount->username.'.' : '' }}
+                            @if ($igMode === 'chosen' && ! $shop->instagram_allowed)
+                                Until Meta approves the app, they also need a role on it (Meta app → App roles).
+                            @endif
+                        @endif
+                    </flux:text>
+                </div>
+                @if ($igMode === 'chosen' && $isOwnerAdmin)
+                    <flux:button wire:click="toggleInstagram">{{ $shop->instagram_allowed ? 'Turn off' : 'Turn on' }}</flux:button>
+                @else
+                    <flux:text class="text-xs">{{ $igMode === 'all' ? 'On for all shops' : '' }}</flux:text>
                 @endif
             </div>
 

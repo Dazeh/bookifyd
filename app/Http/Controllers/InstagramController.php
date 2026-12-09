@@ -17,7 +17,7 @@ class InstagramController extends Controller
     /** Off to Instagram's login, remembering which shop asked (and a one-time state to check on return). */
     public function connect(Request $request): RedirectResponse
     {
-        abort_unless(Instagram::configured(), 404);
+        abort_unless(Instagram::availableTo(CurrentShop::getOrFail()), 404);
 
         $state = Str::random(40);
         $request->session()->put('instagram_connect', ['state' => $state, 'shop' => CurrentShop::getOrFail()->id]);

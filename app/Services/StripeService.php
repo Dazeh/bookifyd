@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Booking;
+use App\Models\GiftVoucher;
 use App\Models\Shop;
 use Stripe\Checkout\Session as CheckoutSession;
 use Stripe\StripeClient;
@@ -79,6 +80,66 @@ class StripeService
         $booking->update(['stripe_checkout_session_id' => $session->id]);
 
         return $session;
+    }
+
+    /** Stripe Checkout for a gift voucher, paid to the shop's own account like a deposit. */
+    public function createVoucherCheckout(GiftVoucher $voucher): CheckoutSession
+    {
+        $shop = $voucher->shop;
+        $options = $this->accountOptions($shop);
+        abort_unless($options, 409, "This business can't take card payments right now.");
+
+        $paymentIntentData = [
+            'description' => "Gift voucher {$voucher->displayCode()}",
+            'metadata' => ['gift_voucher_id' => $voucher->id],
+        ];
+        $feePercent = (float) config('booking.platform_fee_percent');
+        if ($feePercent > 0) {
+            $paymentIntentData['application_fee_amount'] = (int) round($voucher->amount * $feePercent / 100);
+        }
+
+        $session = $this->client()->checkout->sessions->create([
+            'mode' => 'payment',
+            'customer_email' => $voucher->buyer_email,
+            'client_reference_id' => 'voucher-'.$voucher->id,
+            'line_items' => [[
+                'quantity' => 1,
+                'price_data' => [
+                    'currency' => $voucher->currency,
+                    'unit_amount' => $voucher->amount,
+                    'product_data' => [
+                        'name' => "{$shop->name} gift voucher",
+                        'description' => $voucher->recipient_name ? "For {$voucher->recipient_name}" : 'Gift voucher',
+                    ],
+                ],
+            ]],
+            'payment_intent_data' => $paymentIntentData,
+            'metadata' => ['gift_voucher_id' => $voucher->id],
+            'expires_at' => now()->addMinutes(30)->getTimestamp(),
+            'success_url' => \App\Support\MainSite::route('voucher.paid', $voucher).'?session_id={CHECKOUT_SESSION_ID}',
+            'cancel_url' => \App\Services\GiftVouchers::buyUrl($shop, $voucher->amount),
+        ], $options);
+
+        $voucher->update(['stripe_checkout_session_id' => $session->id]);
+
+        return $session;
+    }
+
+    public function retrieveShopCheckout(Shop $shop, string $sessionId): CheckoutSession
+    {
+        return $this->client()->checkout->sessions->retrieve($sessionId, [], $this->accountOptions($shop) ?: null);
+    }
+
+    public function refundVoucher(GiftVoucher $voucher): void
+    {
+        if (! $voucher->stripe_payment_intent_id) {
+            return;
+        }
+
+        $this->client()->refunds->create(
+            ['payment_intent' => $voucher->stripe_payment_intent_id, 'refund_application_fee' => true],
+            $this->accountOptions($voucher->shop) ?: null,
+        );
     }
 
     public function retrieveCheckout(Booking $booking, string $sessionId): CheckoutSession

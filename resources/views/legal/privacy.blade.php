@@ -47,6 +47,26 @@
             </li>
         </ul>
 
+        <h3>When you send a business an enquiry</h3>
+        <ul>
+            <li>
+                If you use the enquiry form on a business's website: your name, email address, and any phone number, date and message you give. We pass
+                it straight to that business by email, so it can reply to you, and don't keep a copy beyond a short note in the business's dashboard.
+            </li>
+        </ul>
+
+        <h3>When you buy or are given a gift voucher</h3>
+        <ul>
+            <li>
+                The buyer's name and email address, and if it's a gift, the name and email address of the person it's for and any message. We use them
+                to email the voucher and receipt, and the business sees them so it can honour the voucher.
+            </li>
+            <li>
+                The voucher's code, value, expiry date and what's been spent from it. Payment is handled by Stripe for the business; we never see or
+                store card numbers.
+            </li>
+        </ul>
+
         <h3>When you create an account</h3>
         <ul>
             <li>Your name, email address, password (stored scrambled, never in readable form) and, if you give it, your mobile number.</li>

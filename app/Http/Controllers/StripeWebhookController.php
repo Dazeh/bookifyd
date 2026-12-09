@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Enums\BookingStatus;
 use App\Models\Booking;
+use App\Models\GiftVoucher;
 use App\Models\Shop;
 use App\Services\BillingService;
 use App\Services\BookingService;
+use App\Services\GiftVouchers;
 use App\Support\Health;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -62,6 +64,14 @@ class StripeWebhookController extends Controller
                     break;
                 }
 
+                // A gift voucher bought on a shop's website.
+                if ($voucher = $this->voucherFor($object)) {
+                    if ($object->payment_status === 'paid') {
+                        app(GiftVouchers::class)->activate($voucher, $object->payment_intent);
+                    }
+                    break;
+                }
+
                 $booking = $this->bookingFor($object);
                 if ($booking && $object->payment_status === 'paid') {
                     $bookings->confirmDeposit($booking, $object->payment_intent);
@@ -69,6 +79,11 @@ class StripeWebhookController extends Controller
                 break;
 
             case 'checkout.session.expired':
+                if ($voucher = $this->voucherFor($object)) {
+                    app(GiftVouchers::class)->abandon($voucher);
+                    break;
+                }
+
                 $booking = $this->bookingFor($object);
                 if ($booking && $booking->status === BookingStatus::PendingPayment) {
                     $bookings->cancel($booking, 'system', 'Deposit not paid in time', refund: false);
@@ -95,6 +110,14 @@ class StripeWebhookController extends Controller
         }
 
         return response('ok');
+    }
+
+    private function voucherFor(object $session): ?GiftVoucher
+    {
+        $voucher = GiftVoucher::find($session->metadata->gift_voucher_id ?? null);
+
+        // Only trust the event if it matches the checkout we created for this voucher.
+        return $voucher && $voucher->stripe_checkout_session_id === $session->id ? $voucher : null;
     }
 
     private function bookingFor(object $session): ?Booking

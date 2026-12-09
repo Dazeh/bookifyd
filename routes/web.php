@@ -34,6 +34,7 @@ if ($shopDomain = config('booking.shop_domain')) {
         Volt::route('booking/{booking}/review', 'public.review')->name('shop.review');
         Volt::route('login', 'public.shop-login')->name('shop.login');
         Volt::route('my-bookings', 'public.shop-bookings')->name('shop.my-bookings');
+        Volt::route('gift-vouchers', 'public.gift-vouchers')->name('shop.vouchers');
     });
 }
 
@@ -133,6 +134,13 @@ Route::get('booking/{booking}/paid', [BookingPaymentController::class, 'paid'])-
 
 Route::post('stripe/webhook', StripeWebhookController::class)->name('stripe.webhook');
 
+// Gift vouchers: buying one on a shop's site without subdomains, Stripe's return page, and the voucher itself.
+if (! $shopDomain) {
+    Volt::route('gift-vouchers/{shop}', 'public.gift-vouchers')->name('shop.vouchers.main');
+}
+Route::get('gift-voucher/{voucher}/paid', [\App\Http\Controllers\GiftVoucherController::class, 'paid'])->name('voucher.paid');
+Route::get('gift-voucher/{voucher}', [\App\Http\Controllers\GiftVoucherController::class, 'show'])->name('voucher.show');
+
 // Callbacks Meta requires of the Instagram app (signed with the app secret; no CSRF token).
 Route::post('instagram/deauthorize', [InstagramController::class, 'deauthorize'])->name('instagram.deauthorize');
 Route::post('instagram/deletion', [InstagramController::class, 'deletion'])->name('instagram.deletion');
@@ -201,6 +209,7 @@ Route::middleware(['auth', 'shop', 'subscribed'])->prefix('dashboard')->group(fu
         Volt::route('hours', 'dashboard.hours')->name('dashboard.hours');
         Volt::route('settings', 'dashboard.settings')->name('dashboard.settings');
         Volt::route('website', 'dashboard.website')->name('dashboard.website');
+        Volt::route('vouchers', 'dashboard.vouchers')->name('dashboard.vouchers');
 
         Route::middleware('not-impersonating')->group(function () {
             Route::get('stripe/connect', [StripeConnectController::class, 'connect'])->name('dashboard.stripe.connect');

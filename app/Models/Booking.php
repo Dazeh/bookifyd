@@ -148,9 +148,15 @@ class Booking extends Model
         return $this->belongsToUser($user) && $this->customerCanCancel();
     }
 
+    /** What's left to pay in the shop: the price, less any gift voucher used and deposit paid. */
     public function balanceDue(): int
     {
-        return max(0, $this->price - ($this->deposit_paid_at ? $this->deposit_amount : 0));
+        return max(0, $this->price - $this->voucher_amount - ($this->deposit_paid_at ? $this->deposit_amount : 0));
+    }
+
+    public function giftVoucher(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(GiftVoucher::class);
     }
 
     public function review(): \Illuminate\Database\Eloquent\Relations\HasOne

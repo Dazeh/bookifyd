@@ -34,7 +34,7 @@ class Shop extends Model
         // Set once, from the campaign page they signed up from.
         'campaign_page_id',
         'plan_base_amount', 'plan_extra_amount',
-        'site_reviewed_at', 'canceled_at', 'cancel_reason', 'cancel_comment', 'nudged_at', 'sms_allowed', 'referral_code',
+        'site_reviewed_at', 'canceled_at', 'cancel_reason', 'cancel_comment', 'nudged_at', 'sms_allowed', 'instagram_allowed', 'referral_code',
     ];
 
     // Mirror the column defaults so a freshly created shop has them before it is reloaded.
@@ -42,6 +42,9 @@ class Shop extends Model
         'deposit_type' => 'none',
         'deposit_value' => 0,
         'sms_allowed' => false,
+        'instagram_allowed' => false,
+        'vouchers_enabled' => false,
+        'voucher_months' => 12,
         'sms_reminders' => true,
         'review_requests' => true,
         'waitlist_enabled' => true,
@@ -65,6 +68,10 @@ class Shop extends Model
             'allow_staff_selection' => 'boolean',
             'require_login' => 'boolean',
             'sms_allowed' => 'boolean',
+            'instagram_allowed' => 'boolean',
+            'vouchers_enabled' => 'boolean',
+            'voucher_amounts' => 'array',
+            'voucher_months' => 'integer',
             'sms_reminders' => 'boolean',
             'review_requests' => 'boolean',
             'waitlist_enabled' => 'boolean',
@@ -86,6 +93,12 @@ class Shop extends Model
             'canceled_at' => 'datetime',
             'nudged_at' => 'datetime',
         ];
+    }
+
+    /** Gift vouchers sold on the shop's website (see App\Services\GiftVouchers). */
+    public function giftVouchers(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(GiftVoucher::class);
     }
 
     /** The shop's type of business (admins manage the list: admin → Business types). */

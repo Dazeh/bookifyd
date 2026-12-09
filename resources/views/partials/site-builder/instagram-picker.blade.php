@@ -1,6 +1,7 @@
 {{-- Reels section: connect Instagram and choose reels from it. Needs $items (the section's reels). --}}
-@if (\App\Services\Instagram::configured())
-    @php($account = $this->instagram)
+{{-- Shown when Instagram is on for this shop, or it's already connected (so it can still be disconnected). --}}
+@php($account = $this->instagram)
+@if (\App\Services\Instagram::availableTo($this->shop) || ($account && \App\Services\Instagram::configured()))
     <div class="rounded-lg border border-zinc-200 p-3 dark:border-zinc-700" x-data="{ choosing: false }">
         @if (! $account)
             <div class="flex items-start gap-3">

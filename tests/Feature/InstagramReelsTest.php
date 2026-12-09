@@ -22,6 +22,7 @@ class InstagramReelsTest extends TestCase
         parent::setUp();
         config(['services.instagram.client_id' => '123', 'services.instagram.client_secret' => self::SECRET, 'services.instagram.config_id' => '456']);
         $this->createShop(['is_published' => true]);
+        $this->shop->forceFill(['instagram_allowed' => true])->save();
         $this->actingAs($this->owner);
     }
 
@@ -124,5 +125,26 @@ class InstagramReelsTest extends TestCase
         config(['services.instagram.config_id' => null]);
         Volt::test('dashboard.website')->call('add', 'reels')->assertDontSee('Connect Instagram');
         $this->get(route('dashboard.instagram.connect'))->assertNotFound();
+    }
+
+    public function test_only_shops_an_admin_turns_it_on_for_can_connect_until_it_is_on_for_all(): void
+    {
+        $this->shop->forceFill(['instagram_allowed' => false])->save();
+        Volt::test('dashboard.website')->call('add', 'reels')->assertDontSee('Connect Instagram');
+        $this->get(route('dashboard.instagram.connect'))->assertNotFound();
+
+        $admin = \App\Models\User::factory()->create();
+        $admin->forceFill(['is_admin' => true])->save();
+        $this->actingAs($admin);
+        Volt::test('admin.shop', ['shop' => $this->shop])->assertSee('Instagram reels')->call('toggleInstagram');
+        $this->assertTrue($this->shop->fresh()->instagram_allowed);
+
+        $this->actingAs($this->owner);
+        Volt::test('dashboard.website')->call('add', 'reels')->assertSee('Connect Instagram');
+
+        // On for every shop: no need to turn it on one by one.
+        $this->shop->forceFill(['instagram_allowed' => false])->save();
+        config(['platform.instagram' => 'all']);
+        Volt::test('dashboard.website')->call('add', 'reels')->assertSee('Connect Instagram');
     }
 }

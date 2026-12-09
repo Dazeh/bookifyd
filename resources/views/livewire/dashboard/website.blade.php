@@ -312,6 +312,8 @@ new #[Title('Website')] class extends Component {
             'faq' => ['question' => '', 'answer' => ''],
             'pairs' => ['before' => null, 'after' => null, 'caption' => ''],
             'reels' => ['url' => '', 'cover' => null, 'media' => null],
+            'stats' => ['value' => '', 'label' => ''],
+            'awards' => ['text' => ''],
             default => abort(404),
         };
 
@@ -1171,11 +1173,71 @@ new #[Title('Website')] class extends Component {
                                                     <flux:description>Use photos taken from the same angle. Visitors slide between them.</flux:description>
                                                 </div>
                                                 @break
+
+                                            @case('url')
+                                                <div>
+                                                    <flux:input type="url" wire:model.live.debounce.600ms="{{ $model }}" :label="$field['label']" :placeholder="$placeholder" maxlength="255" :description="$field['description'] ?? null" />
+                                                    @if (filled($value) && ! ShopSite::webLink($value))
+                                                        <flux:text class="mt-1 text-xs text-amber-600 dark:text-amber-400">That doesn't look like a web address yet, so it won't be shown.</flux:text>
+                                                    @endif
+                                                </div>
+                                                @break
+
+                                            @case('stats')
+                                                <div class="space-y-3">
+                                                    <flux:label>{{ $field['label'] }}</flux:label>
+                                                    @foreach ($value as $n => $item)
+                                                        <div class="flex gap-1" wire:key="stat-{{ $section['id'] }}-{{ $n }}">
+                                                            <flux:input wire:model.live.debounce.600ms="{{ $model }}.{{ $n }}.value" placeholder="e.g. 10+" maxlength="12" class="w-24 shrink-0" aria-label="Figure" />
+                                                            <flux:input wire:model.live.debounce.600ms="{{ $model }}.{{ $n }}.label" placeholder="e.g. Years in business" maxlength="40" class="flex-1" aria-label="What it means" />
+                                                            @include('partials.site-builder.item-buttons', ['id' => $section['id'], 'field' => $key, 'n' => $n, 'count' => count($value), 'what' => 'figure'])
+                                                        </div>
+                                                    @endforeach
+                                                    @if (count($value) < $field['max'])
+                                                        <flux:button size="sm" icon="plus" wire:click="addItem('{{ $section['id'] }}', '{{ $key }}')">Add a figure</flux:button>
+                                                    @endif
+                                                    <flux:description>Short and true: "2,000+" and "Happy clients", "15" and "Years cutting hair".</flux:description>
+                                                </div>
+                                                @break
+
+                                            @case('awards')
+                                                <div class="space-y-3">
+                                                    <flux:label>{{ $field['label'] }}</flux:label>
+                                                    @foreach ($value as $n => $item)
+                                                        <div class="flex gap-1" wire:key="award-{{ $section['id'] }}-{{ $n }}">
+                                                            <flux:input wire:model.live.debounce.600ms="{{ $model }}.{{ $n }}.text" placeholder="e.g. Hair Awards finalist 2025" maxlength="80" class="flex-1" />
+                                                            @include('partials.site-builder.item-buttons', ['id' => $section['id'], 'field' => $key, 'n' => $n, 'count' => count($value), 'what' => 'award'])
+                                                        </div>
+                                                    @endforeach
+                                                    @if (count($value) < $field['max'])
+                                                        <flux:button size="sm" icon="plus" wire:click="addItem('{{ $section['id'] }}', '{{ $key }}')">Add an award or qualification</flux:button>
+                                                    @endif
+                                                </div>
+                                                @break
                                         @endswitch
                                     @endforeach
 
                                     @if ($section['type'] === 'team')
                                         <flux:text class="text-sm">Photos, job titles and bios come from <flux:link :href="route('dashboard.staff')" wire:navigate>Team</flux:link>.</flux:text>
+                                    @elseif ($section['type'] === 'enquiry')
+                                        @php($enquiryTo = $this->shop->email ?: $this->shop->owner?->email)
+                                        <flux:text class="text-sm">
+                                            @if ($enquiryTo)
+                                                Enquiries are emailed to {{ $enquiryTo }} and show under your bell. Reply to the email to answer them. Change the address in <flux:link :href="route('dashboard.settings')" wire:navigate>Settings</flux:link>.
+                                            @else
+                                                Add an email address in <flux:link :href="route('dashboard.settings')" wire:navigate>Settings</flux:link> so enquiries have somewhere to go. Until then this section is hidden.
+                                            @endif
+                                        </flux:text>
+                                    @elseif ($section['type'] === 'vouchers')
+                                        <flux:text class="text-sm">
+                                            @if (\App\Services\GiftVouchers::sellsOnline($this->shop))
+                                                You sell vouchers on your website, so the amounts and the buy button come from <flux:link :href="route('dashboard.vouchers')" wire:navigate>Gift vouchers</flux:link>, and the amounts and link here aren't used.
+                                            @elseif (\App\Services\GiftVouchers::enabled())
+                                                Amounts show as little gift cards in your button colour. Want people to buy them right here, paid into your Stripe account? Turn it on in <flux:link :href="route('dashboard.vouchers')" wire:navigate>Gift vouchers</flux:link>.
+                                            @else
+                                                Amounts show in your currency, as little gift cards in your button colour.
+                                            @endif
+                                        </flux:text>
                                     @elseif ($section['type'] === 'visit')
                                         <flux:text class="text-sm">Address and contact details come from <flux:link :href="route('dashboard.settings')" wire:navigate>Settings</flux:link>, opening times from <flux:link :href="route('dashboard.hours')" wire:navigate>Opening hours</flux:link>.</flux:text>
                                     @elseif ($section['type'] === 'services')

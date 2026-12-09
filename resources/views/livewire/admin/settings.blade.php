@@ -19,6 +19,8 @@ new #[Layout('components.layouts.admin'), Title('Settings')] class extends Compo
     public int $smsAllowance = 100;
     public string $smsSender = 'shop';
     public string $smsPartCost = '4';
+    public string $instagramMode = 'chosen';
+    public bool $vouchers = false;
 
     public string $homeTitle = '';
     public string $homeDescription = '';
@@ -31,6 +33,8 @@ new #[Layout('components.layouts.admin'), Title('Settings')] class extends Compo
         $this->smsAllowance = TextMessages::allowance();
         $this->smsSender = config('platform.sms_sender') === 'platform' ? 'platform' : 'shop';
         $this->smsPartCost = (string) TextMessages::partCost();
+        $this->instagramMode = \App\Services\Instagram::mode();
+        $this->vouchers = \App\Services\GiftVouchers::enabled();
 
         $this->signupsOpen = (bool) config('platform.signups_open');
         $this->nudges = (bool) config('platform.nudges');
@@ -74,9 +78,10 @@ new #[Layout('components.layouts.admin'), Title('Settings')] class extends Compo
             'smsAllowance' => 'required|integer|min:0|max:10000',
             'smsSender' => ['required', Rule::in(array_keys(TextMessages::SENDERS))],
             'smsPartCost' => ['required', 'regex:/^\d{1,3}(\.\d{1,2})?$/'],
+            'instagramMode' => ['required', Rule::in(array_keys(\App\Services\Instagram::MODES))],
         ], ['smsPartCost.regex' => 'Enter the cost in pence, like 4 or 3.5.']);
 
-        $before = [config('platform.signups_open'), config('platform.nudges'), config('platform.support_email'), TextMessages::mode(), TextMessages::allowance(), config('platform.sms_sender')];
+        $before = [config('platform.signups_open'), config('platform.nudges'), config('platform.support_email'), TextMessages::mode(), TextMessages::allowance(), config('platform.sms_sender'), \App\Services\Instagram::mode(), \App\Services\GiftVouchers::enabled()];
         PlatformSettings::set([
             'platform.signups_open' => $this->signupsOpen,
             'platform.nudges' => $this->nudges,
@@ -85,6 +90,8 @@ new #[Layout('components.layouts.admin'), Title('Settings')] class extends Compo
             'platform.sms_allowance' => $this->smsAllowance,
             'platform.sms_sender' => $this->smsSender,
             'platform.sms_part_cost' => $this->smsPartCost,
+            'platform.instagram' => $this->instagramMode,
+            'platform.vouchers' => $this->vouchers,
         ]);
 
         $changes = array_filter([
@@ -94,6 +101,8 @@ new #[Layout('components.layouts.admin'), Title('Settings')] class extends Compo
             $before[3] !== $this->smsMode ? 'text reminders: '.strtolower(TextMessages::MODES[$this->smsMode]) : null,
             $before[4] !== $this->smsAllowance ? "texts per shop: {$this->smsAllowance} a month" : null,
             $before[5] !== $this->smsSender ? 'texts sent from: '.strtolower(TextMessages::SENDERS[$this->smsSender]) : null,
+            $before[6] !== $this->instagramMode ? 'connecting Instagram: '.strtolower(\App\Services\Instagram::MODES[$this->instagramMode]) : null,
+            $before[7] !== $this->vouchers ? 'gift vouchers '.($this->vouchers ? 'on' : 'off') : null,
         ]);
         if ($changes) {
             ActivityLog::record('admin.settings', 'Platform settings: '.implode(', ', $changes));
@@ -160,6 +169,20 @@ new #[Layout('components.layouts.admin'), Title('Settings')] class extends Compo
             </flux:select>
             <flux:text class="text-sm">With each shop's name, clients see "CutMe" rather than a number, and can't reply. Owners can change the name in their settings. Some countries, including Ireland, need sender names registered first, or texts may be flagged as spam.</flux:text>
         </div>
+
+        <flux:separator variant="subtle" />
+
+        <flux:switch wire:model="vouchers" label="Gift vouchers"
+            description="Shops with Stripe connected can sell gift vouchers on their website, and clients can use them when booking. Turned off, nothing new is sold or used online; vouchers already sold can still be marked off in the shop." />
+
+        <flux:separator variant="subtle" />
+
+        <flux:radio.group wire:model="instagramMode" label="Who can connect Instagram for reels">
+            @foreach (\App\Services\Instagram::MODES as $value => $label)
+                <flux:radio :value="$value" :label="$label"
+                    :description="$value === 'chosen' ? 'Turn it on for a shop from its page (Shops → the shop → Controls). Until Meta approves the app, only people with a role on it can log in.' : 'Every shop sees Connect Instagram in the website builder. Choose this once Meta has approved the app and it is Live.'" />
+            @endforeach
+        </flux:radio.group>
 
         <flux:button type="submit" variant="primary">Save</flux:button>
     </form>

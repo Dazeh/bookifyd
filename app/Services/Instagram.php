@@ -39,6 +39,22 @@ class Instagram
             && filled(config('services.instagram.config_id'));
     }
 
+    public const MODES = ['chosen' => 'Only shops I choose', 'all' => 'All shops'];
+
+    public static function mode(): string
+    {
+        return config('platform.instagram') === 'all' ? 'all' : 'chosen';
+    }
+
+    /**
+     * This shop is offered "Connect Instagram". Until Meta's App Review is done only people with a
+     * role on the app can log in, so admins turn it on for chosen shops first (admin → the shop).
+     */
+    public static function availableTo(Shop $shop): bool
+    {
+        return static::configured() && (static::mode() === 'all' || $shop->instagram_allowed);
+    }
+
     public static function redirectUri(): string
     {
         return \App\Support\MainSite::route('dashboard.instagram.callback');

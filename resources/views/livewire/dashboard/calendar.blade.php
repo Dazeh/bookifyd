@@ -796,6 +796,10 @@ new #[Title('Calendar')] class extends Component {
                     <div><dt class="text-zinc-500">Email</dt><dd class="truncate">{{ $b->customer->email ?: '–' }}</dd></div>
                     <div><dt class="text-zinc-500">Price</dt><dd>{{ $this->shop->formatMoney($b->price) }}</dd></div>
                     <div><dt class="text-zinc-500">Deposit</dt><dd>{{ $b->deposit_amount ? $this->shop->formatMoney($b->deposit_amount).($b->deposit_paid_at ? ' paid' : ' unpaid') : '–' }}</dd></div>
+                    @if ($b->voucher_amount > 0)
+                        <div><dt class="text-zinc-500">Gift voucher</dt><dd>{{ $this->shop->formatMoney($b->voucher_amount) }} paid</dd></div>
+                        <div><dt class="text-zinc-500">To pay</dt><dd class="font-medium">{{ $this->shop->formatMoney($b->balanceDue()) }}</dd></div>
+                    @endif
                     <div><dt class="text-zinc-500">Source</dt><dd>{{ str_replace('_', '-', ucfirst($b->source)) }}</dd></div>
                     <div><dt class="text-zinc-500">Ref</dt><dd class="font-mono">{{ $b->reference }}</dd></div>
                 </dl>

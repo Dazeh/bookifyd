@@ -261,6 +261,53 @@
             </div>
             @break
 
+        @case('stats')
+            <div class="flex flex-1 flex-col justify-center gap-2 px-3">
+                <div class="grid grid-cols-3 gap-1 text-center">
+                    @foreach ([['4.9', 'from 218 reviews', true], ['10+', 'Years in business', false], ['2,000+', 'Happy clients', false]] as [$value, $label, $stars])
+                        <div>
+                            <div class="{{ $h }} flex items-center justify-center gap-0.5 text-[15px] font-bold">{{ $value }}@if ($stars)<span class="text-[11px] text-amber-400">★</span>@endif</div>
+                            <div class="{{ $muted }} text-[7px]">{{ $label }}</div>
+                        </div>
+                    @endforeach
+                </div>
+                <div class="flex flex-wrap justify-center gap-1">
+                    @foreach (['Award finalist 2025', 'Fully qualified', 'Insured'] as $award)
+                        <span class="inline-flex items-center gap-0.5 rounded-full border border-(--site-border) px-1.5 py-[2px] text-[7px] font-medium"><span class="text-(--btn)">✓</span>{{ $award }}</span>
+                    @endforeach
+                </div>
+            </div>
+            @break
+
+        @case('vouchers')
+            <div class="flex flex-1 flex-col items-center justify-center gap-1.5 px-3 text-center">
+                <div class="{{ $h }} text-[13px]">Gift vouchers</div>
+                <div class="flex gap-1.5">
+                    @foreach (['£25', '£50', '£100'] as $amount)
+                        <div class="relative flex aspect-[8/5] w-14 flex-col justify-between overflow-hidden rounded-[4px] bg-(--btn) p-1 text-left text-(--btn-fg)">
+                            <span class="absolute -bottom-3 -right-2 size-7 rounded-full bg-current opacity-10"></span>
+                            <span class="text-[5px] font-semibold uppercase tracking-wider opacity-80">Gift voucher</span>
+                            <span class="text-[11px] font-bold">{{ $amount }}</span>
+                        </div>
+                    @endforeach
+                </div>
+                <span class="{{ $r }} bg-(--btn) px-1.5 py-[3px] text-[7.5px] font-semibold text-(--btn-fg)">Buy a voucher</span>
+            </div>
+            @break
+
+        @case('enquiry')
+            <div class="flex flex-1 flex-col justify-center gap-1 px-5">
+                <div class="{{ $h }} text-center text-[13px]">Get in touch</div>
+                <div class="grid grid-cols-2 gap-1">
+                    @foreach (['Your name', 'Email'] as $label)
+                        <div><div class="text-[6.5px] font-medium">{{ $label }}</div><div class="{{ $card }} h-3"></div></div>
+                    @endforeach
+                </div>
+                <div><div class="text-[6.5px] font-medium">Your message</div><div class="{{ $card }} h-7"></div></div>
+                <span class="w-fit {{ $r }} bg-(--btn) px-1.5 py-[3px] text-[7.5px] font-semibold text-(--btn-fg)">Send enquiry</span>
+            </div>
+            @break
+
         @case('text')
             <div class="flex flex-1 flex-col justify-center gap-1 px-4">
                 <div class="{{ $h }} text-[13px]">A note from us</div>

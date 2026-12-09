@@ -114,6 +114,9 @@ new #[Title('Bookings')] class extends Component {
                             @if ($booking->deposit_paid_at)
                                 <div class="text-xs text-green-600">{{ $shop->formatMoney($booking->deposit_amount) }} paid</div>
                             @endif
+                            @if ($booking->voucher_amount > 0)
+                                <div class="text-xs text-green-600">{{ $shop->formatMoney($booking->voucher_amount) }} by voucher</div>
+                            @endif
                         </td>
                         <td class="px-4 py-3"><flux:badge size="sm" :color="$booking->status->color()">{{ $booking->status->label() }}</flux:badge></td>
                         <td class="px-4 py-3 text-right">

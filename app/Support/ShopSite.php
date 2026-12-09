@@ -247,6 +247,44 @@ https://www.tiktok.com/@you/video/…"],
                 'items' => ['type' => 'faq', 'label' => 'Questions', 'max' => 12],
             ],
         ],
+        'stats' => [
+            'label' => 'Numbers & awards', 'icon' => 'trophy', 'multiple' => false, 'required' => false,
+            'backgrounds' => ['plain', 'tinted', 'brand'], 'menu' => null,
+            'description' => 'Headline figures like "10 years" or "2,000+ clients", your star rating, and any awards or qualifications.',
+            'fields' => [
+                'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'placeholder' => 'Optional, e.g. Why clients choose us'],
+                'show_rating' => ['type' => 'toggle', 'label' => 'Include your star rating', 'default' => true,
+                    'description' => 'Your average from client reviews, like "4.9 from 218 reviews". Shown once you have '.self::STATS_MIN_REVIEWS.' or more.'],
+                'items' => ['type' => 'stats', 'label' => 'Figures', 'max' => 4],
+                'awards' => ['type' => 'awards', 'label' => 'Awards & qualifications', 'max' => 8],
+            ],
+        ],
+        'vouchers' => [
+            'label' => 'Gift vouchers', 'icon' => 'gift', 'multiple' => false, 'required' => false,
+            'backgrounds' => ['plain', 'tinted', 'brand'], 'menu' => null,
+            'description' => 'Let people know you sell gift vouchers: the amounts, and how to buy one.',
+            'fields' => [
+                'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'Gift vouchers'],
+                'intro' => ['type' => 'text', 'label' => 'Intro', 'max' => 200, 'default' => 'Treat someone to something special. Vouchers can be used on any service.'],
+                'amounts' => ['type' => 'text', 'label' => 'Amounts', 'max' => 60, 'placeholder' => 'e.g. 25, 50, 100',
+                    'description' => 'Separate them with commas. Leave it empty to not show amounts.'],
+                'link' => ['type' => 'url', 'label' => 'Where to buy one (optional)', 'placeholder' => 'https://…',
+                    'description' => 'A link to where you sell vouchers online. Without one, people are asked to call or pop in.'],
+                'button' => ['type' => 'text', 'label' => 'Button text', 'max' => 30, 'default' => 'Buy a voucher'],
+                'note' => ['type' => 'text', 'label' => 'Small print', 'max' => 160, 'placeholder' => 'e.g. Valid for 12 months.'],
+            ],
+        ],
+        'enquiry' => [
+            'label' => 'Enquiry form', 'icon' => 'envelope', 'multiple' => false, 'required' => false,
+            'backgrounds' => ['plain', 'tinted'], 'menu' => 'Contact',
+            'description' => 'A form for weddings, events, group bookings or questions. Messages are emailed to you.',
+            'fields' => [
+                'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'Get in touch'],
+                'intro' => ['type' => 'text', 'label' => 'Intro', 'max' => 240, 'default' => 'Planning a wedding, an event or a group booking? Tell us about it and we\'ll get back to you.'],
+                'ask_date' => ['type' => 'toggle', 'label' => 'Ask for a date', 'default' => true, 'description' => 'For the day of their wedding or event. Optional for them to fill in.'],
+                'button' => ['type' => 'text', 'label' => 'Button text', 'max' => 30, 'default' => 'Send enquiry'],
+            ],
+        ],
         'policy' => [
             'label' => 'Booking policy', 'icon' => 'shield-check', 'multiple' => false, 'required' => false,
             'backgrounds' => ['plain', 'tinted', 'brand'], 'menu' => null,
@@ -325,6 +363,12 @@ https://www.tiktok.com/@you/video/…"],
     public const SEO_DESCRIPTION_MAX = 160;
 
     public const MAX_SECTIONS = 20;
+
+    /** The star rating shows in Numbers & awards once there are this many reviews. */
+    public const STATS_MIN_REVIEWS = 3;
+
+    /** Gift voucher amounts shown, at most. */
+    public const MAX_VOUCHER_AMOUNTS = 6;
 
     /**
      * @param  array<int, array{id: string, type: string, enabled: bool, settings: array, options: array}>  $sections
@@ -580,8 +624,53 @@ https://www.tiktok.com/@you/video/…"],
             'reels' => static::reels($section) !== [],
             'team' => $this->shop->staff()->bookable()->exists(),
             'text' => filled($s['heading'] ?? null) || filled($s['body'] ?? null),
+            'stats' => $this->statsFigures($section) !== [] || $this->awards($section) !== [],
+            'enquiry' => filled($this->enquiryEmail()),
             default => true,
         };
+    }
+
+    /**
+     * Numbers & awards: the owner's figures, with the star rating first when it's on and there are
+     * enough reviews. [['value' => '4.9', 'label' => 'from 218 reviews', 'stars' => true], …]
+     */
+    public function statsFigures(array $section): array
+    {
+        $figures = [];
+        if (($section['settings']['show_rating'] ?? true) && ($rating = $this->shop->rating())['count'] >= self::STATS_MIN_REVIEWS) {
+            $figures[] = ['value' => number_format($rating['average'], 1), 'label' => 'from '.number_format($rating['count']).' '.Str::plural('review', $rating['count']), 'stars' => true];
+        }
+        foreach ($section['settings']['items'] ?? [] as $item) {
+            if (filled($item['value']) && filled($item['label'])) {
+                $figures[] = ['value' => $item['value'], 'label' => $item['label'], 'stars' => false];
+            }
+        }
+
+        return $figures;
+    }
+
+    /** @return list<string> */
+    public function awards(array $section): array
+    {
+        return array_values(array_filter(array_map(fn ($a) => $a['text'] ?? '', $section['settings']['awards'] ?? []), 'filled'));
+    }
+
+    /** Gift voucher amounts typed like "25, 50, £100", in minor units, smallest first. */
+    public static function voucherAmounts(array $section): array
+    {
+        // Commas separate the amounts, so only "." is a decimal point.
+        preg_match_all('/\d+(?:\.\d{1,2})?/', (string) ($section['settings']['amounts'] ?? ''), $m);
+        $amounts = array_unique(array_filter(array_map(fn ($n) => (int) round((float) $n * 100), $m[0]),
+            fn ($minor) => $minor > 0 && $minor <= 1_000_000));
+        sort($amounts);
+
+        return array_slice($amounts, 0, self::MAX_VOUCHER_AMOUNTS);
+    }
+
+    /** Where enquiries from the website go: the shop's email, or the owner's. */
+    public function enquiryEmail(): ?string
+    {
+        return $this->shop->email ?: $this->shop->owner?->email;
     }
 
     /** An announcement with an end date stops showing the day after it, in the shop's timezone. */
@@ -950,6 +1039,8 @@ https://www.tiktok.com/@you/video/…"],
                 'focus' => is_string($value) && preg_match('/^(\d{1,3}),(\d{1,3})$/', $value, $m) && $m[1] <= 100 && $m[2] <= 100 ? "{$m[1]},{$m[2]}" : '50,50',
                 // Kept as typed (so a half-pasted link isn't wiped); only a recognised link is ever embedded.
                 'video' => static::cleanText($value, 255),
+                // Kept as typed, like video links; only a real web link is ever shown (see webLink()).
+                'url' => static::cleanText($value, 255),
                 // Links as typed (a blank one is a row not filled in yet), each with an optional cover photo.
                 // Older drafts stored bare links.
                 'reels' => array_slice(array_values(array_map(fn ($reel) => [
@@ -972,6 +1063,11 @@ https://www.tiktok.com/@you/video/…"],
                     'answer' => static::cleanText($f['answer'] ?? null, 1000),
                 ], $items), 0, $field['max']),
                 'offers' => static::cleanOffers($items, $shop, $field['max']),
+                'stats' => array_slice(array_map(fn ($s) => [
+                    'value' => static::cleanText($s['value'] ?? null, 12),
+                    'label' => static::cleanText($s['label'] ?? null, 40),
+                ], $items), 0, $field['max']),
+                'awards' => array_slice(array_map(fn ($a) => ['text' => static::cleanText($a['text'] ?? null, 80)], $items), 0, $field['max']),
                 'pairs' => array_slice(array_map(fn ($pair) => [
                     'before' => static::cleanImagePath($pair['before'] ?? null, $shop),
                     'after' => static::cleanImagePath($pair['after'] ?? null, $shop),
@@ -1017,6 +1113,17 @@ https://www.tiktok.com/@you/video/…"],
             'menu' => is_bool($menu) ? $menu : null,
             'menu_label' => static::cleanText($raw['menu_label'] ?? null, 24),
         ];
+    }
+
+    /** A typed link as a safe web address ("shop.com/vouchers" gets https://), or null. */
+    public static function webLink(mixed $value): ?string
+    {
+        $url = static::cleanText($value, 255);
+        if ($url !== '' && ! preg_match('#^https?://#i', $url) && preg_match('#^[a-z0-9-]+(\.[a-z0-9-]+)+(/|$)#i', $url)) {
+            $url = 'https://'.$url;   // "shop.com/vouchers" typed without https://
+        }
+
+        return filter_var($url, FILTER_VALIDATE_URL) && preg_match('#^https?://#i', $url) ? $url : null;
     }
 
     private static function cleanText(mixed $value, int $max): string

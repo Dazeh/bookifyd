@@ -22,8 +22,13 @@ trait DescribesBooking
             'Reference' => $booking->reference,
         ];
 
-        if ($booking->deposit_paid_at) {
-            $rows['Deposit paid'] = $shop->formatMoney($booking->deposit_amount);
+        if ($booking->voucher_amount > 0) {
+            $rows['Gift voucher'] = '−'.$shop->formatMoney($booking->voucher_amount);
+        }
+        if ($booking->deposit_paid_at || $booking->voucher_amount > 0) {
+            if ($booking->deposit_paid_at) {
+                $rows['Deposit paid'] = $shop->formatMoney($booking->deposit_amount);
+            }
             $rows['To pay in shop'] = $shop->formatMoney($booking->balanceDue());
         } else {
             $rows['Price'] = $booking->service->formattedPrice();

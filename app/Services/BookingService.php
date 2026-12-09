@@ -51,9 +51,11 @@ class BookingService
         iterable $extras = [],
         bool $textReminder = true,
         iterable $photos = [],
+        ?\App\Models\GiftVoucher $voucher = null,
     ): Booking {
         abort_unless($service->shop_id === $shop->id, 404);
         abort_if($staff && $staff->shop_id !== $shop->id, 404);
+        abort_if($voucher && $voucher->shop_id !== $shop->id, 404);
 
         // Only extras this shop offers with this service.
         $extras = collect($extras)->unique('id')->values();
@@ -63,7 +65,7 @@ class BookingService
         $localStart = $localStart->setTimezone($shop->timezone);
         $online = $source === 'online';
 
-        $booking = DB::transaction(function () use ($shop, $service, $staff, $localStart, $customerData, $user, $source, $force, $notes, $online, $extras, $textReminder) {
+        $booking = DB::transaction(function () use ($shop, $service, $staff, $localStart, $customerData, $user, $source, $force, $notes, $online, $extras, $textReminder, $voucher) {
             // Serialise concurrent bookings for this shop's diary.
             Shop::whereKey($shop->id)->lockForUpdate()->first();
 
@@ -103,6 +105,19 @@ class BookingService
                 'internal_notes' => $online ? null : $notes,
                 'text_reminder' => $textReminder,
             ]);
+
+            // A gift voucher pays first; a deposit is only taken for what it doesn't cover.
+            if ($voucher) {
+                $paid = app(\App\Services\GiftVouchers::class)->spend($voucher, $price, $booking, note: 'Booking '.$booking->reference, field: 'voucherCode');
+                $deposit = max(0, $deposit - $paid);
+                $booking->update([
+                    'gift_voucher_id' => $voucher->id,
+                    'voucher_amount' => $paid,
+                    'deposit_amount' => $deposit,
+                    'status' => $deposit > 0 ? BookingStatus::PendingPayment : BookingStatus::Confirmed,
+                    'hold_expires_at' => $deposit > 0 ? $booking->hold_expires_at : null,
+                ]);
+            }
 
             foreach ($extras as $extra) {
                 $booking->extras()->create([
@@ -206,6 +221,9 @@ class BookingService
             'cancellation_reason' => $reason,
             'hold_expires_at' => null,
         ]);
+
+        // Whatever a gift voucher paid goes back on it.
+        app(\App\Services\GiftVouchers::class)->restoreFor($booking);
 
         if ($refund && $booking->deposit_paid_at && $this->stripe->enabled()) {
             try {

@@ -60,6 +60,12 @@ new #[Layout('components.layouts.shop')] class extends Component {
     /** Joined the waitlist for the chosen day. */
     public bool $joinedWaitlist = false;
 
+    /** A gift voucher code being typed, and the voucher applied once it checks out (see applyVoucher()). */
+    public string $voucherCode = '';
+
+    #[Locked]
+    public ?int $voucherId = null;
+
     /** Showing the owner's unpublished draft (the website builder's preview). */
     #[Locked]
     public bool $preview = false;
@@ -325,11 +331,66 @@ new #[Layout('components.layouts.shop')] class extends Component {
         // Shops can ask only clients who've missed appointments before: that depends on who's booking.
         if ($this->shop->deposit_no_show_threshold > 0) {
             $customer = $this->shop->customerByEmail($this->email);
-
-            return $this->shop->asksDepositFrom($customer) ? $this->shop->depositForPrice($this->total) : 0;
+            $deposit = $this->shop->asksDepositFrom($customer) ? $this->shop->depositForPrice($this->total) : 0;
+        } else {
+            $deposit = $this->shop->depositForPrice($this->total);
         }
 
-        return $this->shop->depositForPrice($this->total);
+        // A gift voucher pays first: only what it doesn't cover needs a deposit.
+        return max(0, $deposit - $this->voucherCredit);
+    }
+
+    /** The applied gift voucher, while it can still be used. */
+    #[Computed]
+    public function voucher(): ?\App\Models\GiftVoucher
+    {
+        $voucher = $this->voucherId ? \App\Models\GiftVoucher::where('shop_id', $this->shop->id)->find($this->voucherId) : null;
+
+        return $voucher?->isUsable() ? $voucher : null;
+    }
+
+    /** How much of this booking the applied voucher pays. */
+    #[Computed]
+    public function voucherCredit(): int
+    {
+        return $this->voucher && $this->service ? min($this->voucher->balance, $this->total) : 0;
+    }
+
+    public function applyVoucher(): void
+    {
+        abort_unless(\App\Services\GiftVouchers::redeemableOnline($this->shop), 404);
+        $this->resetErrorBag('voucherCode');
+
+        $key = 'voucher-check:'.request()->ip();
+        if (RateLimiter::tooManyAttempts($key, 10)) {
+            $this->addError('voucherCode', 'Too many tries. Please wait a few minutes.');
+
+            return;
+        }
+        RateLimiter::hit($key, 600);
+
+        $voucher = \App\Models\GiftVoucher::findForShop($this->shop, $this->voucherCode);
+        if (! $voucher) {
+            $this->addError('voucherCode', 'That code isn\'t right. Check it against your voucher.');
+
+            return;
+        }
+        if ($problem = $voucher->problem()) {
+            $this->addError('voucherCode', $problem);
+
+            return;
+        }
+
+        RateLimiter::clear($key);
+        $this->voucherId = $voucher->id;
+        $this->voucherCode = '';
+        unset($this->voucher, $this->voucherCredit, $this->deposit);
+    }
+
+    public function removeVoucher(): void
+    {
+        $this->voucherId = null;
+        unset($this->voucher, $this->voucherCredit, $this->deposit);
     }
 
     /** The deposit can depend on who's booking (see deposit()). */
@@ -606,6 +667,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
                 extras: $this->extras,
                 textReminder: $this->textReminder || ! \App\Support\TextMessages::onFor($this->shop),
                 photos: $this->shop->booking_photos ? $this->photos : [],
+                voucher: $this->voucherId && \App\Services\GiftVouchers::enabled() ? \App\Models\GiftVoucher::where('shop_id', $this->shop->id)->find($this->voucherId) : null,
             );
         } catch (SlotUnavailableException $e) {
             $this->time = null;
@@ -864,6 +926,27 @@ new #[Layout('components.layouts.shop')] class extends Component {
                             @include('partials.booking-photos-field')
                         @endif
 
+                        @if ($this->voucher)
+                            <div class="flex items-center justify-between gap-3 rounded-(--site-radius) border border-(--site-border) bg-(--site-surface) px-4 py-3 text-sm">
+                                <span class="flex items-center gap-2"><flux:icon.gift class="size-5 text-(--btn)" /> Gift voucher {{ $this->voucher->displayCode() }}: <strong>{{ $shop->formatMoney($this->voucherCredit) }}</strong> off</span>
+                                <button type="button" wire:click="removeVoucher" class="text-(--site-muted) underline hover:text-(--site-text)">Remove</button>
+                            </div>
+                        @elseif (\App\Services\GiftVouchers::redeemableOnline($shop))
+                            <div x-data="{ open: @js($errors->has('voucherCode')) }">
+                                <button type="button" x-show="! open" x-on:click="open = true; $nextTick(() => $refs.code.focus())" class="flex items-center gap-2 text-sm font-medium underline underline-offset-2">
+                                    <flux:icon.gift class="size-4" /> Have a gift voucher?
+                                </button>
+                                <div x-show="open" x-cloak>
+                                    <div class="flex items-end gap-2">
+                                        <flux:input wire:model="voucherCode" x-ref="code" label="Gift voucher code" placeholder="e.g. 7KQ2-M9XD-HP4R" class="flex-1" autocomplete="off"
+                                            x-on:keydown.enter.prevent="$wire.applyVoucher()" />
+                                        <button type="button" wire:click="applyVoucher" class="rounded-(--site-radius) border border-(--site-border) px-4 py-2 text-sm font-semibold hover:border-(--btn)">Use</button>
+                                    </div>
+                                    <flux:error name="voucherCode" class="mt-1" />
+                                </div>
+                            </div>
+                        @endif
+
                         <p class="text-sm text-(--site-muted)">
                             Free cancellation up to {{ $shop->cancellation_notice_hours }} hours before your appointment.
                             @if ($this->deposit > 0)
@@ -910,9 +993,14 @@ new #[Layout('components.layouts.shop')] class extends Component {
                             @if ($date && $time)
                                 <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">When</dt><dd>{{ \Carbon\Carbon::parse($date)->format('D j M') }}, {{ $time }}</dd></div>
                             @endif
+                            @if ($this->voucherCredit > 0)
+                                <div class="flex justify-between gap-4 border-t border-(--site-border) pt-3"><dt>Gift voucher</dt><dd class="font-semibold">−{{ $shop->formatMoney($this->voucherCredit) }}</dd></div>
+                            @endif
                             @if ($this->deposit > 0)
                                 <div class="flex justify-between gap-4 border-t border-(--site-border) pt-3"><dt>Deposit due now</dt><dd class="font-semibold">{{ $shop->formatMoney($this->deposit) }}</dd></div>
-                                <div class="flex justify-between gap-4 text-(--site-muted)"><dt>Pay in shop</dt><dd>{{ $shop->formatMoney($this->total - $this->deposit) }}</dd></div>
+                            @endif
+                            @if ($this->deposit > 0 || $this->voucherCredit > 0)
+                                <div class="flex justify-between gap-4 text-(--site-muted)"><dt>Pay in shop</dt><dd>{{ $shop->formatMoney(max(0, $this->total - $this->voucherCredit - $this->deposit)) }}</dd></div>
                             @endif
                         </dl>
                     </div>

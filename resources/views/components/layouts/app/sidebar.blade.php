@@ -74,6 +74,9 @@
                             <flux:navlist.item icon="scissors" :href="route('dashboard.services')" :current="request()->routeIs('dashboard.services')" wire:navigate>Services</flux:navlist.item>
                             <flux:navlist.item icon="user-group" :href="route('dashboard.staff')" :current="request()->routeIs('dashboard.staff*')" wire:navigate>Team</flux:navlist.item>
                             <flux:navlist.item icon="clock" :href="route('dashboard.hours')" :current="request()->routeIs('dashboard.hours')" wire:navigate>Opening hours</flux:navlist.item>
+                            @if (\App\Services\GiftVouchers::enabled() || $currentShop->giftVouchers()->exists())
+                                <flux:navlist.item icon="gift" :href="route('dashboard.vouchers')" :current="request()->routeIs('dashboard.vouchers')" wire:navigate>Gift vouchers</flux:navlist.item>
+                            @endif
                             <flux:navlist.item icon="paint-brush" :href="route('dashboard.website')" :current="request()->routeIs('dashboard.website')" wire:navigate>Website</flux:navlist.item>
                             <flux:navlist.item icon="cog-6-tooth" :href="route('dashboard.settings')" :current="request()->routeIs('dashboard.settings')" wire:navigate>Settings</flux:navlist.item>
                             @if ($currentShop->owner_id === auth()->id() && $currentShop->billingState() !== 'free')

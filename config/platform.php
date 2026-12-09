@@ -24,6 +24,15 @@ return [
     // Rough cost of one text part, in pence, for the admin's cost estimates.
     'sms_part_cost' => env('PLATFORM_SMS_PART_COST', '4'),
 
+    // Connecting Instagram for reels: 'chosen' (only shops an admin allows, e.g. until Meta's App Review is
+    // approved, as nobody else can log in) or 'all'. Needs the INSTAGRAM_* settings in config/services.php.
+    'instagram' => env('PLATFORM_INSTAGRAM', 'chosen'),
+
+    // Gift vouchers: shops sell them on their websites through their own Stripe account, and clients use
+    // them when booking. Off: nothing new is sold or used online (vouchers already sold can still be
+    // marked off in the shop). See App\Services\GiftVouchers.
+    'vouchers' => (bool) env('PLATFORM_VOUCHERS', false),
+
     // Shown in emails and to suspended shops as the way to get help.
     'support_email' => env('PLATFORM_SUPPORT_EMAIL', env('LEGAL_EMAIL')),
 
