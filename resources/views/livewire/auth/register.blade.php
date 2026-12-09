@@ -104,7 +104,7 @@ new #[Layout('components.layouts.auth')] class extends Component {
             <span class="flex items-center gap-2">
                 @if ($account_type === 'business')
                     <flux:icon.building-storefront variant="mini" class="text-violet-500" />
-                    Signing up as a <strong>barbershop / salon</strong>
+                    Signing up as a <strong>business</strong>
                 @else
                     <flux:icon.calendar-days variant="mini" class="text-violet-500" />
                     Signing up as a <strong>customer</strong>

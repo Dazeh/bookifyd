@@ -182,6 +182,7 @@ Route::middleware(['auth', 'shop', 'subscribed'])->prefix('dashboard')->group(fu
         Volt::route('reviews', 'dashboard.reviews')->name('dashboard.reviews');
         Volt::route('invite', 'dashboard.referrals')->name('dashboard.referrals');
         Volt::route('services', 'dashboard.services')->name('dashboard.services');
+        Volt::route('import', 'dashboard.import')->name('dashboard.import');
         Volt::route('team', 'dashboard.staff')->name('dashboard.staff');
         Volt::route('team/{staff}', 'dashboard.staff-edit')->name('dashboard.staff.edit');
         Volt::route('hours', 'dashboard.hours')->name('dashboard.hours');

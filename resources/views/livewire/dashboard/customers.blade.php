@@ -53,6 +53,7 @@ new #[Title('Clients')] class extends Component {
 
         return [
             'canAdd' => $only === null,
+            'canImport' => CurrentShop::canManage(),
             'customers' => Customer::where('shop_id', $shop->id)
                 ->when($only !== null, fn ($q) => $q->whereHas('bookings', fn ($b) => $b->where('staff_id', $only)))
                 ->when($term !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', "%{$term}%")->orWhere('email', 'like', "%{$term}%")->orWhere('phone', 'like', "%{$term}%")))
@@ -71,7 +72,12 @@ new #[Title('Clients')] class extends Component {
     <div class="flex items-center justify-between">
         <flux:heading size="xl">Clients</flux:heading>
         @if ($canAdd)
-            <flux:button variant="primary" icon="plus" wire:click="$set('showNew', true)">Add client</flux:button>
+            <div class="flex gap-2">
+                @if ($canImport)
+                    <flux:button icon="arrow-up-tray" :href="route('dashboard.import')" wire:navigate>Import</flux:button>
+                @endif
+                <flux:button variant="primary" icon="plus" wire:click="$set('showNew', true)">Add client</flux:button>
+            </div>
         @endif
     </div>
 
@@ -105,7 +111,10 @@ new #[Title('Clients')] class extends Component {
                         <td class="px-4 py-3">{{ $customer->next_visit ? \Carbon\Carbon::parse($customer->next_visit)->setTimezone($tz)->format('D j M, H:i') : '–' }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="5" class="px-4 py-10 text-center text-zinc-500">No clients yet. They're added automatically when someone books.</td></tr>
+                    <tr><td colspan="5" class="px-4 py-10 text-center text-zinc-500">No clients yet. They're added automatically when someone books.
+                        @if ($canImport)
+                            You can also <a href="{{ route('dashboard.import') }}" class="underline" wire:navigate>import them</a> from another system.
+                        @endif</td></tr>
                 @endforelse
             </tbody>
         </table>

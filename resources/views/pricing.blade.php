@@ -56,6 +56,7 @@
         'Do you take a cut of my bookings?' => $platformFee > 0
             ? "We take $feeText. There are no other booking fees."
             : 'No. There are no booking fees and we take nothing from your deposits. Stripe charges its usual card processing fee on deposits.',
+        'Can I bring my clients and bookings with me?' => 'Yes. Export them from your old system (or a spreadsheet) as a CSV file and import them from your Clients page. Upcoming appointments land in your calendar, past ones build up each client\'s history, and nobody gets an email about it. There\'s no charge for importing.',
         'Do my clients pay anything?' => 'No. Booking is free for clients. If you ask for a deposit, it comes off the price of their appointment.',
     ]);
 @endphp
