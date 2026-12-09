@@ -113,7 +113,7 @@ new class extends Component {
                 <div class="mx-auto flex size-14 items-center justify-center rounded-full bg-(--brand) text-(--brand-fg)"><flux:icon.check class="size-7" /></div>
                 <h1 class="site-heading mt-4 text-2xl font-bold">Thank you!</h1>
                 <p class="mt-2 text-(--site-muted)">Your review has been shared with {{ $shop->name }}{{ $rating >= 4 ? ', and will help other people find them' : '' }}.</p>
-                <a href="{{ $shop->bookingUrl() }}#services" class="mt-6 inline-flex items-center justify-center rounded-(--site-radius) bg-(--brand) px-5 py-3 text-sm font-semibold text-(--brand-fg) hover:opacity-90">Book your next visit</a>
+                <a href="{{ $shop->bookingUrl() }}#services" class="mt-6 inline-flex items-center justify-center rounded-(--site-radius) bg-(--btn) px-5 py-3 text-sm font-semibold text-(--btn-fg) hover:opacity-90">Book your next visit</a>
             </div>
         @elseif (! $open)
             <div class="text-center">
@@ -156,7 +156,7 @@ new class extends Component {
                     @if ($review) You can change your review until {{ $review->created_at->addDays(Review::EDITABLE_DAYS)->format('j F') }}. @endif
                 </p>
 
-                <button type="submit" class="w-full rounded-(--site-radius) bg-(--brand) px-4 py-3 text-sm font-semibold text-(--brand-fg) transition hover:opacity-90 disabled:opacity-60" wire:loading.attr="disabled" wire:target="save">
+                <button type="submit" class="w-full rounded-(--site-radius) bg-(--btn) px-4 py-3 text-sm font-semibold text-(--btn-fg) transition hover:opacity-90 disabled:opacity-60" wire:loading.attr="disabled" wire:target="save">
                     {{ $review ? 'Update review' : 'Post review' }}
                 </button>
             </form>

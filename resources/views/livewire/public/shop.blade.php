@@ -744,9 +744,9 @@ new #[Layout('components.layouts.shop')] class extends Component {
                     </div>
                     <div class="mt-6 flex flex-wrap items-center justify-end gap-3">
                         @if (empty($extraIds))
-                            <button type="button" wire:click="continueFromExtras" class="rounded-(--site-radius) bg-(--brand) px-5 py-2.5 text-sm font-semibold text-(--brand-fg) transition hover:opacity-90">No thanks, continue</button>
+                            <button type="button" wire:click="continueFromExtras" class="rounded-(--site-radius) bg-(--btn) px-5 py-2.5 text-sm font-semibold text-(--btn-fg) transition hover:opacity-90">No thanks, continue</button>
                         @else
-                            <button type="button" wire:click="continueFromExtras" class="rounded-(--site-radius) bg-(--brand) px-5 py-2.5 text-sm font-semibold text-(--brand-fg) transition hover:opacity-90">
+                            <button type="button" wire:click="continueFromExtras" class="rounded-(--site-radius) bg-(--btn) px-5 py-2.5 text-sm font-semibold text-(--btn-fg) transition hover:opacity-90">
                                 Continue · {{ $shop->formatMoney($this->total) }}
                             </button>
                         @endif
@@ -871,7 +871,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
                             @endif
                         </p>
 
-                        <button type="submit" class="w-full rounded-(--site-radius) bg-(--brand) px-4 py-3 text-sm font-semibold text-(--brand-fg) transition hover:opacity-90 disabled:opacity-60" wire:loading.attr="disabled" wire:target="book">
+                        <button type="submit" class="w-full rounded-(--site-radius) bg-(--btn) px-4 py-3 text-sm font-semibold text-(--btn-fg) transition hover:opacity-90 disabled:opacity-60" wire:loading.attr="disabled" wire:target="book">
                             <span wire:loading.remove wire:target="book">{{ $this->deposit > 0 ? 'Continue to pay '.$shop->formatMoney($this->deposit).' deposit' : 'Confirm booking' }}</span>
                             <span wire:loading wire:target="book">Booking…</span>
                         </button>

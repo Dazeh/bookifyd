@@ -23,7 +23,7 @@
                     <p class="mt-4 text-lg text-(--site-muted)">{{ $subheading }}</p>
                 @endif
                 <div class="mt-8 flex flex-wrap items-center gap-4">
-                    <a href="#services" class="rounded-(--site-radius) bg-(--brand) px-5 py-3 text-sm font-semibold text-(--brand-fg) hover:opacity-90">{{ $button }}</a>
+                    <a href="#services" class="rounded-(--site-radius) bg-(--btn) px-5 py-3 text-sm font-semibold text-(--btn-fg) hover:opacity-90">{{ $button }}</a>
                     @if ($nextFree)
                         <a href="#services" class="{{ $chip }} border border-(--site-border) bg-(--site-surface) hover:border-(--brand)"><span class="size-2 rounded-full bg-green-500"></span> Next free: {{ $nextFree }}</a>
                     @endif
@@ -54,7 +54,7 @@
                 <p class="mx-auto mt-5 max-w-xl text-lg text-(--site-muted)">{{ $subheading }}</p>
             @endif
             <div class="mt-10 flex flex-wrap items-center justify-center gap-3">
-                <a href="#services" class="inline-block rounded-(--site-radius) bg-(--brand) px-6 py-3 text-sm font-semibold text-(--brand-fg) hover:opacity-90">{{ $button }}</a>
+                <a href="#services" class="inline-block rounded-(--site-radius) bg-(--btn) px-6 py-3 text-sm font-semibold text-(--btn-fg) hover:opacity-90">{{ $button }}</a>
                 @if ($nextFree)
                     <a href="#services" class="{{ $chip }} border border-(--site-border) bg-(--site-surface) hover:border-(--brand)"><span class="size-2 rounded-full bg-green-500"></span> Next free: {{ $nextFree }}</a>
                 @endif

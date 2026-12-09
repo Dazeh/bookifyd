@@ -156,7 +156,7 @@ new class extends Component {
                 </label>
             @endif
 
-            <button type="submit" class="w-full rounded-(--site-radius) bg-(--brand) px-4 py-3 text-sm font-semibold text-(--brand-fg) transition hover:opacity-90 disabled:opacity-60" wire:loading.attr="disabled">
+            <button type="submit" class="w-full rounded-(--site-radius) bg-(--btn) px-4 py-3 text-sm font-semibold text-(--btn-fg) transition hover:opacity-90 disabled:opacity-60" wire:loading.attr="disabled">
                 {{ $creating ? 'Create account' : 'Log in' }}
             </button>
             @if ($creating)

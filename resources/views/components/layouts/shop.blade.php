@@ -107,7 +107,7 @@
                             <flux:icon.phone class="size-4" /> {{ $shop->phone }}
                         </a>
                     @endif
-                    <a href="{{ $home }}#services" class="whitespace-nowrap rounded-(--site-radius) bg-(--brand) px-3 py-2 text-sm font-semibold text-(--brand-fg) hover:opacity-90 sm:px-4">Book now</a>
+                    <a href="{{ $home }}#services" class="whitespace-nowrap rounded-(--site-radius) bg-(--btn) px-3 py-2 text-sm font-semibold text-(--btn-fg) hover:opacity-90 sm:px-4">Book now</a>
                 </div>
             </div>
         </header>
@@ -139,7 +139,7 @@
                 <div>
                     <div class="text-sm font-semibold uppercase tracking-wide text-(--site-muted)">Book with us</div>
                     <p class="mt-4 text-sm">Pick a service, choose your time and you're booked in.</p>
-                    <a href="{{ $home }}#services" class="mt-4 inline-block rounded-(--site-radius) bg-(--brand) px-4 py-2 text-sm font-semibold text-(--brand-fg) hover:opacity-90">Book an appointment</a>
+                    <a href="{{ $home }}#services" class="mt-4 inline-block rounded-(--site-radius) bg-(--btn) px-4 py-2 text-sm font-semibold text-(--btn-fg) hover:opacity-90">Book an appointment</a>
 
                     @if ($socials)
                         <div class="-ml-2 mt-5 flex gap-1">

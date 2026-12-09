@@ -15,7 +15,7 @@
         <form wire:submit="joinWaitlist" class="mx-auto mt-5 max-w-md space-y-4">
             <flux:input wire:model="name" label="Name" autocomplete="name" required />
             <flux:input wire:model="email" type="email" label="Email" autocomplete="email" required />
-            <button type="submit" class="w-full rounded-(--site-radius) bg-(--brand) px-4 py-3 text-sm font-semibold text-(--brand-fg) transition hover:opacity-90 disabled:opacity-60" wire:loading.attr="disabled" wire:target="joinWaitlist">
+            <button type="submit" class="w-full rounded-(--site-radius) bg-(--btn) px-4 py-3 text-sm font-semibold text-(--btn-fg) transition hover:opacity-90 disabled:opacity-60" wire:loading.attr="disabled" wire:target="joinWaitlist">
                 Join the waitlist
             </button>
         </form>

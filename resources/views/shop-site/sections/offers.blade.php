@@ -11,7 +11,7 @@
             @foreach ($site->offerServices($section) as ['service' => $service, 'badge' => $badge])
                 <div class="relative flex w-full max-w-sm flex-col rounded-(--site-radius) border border-(--site-border) bg-(--site-surface) p-6" wire:key="offer-{{ $service->id }}">
                     @if ($badge)
-                        <span class="absolute -top-3 left-6 rounded-full bg-(--brand) px-3 py-1 text-xs font-semibold text-(--brand-fg)">{{ $badge }}</span>
+                        <span class="absolute -top-3 left-6 rounded-full bg-(--btn) px-3 py-1 text-xs font-semibold text-(--btn-fg)">{{ $badge }}</span>
                     @endif
                     <h3 class="site-heading text-xl font-semibold">{{ $service->name }}</h3>
                     <p class="mt-1 text-sm text-(--site-muted)">{{ $service->formattedDuration() }}</p>
@@ -23,7 +23,7 @@
                     <div class="mt-5 flex items-center justify-between gap-4">
                         <span class="text-2xl font-bold">{{ $service->formattedPrice() }}</span>
                         <button type="button" wire:click="selectService({{ $service->id }})"
-                            class="rounded-(--site-radius) bg-(--brand) px-4 py-2 text-sm font-semibold text-(--brand-fg) hover:opacity-90">Book</button>
+                            class="rounded-(--site-radius) bg-(--btn) px-4 py-2 text-sm font-semibold text-(--btn-fg) hover:opacity-90">Book</button>
                     </div>
                 </div>
             @endforeach

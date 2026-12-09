@@ -1110,7 +1110,7 @@ new #[Title('Website')] class extends Component {
                         <input type="color" wire:model.live.debounce.300ms="site.brand_color" class="h-10 w-14 cursor-pointer rounded-md border border-zinc-200 bg-white p-1 dark:border-zinc-700" />
                         <span class="font-mono text-sm text-zinc-500">{{ $site['brand_color'] }}</span>
                     </div>
-                    <flux:text class="text-sm">Used for buttons and highlights. Text on it switches between black and white automatically so it's always readable.</flux:text>
+                    <flux:text class="text-sm">Used for highlights, and for buttons unless you pick button colours below. Text on it switches between black and white automatically so it's always readable.</flux:text>
                     @if ($draft->accentColor() !== $site['brand_color'])
                         <flux:text class="text-sm text-amber-600 dark:text-amber-400">This colour is too close to the {{ ShopSite::TEMPLATES[$site['template']]['label'] }} template's background, so buttons use the text colour instead.</flux:text>
                     @endif
@@ -1190,6 +1190,37 @@ new #[Title('Website')] class extends Component {
                         <p class="mt-1 text-sm" style="color: {{ $draft->textColor() }}; font-family: '{{ $draft->fontName('body') }}'">Pick a service, choose your time and you're in the chair.</p>
                     </div>
                     <flux:text class="text-sm">Photo banners and brand-coloured strips keep their own text colours so they stay readable.</flux:text>
+                </div>
+
+                <flux:separator />
+
+                <div class="space-y-3">
+                    <flux:heading>Button colours</flux:heading>
+                    @foreach (['button' => ['Button', $draft->buttonColor(), 'Brand colour'], 'button_text' => ['Button text', $draft->buttonTextColor(), 'Automatic']] as $colorRole => [$colorLabel, $colorNow, $colorDefault])
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="min-w-0">
+                                <div class="text-sm font-medium text-zinc-800 dark:text-white">{{ $colorLabel }}</div>
+                                <div class="text-xs text-zinc-500">{{ $site['colors'][$colorRole] ?? null ? strtoupper($colorNow) : $colorDefault }}</div>
+                            </div>
+                            <div class="flex shrink-0 items-center gap-2">
+                                @if ($site['colors'][$colorRole] ?? null)
+                                    <flux:button size="xs" variant="ghost" wire:click="$set('site.colors.{{ $colorRole }}', null)">Reset</flux:button>
+                                @endif
+                                <input type="color" value="{{ $colorNow }}" wire:key="button-colour-{{ $colorRole }}-{{ $colorNow }}" aria-label="{{ $colorLabel }} colour"
+                                    x-on:input.debounce.300ms="$wire.set('site.colors.{{ $colorRole }}', $event.target.value)"
+                                    class="h-10 w-14 cursor-pointer rounded-md border border-zinc-200 bg-white p-1 dark:border-zinc-700" />
+                            </div>
+                        </div>
+                    @endforeach
+                    @if (\App\Support\Color::contrast($draft->buttonTextColor(), $draft->buttonColor()) < 4.5)
+                        <flux:callout variant="warning" icon="exclamation-triangle" class="!py-2">
+                            <flux:callout.text>The button text is hard to read on the button colour.</flux:callout.text>
+                        </flux:callout>
+                    @endif
+                    <div class="flex items-center gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-700" style="background: {{ $siteBg }}">
+                        <span class="px-4 py-2 text-sm font-semibold" style="background: {{ $draft->buttonColor() }}; color: {{ $draft->buttonTextColor() }}; border-radius: {{ $draft->templateConfig()['radius'] }}; font-family: '{{ $draft->fontName('body') }}'">Book now</span>
+                        <span class="text-sm" style="color: {{ $draft->textColor() }}">How your buttons look</span>
+                    </div>
                 </div>
 
                 <flux:separator />

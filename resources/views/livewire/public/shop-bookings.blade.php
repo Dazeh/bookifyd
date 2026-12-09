@@ -70,7 +70,7 @@ new class extends Component {
             <h1 class="site-heading text-3xl font-bold">My bookings</h1>
             <p class="mt-1 text-(--site-muted)">Hi {{ auth()->user()?->name }}, here are your appointments with {{ $shop->name }}.</p>
         </div>
-        <a href="{{ $shop->bookingUrl() }}#services" class="rounded-(--site-radius) bg-(--brand) px-4 py-2 text-sm font-semibold text-(--brand-fg) hover:opacity-90">Book again</a>
+        <a href="{{ $shop->bookingUrl() }}#services" class="rounded-(--site-radius) bg-(--btn) px-4 py-2 text-sm font-semibold text-(--btn-fg) hover:opacity-90">Book again</a>
     </div>
 
     @if ($message)

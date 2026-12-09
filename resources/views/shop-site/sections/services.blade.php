@@ -29,7 +29,7 @@
                                 @endif
                             </div>
                             <div class="text-right font-semibold">{{ $service->formattedPrice() }}</div>
-                            <span class="rounded-(--site-radius) bg-(--brand) px-3 py-1 text-xs font-semibold text-(--brand-fg) transition group-hover:opacity-90">Book</span>
+                            <span class="rounded-(--site-radius) bg-(--btn) px-3 py-1 text-xs font-semibold text-(--btn-fg) transition group-hover:opacity-90">Book</span>
                         </button>
                         @if ($urls = $service->photoUrls())
                             {{-- Examples of the work: tap to see them full size. --}}

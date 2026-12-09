@@ -14,7 +14,7 @@
                 @endif
             </ul>
             @if ($section['settings']['directions'] && ($directions = $site->directionsUrl()))
-                <a href="{{ $directions }}" target="_blank" rel="noopener" class="mt-6 inline-flex items-center gap-2 rounded-(--site-radius) bg-(--brand) px-4 py-2 text-sm font-semibold text-(--brand-fg) hover:opacity-90">
+                <a href="{{ $directions }}" target="_blank" rel="noopener" class="mt-6 inline-flex items-center gap-2 rounded-(--site-radius) bg-(--btn) px-4 py-2 text-sm font-semibold text-(--btn-fg) hover:opacity-90">
                     <flux:icon.map class="size-4" /> Get directions
                 </a>
             @endif

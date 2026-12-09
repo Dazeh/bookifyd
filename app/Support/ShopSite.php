@@ -321,7 +321,7 @@ class ShopSite
      * @param  array{heading: string, body: string}  $fonts  font keys ('' = the template's)
      * @param  array{title: string, description: string, image: ?string}  $seo
      * @param  array{logo_size: string, show_name: bool}  $header
-     * @param  array{heading: ?string, text: ?string}  $colors  font colours (null = the template's)
+     * @param  array{heading: ?string, text: ?string, button: ?string, button_text: ?string}  $colors  font and button colours (null = the default)
      */
     private function __construct(
         public readonly Shop $shop,
@@ -331,7 +331,7 @@ class ShopSite
         public readonly array $fonts = ['heading' => '', 'body' => ''],
         public readonly array $seo = ['title' => '', 'description' => '', 'image' => null, 'favicon' => null],
         public readonly array $header = ['logo_size' => 'small', 'show_name' => true],
-        public readonly array $colors = ['heading' => null, 'text' => null],
+        public readonly array $colors = ['heading' => null, 'text' => null, 'button' => null, 'button_text' => null],
     ) {}
 
     /** Build a clean site from stored JSON; anything missing or invalid falls back to defaults. */
@@ -400,6 +400,8 @@ class ShopSite
             [
                 'heading' => static::cleanColor($colors['heading'] ?? null),
                 'text' => static::cleanColor($colors['text'] ?? null),
+                'button' => static::cleanColor($colors['button'] ?? null),
+                'button_text' => static::cleanColor($colors['button_text'] ?? null),
             ],
         );
     }
@@ -699,7 +701,9 @@ class ShopSite
 
                 return "--section-bg: $bg; color: $fg; --site-text: $fg; --site-muted: color-mix(in srgb, $fg 78%, $bg);"
                     ." --site-border: color-mix(in srgb, $fg 22%, $bg); --site-surface: color-mix(in srgb, $fg 8%, $bg);"
-                    ." --site-alt: color-mix(in srgb, $fg 8%, $bg); --brand: $fg; --brand-fg: $bg; --site-heading: currentColor;";
+                    ." --site-alt: color-mix(in srgb, $fg 8%, $bg); --brand: $fg; --brand-fg: $bg; --site-heading: currentColor;"
+                    // Buttons flip to stand out on the brand colour, unless the owner's own button colour already does.
+                    .(Color::contrast($this->buttonColor(), $bg) >= 1.5 ? '' : " --btn: $fg; --btn-fg: $bg;");
             })(),
             default => '',
         };
@@ -813,10 +817,13 @@ class ShopSite
             '--site-logo-h-sm' => $logo[2].'px',
             '--site-header-h' => max(64, $logo[1] + 24).'px',
             '--site-header-h-sm' => max(64, $logo[2] + 20).'px',
-            // Flux buttons follow the brand colour.
-            '--color-accent' => 'var(--brand)',
-            '--color-accent-content' => 'var(--brand)',
-            '--color-accent-foreground' => 'var(--brand-fg)',
+            // Buttons: the owner's colours, or the brand colour with readable text.
+            '--btn' => $this->buttonColor(),
+            '--btn-fg' => $this->buttonTextColor(),
+            // Flux buttons follow them.
+            '--color-accent' => 'var(--btn)',
+            '--color-accent-content' => 'var(--btn)',
+            '--color-accent-foreground' => 'var(--btn-fg)',
         ];
 
         if ($this->colors['heading']) {
@@ -824,6 +831,18 @@ class ShopSite
         }
 
         return collect($vars)->map(fn ($v, $k) => "$k: $v;")->implode(' ');
+    }
+
+    /** Button background: the owner's, or the brand colour. */
+    public function buttonColor(): string
+    {
+        return $this->colors['button'] ?? $this->accentColor();
+    }
+
+    /** Text on buttons: the owner's, or black or white, whichever reads better. */
+    public function buttonTextColor(): string
+    {
+        return $this->colors['button_text'] ?? Color::readableOn($this->buttonColor());
     }
 
     /** Body text colour: the owner's, or the template's. */
