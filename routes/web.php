@@ -5,6 +5,7 @@ use App\Http\Controllers\BookingPaymentController;
 use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ImpersonationController;
+use App\Http\Controllers\InstagramController;
 use App\Http\Controllers\StripeConnectController;
 use App\Http\Controllers\StripeWebhookController;
 use App\Http\Controllers\SwitchShopController;
@@ -131,6 +132,11 @@ Route::get('booking/{booking}/pay', [BookingPaymentController::class, 'pay'])->n
 Route::get('booking/{booking}/paid', [BookingPaymentController::class, 'paid'])->name('booking.paid');
 
 Route::post('stripe/webhook', StripeWebhookController::class)->name('stripe.webhook');
+
+// Callbacks Meta requires of the Instagram app (signed with the app secret; no CSRF token).
+Route::post('instagram/deauthorize', [InstagramController::class, 'deauthorize'])->name('instagram.deauthorize');
+Route::post('instagram/deletion', [InstagramController::class, 'deletion'])->name('instagram.deletion');
+Route::get('instagram/deletion/{code}', [InstagramController::class, 'deletionStatus'])->name('instagram.deletion.status');
 Route::post('twilio/status', \App\Http\Controllers\TwilioStatusController::class)->name('twilio.status');
 
 /*
@@ -200,6 +206,8 @@ Route::middleware(['auth', 'shop', 'subscribed'])->prefix('dashboard')->group(fu
             Route::get('stripe/connect', [StripeConnectController::class, 'connect'])->name('dashboard.stripe.connect');
             Route::get('stripe/return', [StripeConnectController::class, 'return'])->name('dashboard.stripe.return');
             Route::get('stripe/dashboard', [StripeConnectController::class, 'dashboard'])->name('dashboard.stripe.dashboard');
+            Route::get('instagram/connect', [InstagramController::class, 'connect'])->name('dashboard.instagram.connect');
+            Route::get('instagram/callback', [InstagramController::class, 'callback'])->name('dashboard.instagram.callback');
         });
     });
 });

@@ -57,4 +57,13 @@ return [
         'advertising' => (bool) env('GTM_ADVERTISING', false),
     ],
 
+    // Instagram API with Unified Login: shops connect their Business or Creator account so their
+    // reels play on their website in our own player. The Meta app's App ID and App secret (App settings →
+    // Basic) and the configuration ID from Instagram → API setup with Unified login. See App\Services\Instagram.
+    'instagram' => [
+        'client_id' => env('INSTAGRAM_CLIENT_ID'),
+        'client_secret' => env('INSTAGRAM_CLIENT_SECRET'),
+        'config_id' => env('INSTAGRAM_CONFIG_ID'),
+    ],
+
 ];

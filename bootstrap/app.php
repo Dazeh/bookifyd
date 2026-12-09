@@ -19,7 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'not-impersonating' => \App\Http\Middleware\BlockWhileImpersonating::class,
         ]);
 
-        $middleware->validateCsrfTokens(except: ['stripe/webhook', 'twilio/status']);
+        $middleware->validateCsrfTokens(except: ['stripe/webhook', 'twilio/status', 'instagram/deauthorize', 'instagram/deletion']);
 
         $middleware->web(append: [\App\Http\Middleware\KeepShopSubdomainsOnShopSite::class]);
     })

@@ -377,7 +377,15 @@ window.addEventListener('message', (event) => {
     try { data = JSON.parse(event.data); } catch { return; }
     const height = Number(data?.details?.height);
     if (data?.type !== 'MEASURE' || !height) return;
+    // Instagram's header above the video (account name, "View profile"; the iframe sits 54px up to hide it)
+    // and footer under it ("View more on Instagram", like/comment/share, likes, "Add a comment").
+    const HEADER = 54;
+    const FOOTER = 152;
     document.querySelectorAll('iframe[data-instagram-embed]').forEach((frame) => {
-        if (frame.contentWindow === event.source) frame.style.height = `${Math.min(Math.max(height, 200), 1200)}px`;
+        if (frame.contentWindow !== event.source) return;
+        const full = Math.min(Math.max(height, 200), 1400);
+        frame.style.height = `${full}px`;
+        const crop = frame.closest('[data-instagram-crop]');
+        if (crop) crop.style.height = `${Math.max(full - HEADER - FOOTER, 200)}px`;
     });
 });

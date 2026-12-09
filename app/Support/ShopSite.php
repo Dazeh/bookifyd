@@ -660,16 +660,37 @@ https://www.tiktok.com/@you/video/…"],
             return ['platform' => 'instagram', 'src' => "https://www.instagram.com/$kind/{$m[2]}/embed/", 'link' => "https://www.instagram.com/$kind/{$m[2]}/"];
         }
         if (preg_match('~^(?:https?://)?(?:www\.|m\.)?tiktok\.com/@([A-Za-z0-9._-]{1,40})/video/(\d{8,25})~', $url, $m)) {
-            return ['platform' => 'tiktok', 'src' => "https://www.tiktok.com/player/v1/{$m[2]}?rel=0", 'link' => "https://www.tiktok.com/@{$m[1]}/video/{$m[2]}"];
+            return ['platform' => 'tiktok', 'src' => "https://www.tiktok.com/player/v1/{$m[2]}?rel=0&autoplay=1", 'link' => "https://www.tiktok.com/@{$m[1]}/video/{$m[2]}"];
         }
 
         return null;
     }
 
-    /** The recognised reels of a Reels section, in order. */
-    public static function reels(array $section): array
+    /**
+     * The recognised reels of a Reels section, in order, with their cover photo's URL if any.
+     * A reel chosen from the shop's connected Instagram also gets 'video' and 'poster' (fresh CDN
+     * URLs) when Instagram can provide them; otherwise it plays as an embed of its link.
+     *
+     * @return array<int, array{platform: string, src: string, link: string, cover: ?string, video: ?string, poster: ?string}>
+     */
+    public static function reels(array $section, ?Shop $shop = null): array
     {
-        return array_values(array_filter(array_map(fn ($url) => static::reelEmbed($url), $section['settings']['urls'] ?? [])));
+        $items = $section['settings']['urls'] ?? [];
+        $media = $shop && collect($items)->contains(fn ($r) => ! empty($r['media'])) ? \App\Services\Instagram::media($shop) : [];
+
+        return array_values(array_filter(array_map(function ($reel) use ($media) {
+            $embed = static::reelEmbed($reel['url'] ?? null);
+            if (! $embed) {
+                return null;
+            }
+            $own = $media[$reel['media'] ?? ''] ?? null;
+
+            return $embed + [
+                'cover' => static::imageUrl($reel['cover'] ?? null),
+                'video' => $own['video'] ?? null,
+                'poster' => $own['poster'] ?? null,
+            ];
+        }, $items)));
     }
 
     /** A YouTube or Vimeo link as an embeddable player URL (privacy-enhanced YouTube); null if not recognised. */
@@ -929,9 +950,14 @@ https://www.tiktok.com/@you/video/…"],
                 'focus' => is_string($value) && preg_match('/^(\d{1,3}),(\d{1,3})$/', $value, $m) && $m[1] <= 100 && $m[2] <= 100 ? "{$m[1]},{$m[2]}" : '50,50',
                 // Kept as typed (so a half-pasted link isn't wiped); only a recognised link is ever embedded.
                 'video' => static::cleanText($value, 255),
-                // Links as typed (one per line in the builder), blank lines dropped.
-                'reels' => array_slice(array_values(array_filter(array_map(fn ($url) => static::cleanText($url, 255),
-                    is_array($value) ? $value : preg_split('/\R/', (string) (is_scalar($value) ? $value : ''))), 'strlen')), 0, $field['max']),
+                // Links as typed (a blank one is a row not filled in yet), each with an optional cover photo.
+                // Older drafts stored bare links.
+                'reels' => array_slice(array_values(array_map(fn ($reel) => [
+                    'url' => static::cleanText(is_array($reel) ? ($reel['url'] ?? null) : $reel, 255),
+                    'cover' => is_array($reel) ? static::cleanImagePath($reel['cover'] ?? null, $shop) : null,
+                    // Chosen from the shop's connected Instagram: played in our own player (see App\Services\Instagram).
+                    'media' => is_array($reel) && is_scalar($reel['media'] ?? null) && preg_match('/^\d{5,30}$/', (string) $reel['media']) ? (string) $reel['media'] : null,
+                ], is_array($value) ? $value : preg_split('/\R/', (string) (is_scalar($value) ? $value : '')))), 0, $field['max']),
                 'image' => static::cleanImagePath($value, $shop),
                 // Photos with captions. Older drafts stored bare paths.
                 'gallery' => array_values(array_slice(array_filter(array_map(fn ($img) => ($path = static::cleanImagePath(is_array($img) ? ($img['path'] ?? null) : $img, $shop))

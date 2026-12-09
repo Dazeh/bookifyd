@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Carbon;
@@ -144,6 +145,12 @@ class Shop extends Model
     public function staff(): HasMany
     {
         return $this->hasMany(Staff::class)->orderBy('sort_order')->orderBy('name');
+    }
+
+    /** The connected Instagram account whose reels play on the website, if any. */
+    public function instagramAccount(): HasOne
+    {
+        return $this->hasOne(InstagramAccount::class);
     }
 
     public function services(): HasMany

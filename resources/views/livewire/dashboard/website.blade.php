@@ -6,6 +6,7 @@ use App\Support\CurrentShop;
 use App\Support\Geocoder;
 use App\Support\ImageUpload;
 use App\Support\ShopSite;
+use App\Services\Instagram;
 use Flux\Flux;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Attributes\Computed;
@@ -50,6 +51,9 @@ new #[Title('Website')] class extends Component {
     /** Before & after photos being uploaded: [pair index => ['before' => file, 'after' => file]]. */
     public array $pairUploads = [];
 
+    /** Reel cover photos being uploaded: [reel index => file]. */
+    public array $reelUploads = [];
+
     public $shareUpload;
 
     public $faviconUpload;
@@ -63,6 +67,65 @@ new #[Title('Website')] class extends Component {
     public function mount(): void
     {
         $this->site = $this->shop->site(draft: true)->toArray();
+
+        // Back from connecting Instagram.
+        if ($message = session('instagram')) {
+            Flux::toast(text: $message);
+        }
+    }
+
+    /* ------------------------------------------------------------ instagram */
+
+    #[Computed]
+    public function instagram(): ?\App\Models\InstagramAccount
+    {
+        return $this->shop->instagramAccount;
+    }
+
+    /** The connected account's videos, newest first, for choosing reels. */
+    #[Computed]
+    public function instagramMedia(): array
+    {
+        return $this->instagram ? Instagram::media($this->shop) : [];
+    }
+
+    /** Add a reel chosen from the connected Instagram to the open Reels section (filling a blank row first). */
+    public function addInstagramReel(string $mediaId): void
+    {
+        $media = $this->instagramMedia[$mediaId] ?? abort(404);
+        $i = $this->indexOf($this->editing);
+        abort_unless($this->site['sections'][$i]['type'] === 'reels', 404);
+
+        $items = $this->site['sections'][$i]['settings']['urls'];
+        if (collect($items)->contains('media', $mediaId)) {
+            return;
+        }
+        $item = ['url' => $media['permalink'], 'cover' => null, 'media' => $mediaId];
+        $blank = collect($items)->search(fn ($r) => blank($r['url'] ?? null));
+
+        if ($blank !== false) {
+            $items[$blank] = $item;
+        } elseif (count($items) < ShopSite::MAX_REELS) {
+            $items[] = $item;
+        } else {
+            Flux::toast(variant: 'warning', text: 'A Reels section can have up to '.ShopSite::MAX_REELS.' reels.');
+
+            return;
+        }
+
+        $this->site['sections'][$i]['settings']['urls'] = $items;
+        $this->saveDraft();
+    }
+
+    public function disconnectInstagram(): void
+    {
+        if ($account = $this->instagram) {
+            Instagram::forget($this->shop);
+            $account->delete();
+            unset($this->instagram, $this->instagramMedia);
+            $this->saveDraft();   // reels from it go back to playing as Instagram embeds
+            Flux::toast(text: 'Instagram disconnected.');
+        }
     }
 
     /* ------------------------------------------------------------ sections */
@@ -248,6 +311,7 @@ new #[Title('Website')] class extends Component {
             'reviews' => ['quote' => '', 'name' => ''],
             'faq' => ['question' => '', 'answer' => ''],
             'pairs' => ['before' => null, 'after' => null, 'caption' => ''],
+            'reels' => ['url' => '', 'cover' => null, 'media' => null],
             default => abort(404),
         };
 
@@ -357,6 +421,33 @@ new #[Title('Website')] class extends Component {
 
         $this->pairUploads = [];
         $this->saveDraft('soft');
+    }
+
+    /** $key is the reel's index in the open Reels section. */
+    public function updatedReelUploads($value, string $key): void
+    {
+        if (! ctype_digit($key)) {
+            return;
+        }
+
+        $this->validate(["reelUploads.$key" => ['image', 'max:'.self::MAX_UPLOAD_KB]], $this->photoMessages("reelUploads.$key"));
+
+        $i = $this->indexOf($this->editing);
+        if (isset($this->site['sections'][$i]['settings']['urls'][$key])) {
+            $this->site['sections'][$i]['settings']['urls'][$key]['cover'] = ImageUpload::store($value, ShopSite::uploadFolder($this->shop), 900);
+        }
+
+        $this->reelUploads = [];
+        $this->saveDraft('soft');
+    }
+
+    public function removeReelCover(string $id, int $index): void
+    {
+        $i = $this->indexOf($id);
+        if (isset($this->site['sections'][$i]['settings']['urls'][$index])) {
+            $this->site['sections'][$i]['settings']['urls'][$index]['cover'] = null;
+            $this->saveDraft('soft');
+        }
     }
 
     public function removePairImage(string $id, int $index, string $side): void
@@ -829,36 +920,67 @@ new #[Title('Website')] class extends Component {
                                                 @break
 
                                             @case('reels')
-                                                {{-- Typed freely (wire:ignore, so saving never trims a line being typed); stored as a list. --}}
-                                                <flux:field>
+                                                <div class="space-y-2">
+                                                    @include('partials.site-builder.instagram-picker', ['items' => (array) $value])
                                                     <flux:label>{{ $field['label'] }}</flux:label>
-                                                    <div wire:ignore wire:key="reels-{{ $section['id'] }}">
-                                                        <flux:textarea rows="4" :placeholder="$placeholder" x-data
-                                                            x-init="$el.value = @js(implode("
-", (array) $value))"
-                                                            x-on:input.debounce.700ms="$wire.set('{{ $model }}', $el.value)" />
-                                                    </div>
-                                                    <flux:description>One Instagram or TikTok link per line, up to {{ $field['max'] }}. Copy it from Share → Copy link. The account must be public.</flux:description>
-                                                </flux:field>
-                                                @foreach ((array) $value as $reelUrl)
-                                                    @php($reel = ShopSite::reelEmbed($reelUrl))
-                                                    <div class="-mt-2 flex items-center gap-2 text-sm">
-                                                        @if ($reel)
-                                                            <flux:icon.check-circle class="size-4 shrink-0 text-emerald-600" />
-                                                            <span class="truncate text-zinc-600 dark:text-zinc-300">{{ $reel['platform'] === 'tiktok' ? 'TikTok' : 'Instagram' }} · {{ Str::after($reel['link'], '.com/') }}</span>
-                                                        @else
-                                                            <flux:icon.exclamation-triangle class="size-4 shrink-0 text-amber-600" />
-                                                            <span class="min-w-0 text-amber-700 dark:text-amber-400">
-                                                                <span class="block truncate">{{ $reelUrl }}</span>
-                                                                @if (Str::contains($reelUrl, ['vm.tiktok', 'tiktok.com/t/']))
-                                                                    TikTok's short links don't say which video it is. Open the link in your browser and copy the full address instead.
+                                                    @foreach ((array) $value as $r => $reelItem)
+                                                        @php($reelUrl = $reelItem['url'] ?? '')
+                                                        @php($reel = ShopSite::reelEmbed($reelUrl))
+                                                        @php($coverUrl = ShopSite::imageUrl($reelItem['cover'] ?? null))
+                                                        <div wire:key="reel-{{ $section['id'] }}-{{ $r }}" class="rounded-lg border border-zinc-200 p-2 dark:border-zinc-700">
+                                                            @php($ownMedia = ($reelItem['media'] ?? null) ? ($this->instagramMedia[$reelItem['media']] ?? null) : null)
+                                                            <div class="flex items-center gap-2">
+                                                                @if ($reelItem['media'] ?? null)
+                                                                    {{-- Chosen from the connected Instagram. --}}
+                                                                    @if ($ownMedia['poster'] ?? null)
+                                                                        <img src="{{ $ownMedia['poster'] }}" alt="" class="h-12 w-8 shrink-0 rounded object-cover" />
+                                                                    @endif
+                                                                    <div class="min-w-0 flex-1 text-sm">
+                                                                        <div class="truncate font-medium text-zinc-800 dark:text-white">{{ ($ownMedia['caption'] ?? '') ?: 'Instagram reel' }}</div>
+                                                                        <div class="text-xs text-zinc-500">{{ $ownMedia ? 'From your Instagram · plays in your own player' : 'Plays as an Instagram embed until Instagram is connected again' }}</div>
+                                                                    </div>
                                                                 @else
-                                                                    Not an Instagram or TikTok video link.
+                                                                    <flux:input wire:model.live.debounce.600ms="{{ $model }}.{{ $r }}.url" placeholder="https://www.instagram.com/reel/…" class="flex-1" aria-label="Reel link {{ $r + 1 }}" />
                                                                 @endif
-                                                            </span>
-                                                        @endif
-                                                    </div>
-                                                @endforeach
+                                                                <flux:button size="sm" variant="ghost" icon="x-mark" wire:click="removeItem('{{ $section['id'] }}', '{{ $key }}', {{ $r }})" aria-label="Remove this reel" />
+                                                            </div>
+                                                            @if ($reelItem['media'] ?? null)
+                                                            @elseif ($reel)
+                                                                <div class="mt-1 flex items-center gap-1.5 text-xs text-zinc-500">
+                                                                    <flux:icon.check-circle variant="micro" class="text-emerald-600" />
+                                                                    {{ $reel['platform'] === 'tiktok' ? 'TikTok video' : 'Instagram reel' }}
+                                                                </div>
+                                                            @elseif (filled($reelUrl))
+                                                                <div class="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                                                                    @if (Str::contains($reelUrl, ['vm.tiktok', 'tiktok.com/t/']))
+                                                                        TikTok's short links don't say which video it is. Open the link in your browser and copy the full address instead.
+                                                                    @else
+                                                                        Not an Instagram or TikTok video link.
+                                                                    @endif
+                                                                </div>
+                                                            @endif
+                                                            {{-- Cover photo shown on the play button until the reel is played. --}}
+                                                            <div class="mt-2 flex items-center gap-2">
+                                                                @if ($coverUrl)
+                                                                    <img src="{{ $coverUrl }}" alt="" class="h-12 w-8 shrink-0 rounded object-cover" />
+                                                                @endif
+                                                                <label class="cursor-pointer text-xs font-medium text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white">
+                                                                    <span wire:loading.remove wire:target="reelUploads.{{ $r }}">{{ $coverUrl ? 'Change cover photo' : '+ Cover photo' }}</span>
+                                                                    <span wire:loading wire:target="reelUploads.{{ $r }}">Uploading…</span>
+                                                                    <input type="file" accept="image/*" class="sr-only" wire:model="reelUploads.{{ $r }}" />
+                                                                </label>
+                                                                @if ($coverUrl)
+                                                                    <button type="button" wire:click="removeReelCover('{{ $section['id'] }}', {{ $r }})" class="text-xs text-zinc-500 hover:text-red-600">Remove</button>
+                                                                @endif
+                                                            </div>
+                                                            <flux:error name="reelUploads.{{ $r }}" />
+                                                        </div>
+                                                    @endforeach
+                                                    @if (count((array) $value) < $field['max'])
+                                                        <flux:button size="sm" icon="plus" wire:click="addItem('{{ $section['id'] }}', '{{ $key }}')">Add a reel</flux:button>
+                                                    @endif
+                                                    <flux:description>Paste an Instagram or TikTok link (Share → Copy link), up to {{ $field['max'] }}. The account must be public. A cover photo, such as a still from the video, shows until it's played.</flux:description>
+                                                </div>
                                                 @break
 
                                             @case('image')

@@ -148,7 +148,7 @@ class WebsiteBuilderExtrasTest extends TestCase
         $this->assertSame('https://www.instagram.com/reel/C9xYz_1-AbC/embed/', ShopSite::reelEmbed('https://www.instagram.com/reel/C9xYz_1-AbC/?igsh=abc')['src']);
         $this->assertSame('https://www.instagram.com/reel/C9xYz_1-AbC/embed/', ShopSite::reelEmbed('instagram.com/reels/C9xYz_1-AbC')['src']);
         $this->assertSame('https://www.instagram.com/p/C9xYz_1-AbC/embed/', ShopSite::reelEmbed('https://www.instagram.com/someshop/p/C9xYz_1-AbC/')['src']);
-        $this->assertSame(['platform' => 'tiktok', 'src' => 'https://www.tiktok.com/player/v1/7312345678901234567?rel=0', 'link' => 'https://www.tiktok.com/@some.shop/video/7312345678901234567'],
+        $this->assertSame(['platform' => 'tiktok', 'src' => 'https://www.tiktok.com/player/v1/7312345678901234567?rel=0&autoplay=1', 'link' => 'https://www.tiktok.com/@some.shop/video/7312345678901234567'],
             ShopSite::reelEmbed('https://www.tiktok.com/@some.shop/video/7312345678901234567?lang=en'));
         $this->assertNull(ShopSite::reelEmbed('https://vm.tiktok.com/ZMabc123/'));
         $this->assertNull(ShopSite::reelEmbed('https://evil.test/instagram.com/reel/C9xYz_1-AbC'));
@@ -159,13 +159,20 @@ class WebsiteBuilderExtrasTest extends TestCase
     {
         $builder = Volt::test('dashboard.website')->call('add', 'reels');
         $reels = $this->index($builder, 'reels');
-        $builder->set("site.sections.$reels.settings.urls", "https://www.instagram.com/reel/C9xYz_1-AbC/
+        $id = $this->id($builder, 'reels');
 
-not a link
-https://www.tiktok.com/@shop/video/7312345678901234567")
-            ->assertSee('Not an Instagram or TikTok video link.');
+        // A new section starts with one empty row; the plus button adds more.
+        $this->assertSame([['url' => '', 'cover' => null, 'media' => null]], $builder->get('site')['sections'][$reels]['settings']['urls']);
+        $builder->set("site.sections.$reels.settings.urls.0.url", 'https://www.instagram.com/reel/C9xYz_1-AbC/')
+            ->call('addItem', $id, 'urls')->set("site.sections.$reels.settings.urls.1.url", 'not a link')
+            ->assertSee('Not an Instagram or TikTok video link.')
+            ->call('addItem', $id, 'urls')->set("site.sections.$reels.settings.urls.2.url", 'https://www.tiktok.com/@shop/video/7312345678901234567')
+            ->assertSee('Add a reel');
+        $this->assertCount(3, $builder->get('site')['sections'][$reels]['settings']['urls']);
 
-        // Kept as typed, blank lines dropped.
+        // Removing a row.
+        $builder->call('addItem', $id, 'urls');
+        $builder->call('removeItem', $id, 'urls', 3);
         $this->assertCount(3, $builder->get('site')['sections'][$reels]['settings']['urls']);
 
         $builder->call('publish');
@@ -176,6 +183,34 @@ https://www.tiktok.com/@shop/video/7312345678901234567")
             // Inside an x-if template, so the browser doesn't load it until play is pressed.
             ->assertSeeInOrder(['<template x-if="on">', 'https://www.instagram.com/reel/C9xYz_1-AbC/embed/'], false)
             ->assertDontSee('not a link');
+    }
+
+    public function test_reels_take_a_cover_photo_and_older_bare_links_still_work(): void
+    {
+        config(['livewire.temporary_file_upload.cleanup' => false]);   // the test clock is in 2027
+        Storage::fake('public');
+
+        $builder = Volt::test('dashboard.website')->call('add', 'reels');
+        $reels = $this->index($builder, 'reels');
+        $id = $this->id($builder, 'reels');
+        $builder
+            ->set("site.sections.$reels.settings.urls.0.url", 'https://www.instagram.com/reel/C9xYz_1-AbC/')
+            ->set('reelUploads.0', UploadedFile::fake()->image('still.png', 400, 700))
+            ->assertHasNoErrors();
+
+        $cover = $builder->get('site')['sections'][$reels]['settings']['urls'][0]['cover'];
+        $this->assertStringStartsWith(ShopSite::uploadFolder($this->shop).'/', $cover);
+        $builder->call('publish');
+        $this->get($this->shop->bookingUrl())->assertSee(Storage::disk('public')->url($cover), false);
+
+        $builder->call('removeReelCover', $id, 0);
+        $this->assertNull($builder->get('site')['sections'][$reels]['settings']['urls'][0]['cover']);
+
+        // Drafts saved before covers stored bare links.
+        $site = ShopSite::fromArray(['sections' => [['id' => 'r1', 'type' => 'reels', 'settings' => ['urls' => ['https://www.tiktok.com/@a/video/7312345678901234567', 'x']]]]], $this->shop);
+        $section = collect($site->sections)->firstWhere('type', 'reels');
+        $this->assertSame([['url' => 'https://www.tiktok.com/@a/video/7312345678901234567', 'cover' => null, 'media' => null], ['url' => 'x', 'cover' => null, 'media' => null]], $section['settings']['urls']);
+        $this->assertCount(1, ShopSite::reels($section));
     }
 
     public function test_backgrounds_menu_entries_fonts_and_map(): void

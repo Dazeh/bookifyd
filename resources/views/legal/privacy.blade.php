@@ -58,6 +58,12 @@
             <li>Business details: name, address, phone, email, opening hours, services and prices, photos, logo, website content and social media links.</li>
             <li>Team members: names, job titles, photos, bios, social media links, working hours and time off, and login details for team members with accounts.</li>
             <li>
+                If you connect an Instagram Business or Creator account: its username and Instagram account ID, and an access token that lets us read
+                your profile and posts. Instagram's login also always asks for permission to manage messages; we never read or send messages, post or
+                comment. We use it only to show the reels you choose on your website. Disconnect it
+                in the website builder and we delete the token straight away; removing {{ $app }} in Instagram's or Facebook's settings stops it working at once.
+            </li>
+            <li>
                 Payments: subscriptions are billed by Stripe. If you take deposits, Stripe collects the details it needs to verify you and pay you
                 (for example identity and bank details) directly; we receive your Stripe account's status, not your bank details.
             </li>
@@ -153,6 +159,8 @@
                 <strong>Services that booking websites load</strong>, which receive your IP address when you view a page that uses them:
                 OpenStreetMap, for maps; Bunny Fonts, for some website fonts; and YouTube (in its privacy-enhanced mode) or Vimeo, if the business has
                 added a video. Instagram and TikTok videos only load when you press play on them, and Instagram or TikTok may then set their own cookies.
+                A business that connects its Instagram account can show its own reels in our player instead; those videos and their cover
+                images are loaded from Instagram's servers, without cookies.
                 Google Maps is only opened if you choose "Get directions".
             </li>
             <li><strong>Advisers and authorities</strong>, such as our accountant or the police, where the law requires it or to protect people's rights and safety.</li>
