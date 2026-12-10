@@ -176,7 +176,12 @@ new class extends Component {
         </p>
     </div>
 
-    <p class="mt-6 text-center text-sm text-(--site-muted)">
-        No account needed to book. <a href="{{ $shop->bookingUrl() }}#services" class="font-medium text-(--site-text) hover:underline">Book as a guest</a>
-    </p>
+    {{-- Only true when the shop lets guests book (Settings → Booking: "Clients must log in to book"). --}}
+    @if ($shop->require_login)
+        <p class="mt-6 text-center text-sm text-(--site-muted)">{{ $shop->name }} asks clients to log in to book. It only takes a minute to create an account.</p>
+    @else
+        <p class="mt-6 text-center text-sm text-(--site-muted)">
+            No account needed to book. <a href="{{ $shop->bookingUrl() }}#services" class="font-medium text-(--site-text) hover:underline">Book as a guest</a>
+        </p>
+    @endif
 </div>

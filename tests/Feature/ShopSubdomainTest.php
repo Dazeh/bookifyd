@@ -385,4 +385,13 @@ class ShopSubdomainTest extends TestCase
             ->assertSee('[Sharp Fade Barbers](http://sharp-fade.barber.test)', false)
             ->assertSee('http://sharp-fade.barber.test/llms.txt', false);
     }
+
+    public function test_the_login_page_only_offers_guest_booking_when_the_shop_allows_it(): void
+    {
+        $this->get('http://sharp-fade.barber.test/login')->assertSee('Book as a guest');
+
+        $this->shop->forceFill(['require_login' => true])->save();
+        $this->get('http://sharp-fade.barber.test/login')->assertDontSee('Book as a guest')->assertDontSee('No account needed')
+            ->assertSee('asks clients to log in to book');
+    }
 }
