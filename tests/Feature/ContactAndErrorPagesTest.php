@@ -21,6 +21,26 @@ class ContactAndErrorPagesTest extends TestCase
             ->assertSee(route('explore'), false);
     }
 
+    public function test_a_server_error_shows_the_friendly_page_without_any_details(): void
+    {
+        config(['app.debug' => false]);
+        \Illuminate\Support\Facades\Route::get('/_boom', fn () => throw new \RuntimeException('secret database detail'));
+
+        $this->get('/_boom')
+            ->assertStatus(500)
+            ->assertSee("We'll be right back.", false)
+            ->assertSee('Try again')
+            ->assertDontSee('secret database detail');
+    }
+
+    public function test_maintenance_shows_the_same_friendly_page(): void
+    {
+        config(['app.debug' => false]);
+        \Illuminate\Support\Facades\Route::get('/_down', fn () => abort(503));
+
+        $this->get('/_down')->assertStatus(503)->assertSee("We'll be right back.", false);
+    }
+
     public function test_the_contact_form_emails_the_support_inbox(): void
     {
         Notification::fake();
