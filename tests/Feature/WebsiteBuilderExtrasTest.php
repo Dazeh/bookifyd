@@ -410,7 +410,7 @@ class WebsiteBuilderExtrasTest extends TestCase
             ->assertSee('--site-logo-h: 64px;', false)
             ->assertSee('--site-header-h: 88px;', false)
             ->assertSee('aria-label="Sharp Fade Barbers"', false)
-            ->assertSee('object-contain sm:h-(--site-logo-h)', false)
+            ->assertSee('object-contain object-left sm:h-(--site-logo-h)', false)
             ->assertDontSee('truncate text-base font-semibold sm:text-lg">Sharp Fade Barbers</span>', false);
 
         // Starting a new template keeps the header choices.
