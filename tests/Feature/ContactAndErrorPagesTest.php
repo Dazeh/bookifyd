@@ -28,7 +28,7 @@ class ContactAndErrorPagesTest extends TestCase
 
         $this->get('/_boom')
             ->assertStatus(500)
-            ->assertSee("We'll be right back.", false)
+            ->assertSee("We'll be right back.")
             ->assertSee('Try again')
             ->assertDontSee('secret database detail');
     }
@@ -38,7 +38,23 @@ class ContactAndErrorPagesTest extends TestCase
         config(['app.debug' => false]);
         \Illuminate\Support\Facades\Route::get('/_down', fn () => abort(503));
 
-        $this->get('/_down')->assertStatus(503)->assertSee("We'll be right back.", false);
+        $this->get('/_down')->assertStatus(503)->assertSee("We'll be right back.");
+    }
+
+    public function test_expired_forbidden_and_rate_limited_pages_are_friendly(): void
+    {
+        config(['app.debug' => false]);
+        \Illuminate\Support\Facades\Route::get('/_expired', fn () => abort(419));
+        \Illuminate\Support\Facades\Route::get('/_forbidden', fn () => abort(403));
+        \Illuminate\Support\Facades\Route::get('/_slow', fn () => abort(429));
+
+        $this->get('/_expired')->assertStatus(419)->assertSee('This page timed out.')->assertSee('Refresh the page');
+        $this->get('/_slow')->assertStatus(429)->assertSee('Slow down a moment.');
+
+        // Guests get the homepage; signed-in people get their dashboard too.
+        $this->get('/_forbidden')->assertStatus(403)->assertSee("You don't have access to this page.")->assertDontSee('Go to your dashboard');
+        $this->actingAs(\App\Models\User::factory()->create())
+            ->get('/_forbidden')->assertStatus(403)->assertSee('Go to your dashboard');
     }
 
     public function test_the_contact_form_emails_the_support_inbox(): void
