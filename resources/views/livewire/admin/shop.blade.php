@@ -22,7 +22,10 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
 
     public string $trialUntil = '';
 
-    public int $freeMonths = 1;
+    // "Give a discount"
+    public string $discountType = 'percent';
+    public string $discountValue = '';
+    public string $discountMonths = '3';
 
     // "Change owner"
     public string $newOwnerEmail = '';
@@ -197,13 +200,21 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
         Flux::toast('Trial extended to '.$until->format('j F Y').'.', variant: 'success');
     }
 
-    public function giveFreeMonths(BillingService $billing): void
+    public function giveDiscount(BillingService $billing): void
     {
         $this->ownerOnly();
-        $this->validate(['freeMonths' => 'required|integer|min:1|max:12']);
+        $this->validate([
+            'discountType' => 'required|in:percent,amount',
+            'discountValue' => $this->discountType === 'percent' ? 'required|integer|min:1|max:100' : 'required|numeric|min:0.01|max:10000|decimal:0,2',
+            'discountMonths' => 'required|in:forever,1,2,3,6,12',
+        ], attributes: ['discountValue' => $this->discountType === 'percent' ? 'percentage' : 'amount']);
+
+        $months = $this->discountMonths === 'forever' ? null : (int) $this->discountMonths;
+        $percent = $this->discountType === 'percent' ? (int) $this->discountValue : null;
+        $amount = $this->discountType === 'amount' ? (int) round((float) $this->discountValue * 100) : null;
 
         try {
-            $billing->giveFreeMonths($this->shop, $this->freeMonths);
+            $billing->giveDiscount($this->shop, $percent, $amount, $months);
         } catch (\Throwable $e) {
             report($e);
             Flux::toast('Stripe said: '.$e->getMessage(), variant: 'danger');
@@ -212,9 +223,29 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
         }
 
         $this->shop->refresh();
-        ActivityLog::record('admin.free_months', "Gave {$this->freeMonths} free ".str('month')->plural($this->freeMonths), $this->shop);
-        Flux::modal('free-months')->close();
-        Flux::toast("{$this->freeMonths} free ".str('month')->plural($this->freeMonths).' added. Their next invoices will be £0.', variant: 'success');
+        $label = $this->shop->discount_label ?? 'A discount';
+        ActivityLog::record('admin.discount', 'Gave a discount: '.$label, $this->shop);
+        Flux::modal('give-discount')->close();
+        $this->reset('discountValue');
+        Flux::toast("Discount added: $label.", variant: 'success');
+    }
+
+    public function removeDiscount(BillingService $billing): void
+    {
+        $this->ownerOnly();
+
+        try {
+            $billing->removeDiscount($this->shop);
+        } catch (\Throwable $e) {
+            report($e);
+            Flux::toast('Stripe said: '.$e->getMessage(), variant: 'danger');
+
+            return;
+        }
+
+        $this->shop->refresh();
+        ActivityLog::record('admin.discount_removed', 'Removed their discount', $this->shop);
+        Flux::toast('Discount removed. They pay the full price from their next payment.', variant: 'success');
     }
 
     public function refreshBilling(BillingService $billing): void
@@ -243,6 +274,7 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
             'billingOn' => $billing->enabled(),
             'monthly' => $prices ? Money::format($prices['base'] + $billing->extraBarbers($shop) * $prices['extra'], $prices['currency']) : null,
             'stripe' => $stripe,
+            'currencySymbol' => ['gbp' => '£', 'eur' => '€', 'usd' => '$'][$prices['currency'] ?? 'gbp'] ?? strtoupper($prices['currency']),
             'team' => $shop->staff()->with('user')->get(),
             'isOwnerAdmin' => auth()->user()->isAdminOwner(),
             'hasDemoData' => app(\App\Services\DemoData::class)->hasDemoData($shop),
@@ -391,6 +423,7 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
                     'Payment failed' => $shop->payment_failed_at?->format('j M Y').($shop->payment_failed_at ? ' (grace ends '.$shop->graceEndsAt()->format('j M').')' : ''),
                     'Extra team members billed' => $shop->subscription_id ? $shop->billed_extra_barbers : null,
                     'Monthly price' => $monthly,
+                    'Discount' => $shop->discount_label ? $shop->discount_label.($shop->discount_ends_at ? ' (ends '.$shop->discount_ends_at->format('j M Y').')' : '') : null,
                     'Invited by' => $shop->referredBy?->referrer?->name,
                     'Came from' => $shop->campaignPage ? $shop->campaignPage->area.' campaign page' : null,
                     'Businesses invited' => ($invited = $shop->referrals()->count()) ? $invited.' ('.$shop->referrals()->where('status', 'rewarded')->count().' paying)' : null,
@@ -418,9 +451,12 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
                             <flux:button size="sm" icon="calendar">Extend trial</flux:button>
                         </flux:modal.trigger>
                     @endif
-                    <flux:modal.trigger name="free-months">
-                        <flux:button size="sm" icon="gift">Give free months</flux:button>
+                    <flux:modal.trigger name="give-discount">
+                        <flux:button size="sm" icon="gift">{{ $shop->discount_label ? 'Change discount' : 'Give a discount' }}</flux:button>
                     </flux:modal.trigger>
+                    @if ($shop->discount_label)
+                        <flux:button size="sm" variant="ghost" icon="x-mark" wire:click="removeDiscount" wire:confirm="Remove their discount ({{ $shop->discount_label }})? They'll pay the full price from their next payment.">Remove discount</flux:button>
+                    @endif
                 </div>
             @endif
             @if ($shop->billing_customer_id)
@@ -629,20 +665,35 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
         </form>
     </flux:modal>
 
-    <flux:modal name="free-months" class="w-full max-w-md">
-        <form wire:submit="giveFreeMonths" class="space-y-6">
+    <flux:modal name="give-discount" class="w-full max-w-md">
+        <form wire:submit="giveDiscount" class="space-y-6">
             <div>
-                <flux:heading size="lg">Give free months</flux:heading>
-                <flux:text class="mt-2">Adds a 100% off discount to their subscription in Stripe for this many monthly payments{{ $shop->subscription_status === 'trialing' ? ', starting after their trial' : '' }}. It replaces any discount they already have.</flux:text>
+                <flux:heading size="lg">Give a discount</flux:heading>
+                <flux:text class="mt-2">
+                    Adds a discount to their subscription in Stripe{{ $shop->subscription_status === 'trialing' ? ', starting with their first payment after the trial' : '' }}.
+                    @if ($shop->discount_label)
+                        It replaces their current one ({{ $shop->discount_label }}).
+                    @endif
+                </flux:text>
             </div>
-            <flux:select wire:model="freeMonths" label="How many months">
+            <flux:radio.group wire:model.live="discountType" label="Type" variant="segmented">
+                <flux:radio value="percent" label="Percentage off" />
+                <flux:radio value="amount" label="Amount off" />
+            </flux:radio.group>
+            @if ($discountType === 'percent')
+                <flux:input wire:model="discountValue" label="Percentage off" inputmode="numeric" placeholder="20" suffix="%" description="100% makes their payments free." />
+            @else
+                <flux:input wire:model="discountValue" label="Amount off each payment" inputmode="decimal" placeholder="10.00" :prefix="$currencySymbol" />
+            @endif
+            <flux:select wire:model="discountMonths" label="How long">
                 @foreach ([1, 2, 3, 6, 12] as $n)
-                    <flux:select.option :value="$n">{{ $n }} {{ Str::plural('month', $n) }}</flux:select.option>
+                    <flux:select.option :value="$n">Next {{ $n === 1 ? 'payment' : $n.' monthly payments' }}</flux:select.option>
                 @endforeach
+                <flux:select.option value="forever">Forever</flux:select.option>
             </flux:select>
             <div class="flex justify-end gap-2">
                 <flux:modal.close><flux:button variant="ghost">Cancel</flux:button></flux:modal.close>
-                <flux:button type="submit" variant="primary">Give free months</flux:button>
+                <flux:button type="submit" variant="primary">Give discount</flux:button>
             </div>
         </form>
     </flux:modal>

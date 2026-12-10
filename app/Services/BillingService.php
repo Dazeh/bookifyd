@@ -298,29 +298,97 @@ class BillingService
         $this->syncSubscription($subscription);
     }
 
-    /** The next $months payments free, with a 100% off coupon on their subscription. */
-    public function giveFreeMonths(Shop $shop, int $months): void
+    /**
+     * Take $percent% or $amount (minor units) off their subscription, for the next $months
+     * monthly payments or, with $months null, for good. Replaces any discount they already have.
+     */
+    public function giveDiscount(Shop $shop, ?int $percent, ?int $amount, ?int $months): void
     {
         abort_unless($shop->subscription_id && in_array($shop->subscription_status, ['trialing', 'active', 'past_due'], true), 422, 'They need a running subscription first.');
+        abort_unless(($percent === null) !== ($amount === null), 422, 'Give either a percentage or an amount.');
 
-        $coupon = $this->client()->coupons->create([
-            'percent_off' => 100,
-            'duration' => 'repeating',
+        $currency = $this->pricesFor($shop)['currency'] ?? 'gbp';
+
+        $coupon = $this->client()->coupons->create(array_filter([
+            'percent_off' => $percent,
+            'amount_off' => $amount,
+            'currency' => $amount !== null ? $currency : null,
+            'duration' => $months ? 'repeating' : 'forever',
             'duration_in_months' => $months,
-            'name' => $months === 1 ? '1 month free' : "$months months free",
+            'name' => self::discountLabel($percent, $amount, $currency, $months),
             'metadata' => ['shop_id' => $shop->id, 'given_by' => 'platform admin'],
+        ], fn ($value) => $value !== null));
+
+        $subscription = $this->client()->subscriptions->update($shop->subscription_id, [
+            'discounts' => [['coupon' => $coupon->id]],
+            'expand' => ['discounts.source.coupon'],
         ]);
 
-        $subscription = $this->client()->subscriptions->update($shop->subscription_id, ['discounts' => [['coupon' => $coupon->id]]]);
+        $this->syncSubscription($subscription);
+    }
+
+    public function removeDiscount(Shop $shop): void
+    {
+        abort_unless($shop->subscription_id, 422, 'They have no subscription.');
+
+        $subscription = $this->client()->subscriptions->update($shop->subscription_id, [
+            'discounts' => '',
+            'expand' => ['discounts.source.coupon'],
+        ]);
 
         $this->syncSubscription($subscription);
+    }
+
+    /** "20% off for 6 months", "£10 off forever", "Free for 3 months". */
+    public static function discountLabel(?int $percent, ?int $amount, string $currency, ?int $months, string $duration = ''): string
+    {
+        $off = match (true) {
+            $percent !== null && $percent >= 100 => 'Free',
+            $percent !== null => rtrim(rtrim(number_format($percent, 2), '0'), '.').'% off',
+            default => \App\Support\Money::format((int) $amount, $currency).' off',
+        };
+
+        return $off.match (true) {
+            $duration === 'once' => ' for 1 payment',
+            (bool) $months => " for $months ".str('month')->plural($months),
+            default => ' forever',
+        };
+    }
+
+    /**
+     * The discount on a subscription, for the shop's copy. Webhooks send discounts as IDs only:
+     * then nothing changes unless there are none.
+     *
+     * @return array{discount_label?: ?string, discount_ends_at?: ?Carbon}
+     */
+    private function discountOn(Subscription $subscription): array
+    {
+        $discounts = $subscription->discounts ?? [];
+        if (! $discounts) {
+            return ['discount_label' => null, 'discount_ends_at' => null];
+        }
+
+        $discount = collect($discounts)->first(fn ($d) => is_object($d));
+        $coupon = $discount ? ($discount->source->coupon ?? $discount->coupon ?? null) : null;
+        if (! is_object($coupon)) {
+            return [];
+        }
+
+        return [
+            'discount_label' => self::discountLabel(
+                $coupon->percent_off !== null ? (int) round($coupon->percent_off) : null,
+                $coupon->amount_off, (string) ($coupon->currency ?? 'gbp'),
+                $coupon->duration_in_months ?? null, (string) $coupon->duration,
+            ),
+            'discount_ends_at' => ($discount->end ?? null) ? Carbon::createFromTimestamp($discount->end) : null,
+        ];
     }
 
     /** Mirror a Stripe subscription onto its shop (checkout return and webhooks). */
     public function syncSubscription(Subscription|string $subscription): ?Shop
     {
         if (is_string($subscription)) {
-            $subscription = $this->client()->subscriptions->retrieve($subscription);
+            $subscription = $this->client()->subscriptions->retrieve($subscription, ['expand' => ['discounts.source.coupon']]);
         }
 
         $shop = Shop::find($subscription->metadata->shop_id ?? null)
@@ -355,7 +423,7 @@ class BillingService
             'canceled_at' => ($subscription->canceled_at ?? null) ? Carbon::createFromTimestamp($subscription->canceled_at) : null,
             'cancel_reason' => ($subscription->canceled_at ?? null) ? ($subscription->cancellation_details->feedback ?? null) : null,
             'cancel_comment' => ($subscription->canceled_at ?? null) ? mb_substr((string) ($subscription->cancellation_details->comment ?? ''), 0, 500) ?: null : null,
-        ])->save();
+        ] + $this->discountOn($subscription))->save();
 
         // The team may have changed while they were in Checkout.
         $this->syncBarbers($shop);

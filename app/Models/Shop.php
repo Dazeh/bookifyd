@@ -85,6 +85,7 @@ class Shop extends Model
             'site' => 'array',
             'site_draft' => 'array',
             'trial_ends_at' => 'datetime',
+            'discount_ends_at' => 'datetime',
             'subscription_renews_at' => 'datetime',
             'payment_failed_at' => 'datetime',
             'billing_exempt' => 'boolean',

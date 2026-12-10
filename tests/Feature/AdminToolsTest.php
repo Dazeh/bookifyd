@@ -370,7 +370,7 @@ class AdminToolsTest extends TestCase
 
     /* ------------------------------------------------------------ billing goodwill */
 
-    public function test_owner_admins_can_extend_a_trial_and_give_free_months(): void
+    public function test_owner_admins_can_extend_a_trial_and_give_or_remove_a_discount(): void
     {
         config(['services.stripe.secret' => 'sk_test_fake', 'billing.base_price' => 'price_base', 'billing.extra_barber_price' => 'price_extra']);
         $sub = fn (array $extra = []) => array_replace([
@@ -380,11 +380,25 @@ class AdminToolsTest extends TestCase
                 'price' => ['id' => 'price_base', 'object' => 'price', 'unit_amount' => 2900, 'metadata' => ['role' => 'base']]]]],
         ], $extra);
 
+        $coupons = [];
         $stripe = FakeStripe::install()
             ->on('get', '/v1/prices/price_base', ['id' => 'price_base', 'object' => 'price', 'unit_amount' => 2900, 'currency' => 'gbp'])
             ->on('get', '/v1/prices/price_extra', ['id' => 'price_extra', 'object' => 'price', 'unit_amount' => 1000, 'currency' => 'gbp'])
-            ->on('post', '/v1/subscriptions/sub_123', fn ($params) => $sub(isset($params['trial_end']) ? ['trial_end' => $params['trial_end']] : []))
-            ->on('post', '/v1/coupons', ['id' => 'coupon_free', 'object' => 'coupon']);
+            ->on('post', '/v1/subscriptions/sub_123', function ($params) use ($sub, &$coupons) {
+                if (isset($params['trial_end'])) {
+                    return $sub(['trial_end' => $params['trial_end']]);
+                }
+                $coupon = $params['discounts'] ? end($coupons) : null;
+
+                return $sub(['discounts' => $coupon ? [['id' => 'di_1', 'object' => 'discount', 'end' => $coupon['duration_in_months'] ?? null ? now()->addMonths($coupon['duration_in_months'])->timestamp : null,
+                    'source' => ['type' => 'coupon', 'coupon' => ['object' => 'coupon', 'percent_off' => $coupon['percent_off'] ?? null, 'amount_off' => $coupon['amount_off'] ?? null,
+                        'currency' => $coupon['currency'] ?? null, 'duration' => $coupon['duration'], 'duration_in_months' => $coupon['duration_in_months'] ?? null]]]] : []]);
+            })
+            ->on('post', '/v1/coupons', function ($params) use (&$coupons) {
+                $coupons[] = $params;
+
+                return ['id' => 'coupon_'.count($coupons), 'object' => 'coupon'];
+            });
 
         try {
             $this->shop->forceFill(['billing_customer_id' => 'cus_123', 'subscription_id' => 'sub_123', 'subscription_status' => 'trialing', 'trial_ends_at' => now()->addDays(3)])->save();
@@ -395,12 +409,34 @@ class AdminToolsTest extends TestCase
             $this->assertSame($until, $this->shop->fresh()->trial_ends_at->toDateString());
             $this->assertSame('none', $stripe->sent('post', '/v1/subscriptions/sub_123')[0]['proration_behavior']);
 
-            Volt::test('admin.shop', ['shop' => $this->shop])->set('freeMonths', 3)->call('giveFreeMonths')->assertHasNoErrors();
-            $coupon = $stripe->sent('post', '/v1/coupons')[0];
-            $this->assertSame(100, $coupon['percent_off']);
-            $this->assertSame(3, $coupon['duration_in_months']);
-            $this->assertSame([['coupon' => 'coupon_free']], $stripe->sent('post', '/v1/subscriptions/sub_123')[1]['discounts']);
-            $this->assertDatabaseHas('activity_log', ['event' => 'admin.free_months', 'description' => 'Gave 3 free months']);
+            // Free for 3 months.
+            Volt::test('admin.shop', ['shop' => $this->shop])->set('discountValue', '100')->set('discountMonths', '3')->call('giveDiscount')->assertHasNoErrors();
+            $this->assertSame(100, $coupons[0]['percent_off']);
+            $this->assertSame('repeating', $coupons[0]['duration']);
+            $this->assertSame(3, $coupons[0]['duration_in_months']);
+            $this->assertSame([['coupon' => 'coupon_1']], $stripe->sent('post', '/v1/subscriptions/sub_123')[1]['discounts']);
+            $this->assertSame('Free for 3 months', $this->shop->fresh()->discount_label);
+            $this->assertDatabaseHas('activity_log', ['event' => 'admin.discount', 'description' => 'Gave a discount: Free for 3 months']);
+
+            // £10 off for good replaces it, and shows on the page.
+            Volt::test('admin.shop', ['shop' => $this->shop])->set('discountType', 'amount')->set('discountValue', '10')->set('discountMonths', 'forever')->call('giveDiscount')->assertHasNoErrors();
+            $this->assertSame(1000, $coupons[1]['amount_off']);
+            $this->assertSame('gbp', $coupons[1]['currency']);
+            $this->assertSame('forever', $coupons[1]['duration']);
+            $this->assertArrayNotHasKey('duration_in_months', $coupons[1]);
+            $this->assertSame('£10 off forever', $this->shop->fresh()->discount_label);
+            $this->assertNull($this->shop->fresh()->discount_ends_at);
+            Volt::test('admin.shop', ['shop' => $this->shop->fresh()])->assertSee('£10 off forever')->assertSee('Remove discount');
+
+            // Bad values are refused before Stripe hears about them.
+            Volt::test('admin.shop', ['shop' => $this->shop])->set('discountValue', '120')->call('giveDiscount')->assertHasErrors('discountValue');
+            $this->assertCount(2, $coupons);
+
+            // Removing it.
+            Volt::test('admin.shop', ['shop' => $this->shop->fresh()])->call('removeDiscount');
+            $this->assertSame('', $stripe->sent('post', '/v1/subscriptions/sub_123')[3]['discounts']);
+            $this->assertNull($this->shop->fresh()->discount_label);
+            $this->assertDatabaseHas('activity_log', ['event' => 'admin.discount_removed']);
             $this->assertDatabaseHas('activity_log', ['event' => 'billing.trial_changed']);
         } finally {
             FakeStripe::uninstall();
