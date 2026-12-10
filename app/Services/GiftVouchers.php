@@ -47,6 +47,19 @@ class GiftVouchers
         return static::enabled() && $shop->vouchers_enabled && $shop->canTakePayments() && ! $shop->is_demo;
     }
 
+    /** Why this shop isn't selling vouchers online, in words for its owner (null when it is). */
+    public static function whyNotSelling(Shop $shop): ?string
+    {
+        return match (true) {
+            ! static::enabled() => 'Selling gift vouchers is switched off for every shop right now.',
+            $shop->is_demo => "This is a demo shop, so it can't sell vouchers.",
+            ! filled(config('services.stripe.secret')) || ! $shop->stripe_account_id => 'Connect Stripe first: vouchers are paid into your own Stripe account.',
+            ! $shop->stripe_charges_enabled => "Stripe is still checking your account, so it can't take payments yet. Open Settings → Payments to see what Stripe needs.",
+            ! $shop->vouchers_enabled => 'Switch on "Sell gift vouchers on my website" below.',
+            default => null,
+        };
+    }
+
     /** Clients can type a voucher code when booking online with this shop. */
     public static function redeemableOnline(Shop $shop): bool
     {

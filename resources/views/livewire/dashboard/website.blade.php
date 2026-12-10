@@ -1233,7 +1233,8 @@ new #[Title('Website')] class extends Component {
                                             @if (\App\Services\GiftVouchers::sellsOnline($this->shop))
                                                 You sell vouchers on your website, so the amounts and the buy button come from <flux:link :href="route('dashboard.vouchers')" wire:navigate>Gift vouchers</flux:link>, and the amounts and link here aren't used.
                                             @elseif (\App\Services\GiftVouchers::enabled())
-                                                Amounts show as little gift cards in your button colour. Want people to buy them right here, paid into your Stripe account? Turn it on in <flux:link :href="route('dashboard.vouchers')" wire:navigate>Gift vouchers</flux:link>.
+                                                Not selling vouchers online yet: {{ lcfirst(\App\Services\GiftVouchers::whyNotSelling($this->shop)) }} See <flux:link :href="route('dashboard.vouchers')" wire:navigate>Gift vouchers</flux:link>.
+                                                Until then, amounts typed here show as gift cards, with your own link or a "call us" line.
                                             @else
                                                 Amounts show in your currency, as little gift cards in your button colour.
                                             @endif

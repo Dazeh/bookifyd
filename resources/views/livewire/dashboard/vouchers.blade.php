@@ -284,10 +284,17 @@ new #[Title('Gift vouchers')] class extends Component {
             @if (! $platformOn)
                 <flux:text class="mt-2 text-sm">Selling new vouchers is switched off for now. Vouchers you've sold can still be used here.</flux:text>
             @else
-                @if (! $shop->canTakePayments())
-                    <flux:callout class="mt-4" icon="credit-card" heading="Connect Stripe first">
-                        <flux:callout.text>Vouchers are paid into your own Stripe account, like deposits. <flux:link :href="route('dashboard.settings').'#payments'" wire:navigate>Connect Stripe in Settings</flux:link>.</flux:callout.text>
+                @if ($why = \App\Services\GiftVouchers::whyNotSelling($shop))
+                    <flux:callout class="mt-4" :icon="$shop->canTakePayments() ? 'information-circle' : 'credit-card'" heading="Not selling yet">
+                        <flux:callout.text>
+                            {{ $why }}
+                            @unless ($shop->canTakePayments())
+                                <flux:link :href="route('dashboard.settings').'#payments'" wire:navigate>Go to Settings → Payments</flux:link>.
+                            @endunless
+                        </flux:callout.text>
                     </flux:callout>
+                @else
+                    <flux:callout class="mt-4" variant="success" icon="check-circle" heading="Selling on your website" />
                 @endif
                 <div class="mt-4 space-y-5">
                     <flux:switch wire:model.live="sellOnline" label="Sell gift vouchers on my website" :disabled="! $shop->canTakePayments()"

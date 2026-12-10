@@ -237,4 +237,19 @@ class GiftVouchersTest extends TestCase
             ->assertSee(GiftVouchers::buyUrl($this->shop, 5000), false)   // the shop's own amounts, not the typed £15
             ->assertDontSee('£15');
     }
+
+    public function test_the_dashboard_says_why_a_shop_isnt_selling(): void
+    {
+        $this->actingAs($this->owner);
+        Volt::test('dashboard.vouchers')->assertSee('Selling on your website')->assertDontSee('Not selling yet');
+
+        $this->shop->forceFill(['stripe_charges_enabled' => false])->save();
+        Volt::test('dashboard.vouchers')->assertSee('Stripe is still checking your account');
+
+        $this->shop->forceFill(['stripe_charges_enabled' => true, 'vouchers_enabled' => false])->save();
+        Volt::test('dashboard.vouchers')->assertSee('Switch on');
+
+        config(['platform.vouchers' => false]);
+        $this->assertSame('Selling gift vouchers is switched off for every shop right now.', GiftVouchers::whyNotSelling($this->shop));
+    }
 }
