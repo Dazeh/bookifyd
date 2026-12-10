@@ -228,33 +228,55 @@ class AvailabilityService
 
     /**
      * The soonest time anyone can book anything, in the next fortnight: for "Next free: today, 14:30"
-     * on the shop's website. Worked out at most every five minutes per shop, as it checks every service.
+     * on the shop's website.
      */
     public function nextFree(Shop $shop, int $days = 14): ?CarbonImmutable
     {
-        $at = \Illuminate\Support\Facades\Cache::remember("next-free:{$shop->id}", now()->addMinutes(5), function () use ($shop, $days) {
+        $times = array_filter($this->nextFreeByService($shop, $days));
+
+        return $times ? CarbonImmutable::createFromTimestamp(min($times), $shop->timezone) : null;
+    }
+
+    /**
+     * The soonest bookable time for each service in the next fortnight, keyed by service id
+     * (null if nothing's free). Worked out at most every five minutes per shop, as it checks every service.
+     *
+     * @return array<int, int|null> service id => Unix timestamp
+     */
+    public function nextFreeByService(Shop $shop, int $days = 14): array
+    {
+        return \Illuminate\Support\Facades\Cache::remember("next-free:{$shop->id}", now()->addMinutes(5), function () use ($shop, $days) {
             $services = $shop->services()->active()->bookableAlone()->get();
+            $found = $services->mapWithKeys(fn (Service $service) => [$service->id => null])->all();
             $today = CarbonImmutable::now($shop->timezone)->startOfDay();
 
             for ($i = 0; $i < min($days, $shop->max_advance_days + 1); $i++) {
                 $day = $today->addDays($i);
-                $times = $services->flatMap(fn (Service $service) => array_keys($this->slots($shop, $service, $day)));
+                $left = $services->filter(fn (Service $service) => $found[$service->id] === null);
 
-                if ($times->isNotEmpty()) {
-                    return $day->setTimeFromTimeString($times->min())->getTimestamp();
+                if ($left->isEmpty()) {
+                    break;
+                }
+
+                foreach ($left as $service) {
+                    if ($times = array_keys($this->slots($shop, $service, $day))) {
+                        $found[$service->id] = $day->setTimeFromTimeString(min($times))->getTimestamp();
+                    }
                 }
             }
 
-            return false;   // nothing free (false, so "nothing" is remembered too)
+            return $found;
         });
-
-        return $at ? CarbonImmutable::createFromTimestamp($at, $shop->timezone) : null;
     }
 
     /** "today, 14:30", "tomorrow, 09:00" or "Thu 9 Jan, 11:15"; null if nothing's free soon. */
-    public function nextFreeLabel(Shop $shop): ?string
+    public function nextFreeLabel(Shop $shop, ?Service $service = null): ?string
     {
-        if (! $at = $this->nextFree($shop)) {
+        $at = $service
+            ? (($ts = $this->nextFreeByService($shop)[$service->id] ?? null) ? CarbonImmutable::createFromTimestamp($ts, $shop->timezone) : null)
+            : $this->nextFree($shop);
+
+        if (! $at) {
             return null;
         }
 

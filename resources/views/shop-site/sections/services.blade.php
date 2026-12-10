@@ -1,4 +1,9 @@
 {{-- Picking a service starts the booking steps. --}}
+@php
+    // "Next free: tomorrow, 10:30" under each service, if the owner has turned it on.
+    $showNextFree = (bool) ($section['settings']['next_free'] ?? false);
+    $availability = $showNextFree ? app(\App\Services\AvailabilityService::class) : null;
+@endphp
 <section id="{{ $anchor }}" class="scroll-mt-(--site-header-h-sm) sm:scroll-mt-(--site-header-h) bg-(--site-alt) py-16"
     x-data="{ shots: null, i: 0, title: '' }" x-on:keydown.escape.window="shots = null"
     x-on:keydown.arrow-right.window="shots && (i = (i + 1) % shots.length)" x-on:keydown.arrow-left.window="shots && (i = (i + shots.length - 1) % shots.length)">
@@ -24,6 +29,9 @@
                             <div class="min-w-0 flex-1">
                                 <div class="font-semibold">{{ $service->name }}</div>
                                 <div class="text-sm text-(--site-muted)">{{ $service->formattedDuration() }}</div>
+                                @if ($showNextFree && ($nextFree = $availability->nextFreeLabel($shop, $service)))
+                                    <div class="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-(--site-muted)"><span class="size-2 rounded-full bg-green-500" aria-hidden="true"></span> Next free: {{ $nextFree }}</div>
+                                @endif
                                 @if ($service->description)
                                     <div class="mt-1 line-clamp-2 text-sm text-(--site-muted)">{{ $service->description }}</div>
                                 @endif

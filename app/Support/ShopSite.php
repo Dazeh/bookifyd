@@ -167,6 +167,7 @@ class ShopSite
             'fields' => [
                 'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'Services & prices'],
                 'intro' => ['type' => 'text', 'label' => 'Intro', 'max' => 200, 'default' => 'Choose a service to see available times.'],
+                'next_free' => ['type' => 'toggle', 'label' => 'Show the next free time for each service', 'description' => 'Like "Next free: tomorrow, 10:30" under each service, so clients can see before they book. Kept up to date for you.'],
             ],
         ],
         'offers' => [

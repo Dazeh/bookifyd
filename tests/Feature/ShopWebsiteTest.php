@@ -157,6 +157,32 @@ class ShopWebsiteTest extends TestCase
         $this->get($this->shop->bookingUrl())->assertDontSee('Next free:');
     }
 
+    public function test_the_services_list_can_show_each_services_next_free_time(): void
+    {
+        $turnOn = function (bool $on) {
+            $site = $this->shop->site()->toArray();
+            foreach ($site['sections'] as &$section) {
+                if ($section['type'] === 'services') {
+                    $section['settings']['next_free'] = $on;
+                }
+            }
+            $this->shop->update(['site' => $site]);
+            \Illuminate\Support\Facades\Cache::flush();
+        };
+
+        // Off unless the owner turns it on.
+        $this->get($this->shop->bookingUrl())->assertOk()->assertDontSee('Next free:');
+
+        // It's 08:00 on Tuesday and the shop opens at 09:00.
+        $turnOn(true);
+        $this->get($this->shop->bookingUrl())->assertOk()->assertSee('Next free: today, 09:00');
+
+        // A service with nothing free soon shows no label.
+        $this->shop->services()->update(['is_active' => false]);
+        \Illuminate\Support\Facades\Cache::flush();
+        $this->get($this->shop->bookingUrl())->assertDontSee('Next free:');
+    }
+
     public function test_the_star_rating_line_can_be_hidden(): void
     {
         app(\App\Services\DemoData::class)->fill($this->shop);
