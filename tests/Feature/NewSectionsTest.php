@@ -30,7 +30,7 @@ class NewSectionsTest extends TestCase
 
     public function test_numbers_and_awards_show_the_figures_awards_and_star_rating(): void
     {
-        $builder = Volt::test('dashboard.website')->call('add', 'stats');
+        $builder = Volt::test('dashboard.website')->assertSee('Need a hand with your website?')->assertSee(route('dashboard.support'))->call('add', 'stats');
         $i = $this->sectionIndex($builder, 'stats');
         $id = $builder->get('site')['sections'][$i]['id'];
 

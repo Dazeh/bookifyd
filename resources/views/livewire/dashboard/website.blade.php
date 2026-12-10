@@ -1565,6 +1565,18 @@ new #[Title('Website')] class extends Component {
                     <flux:text class="text-sm">Your logo is used as the browser tab icon and home-screen icon. Change it in <flux:link :href="route('dashboard.settings')" wire:navigate>Settings</flux:link>.</flux:text>
                 </div>
             @endif
+
+            {{-- Help, under every tab. --}}
+            <div class="flex items-start gap-3 rounded-lg border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-800/50">
+                <flux:icon.lifebuoy class="mt-0.5 size-5 shrink-0 text-violet-600 dark:text-violet-400" />
+                <div class="min-w-0">
+                    <div class="text-sm font-medium text-zinc-800 dark:text-white">Need a hand with your website?</div>
+                    <flux:text class="mt-0.5 text-sm">
+                        Stuck on something, or want us to help you set it up? <flux:link :href="route('dashboard.support')" wire:navigate>Contact us</flux:link>
+                        and we'll get back to you, usually within a working day.
+                    </flux:text>
+                </div>
+            </div>
         </div>
 
         {{-- Live preview of the draft. It's on the shop's own subdomain, so it talks to the builder with postMessage (see shop-site/preview-bridge). --}}
