@@ -18,7 +18,7 @@
         @include('partials.head', ['fullTitle' => $pageTitle])
         <meta name="description" content="{{ $description }}" />
         @if ($noindex)
-            <meta name="robots" content="noindex" />
+            <meta name="robots" content="{{ is_string($noindex) ? $noindex : 'noindex' }}" />
         @else
             <link rel="canonical" href="{{ $canonical }}" />
         @endif

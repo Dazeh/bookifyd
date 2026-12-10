@@ -20,5 +20,6 @@ Disallow: /reset-password
 Disallow: /two-factor-challenge
 Disallow: /report/
 Disallow: /email/
+Disallow: /compare/
 
 Sitemap: https://bookifyd.com/sitemap.xml
