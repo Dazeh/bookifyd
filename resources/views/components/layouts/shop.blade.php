@@ -68,25 +68,29 @@
             </div>
         @endunless
 
-        <header class="sticky top-0 z-30 border-b border-(--site-border) bg-(--site-bg)">
+        @php($navLinks = $site->navLinks())
+        <header class="sticky top-0 z-30 border-b border-(--site-border) bg-(--site-bg)" x-data="{ menu: false }"
+            x-on:keydown.escape.window="menu = false" x-on:click.outside="menu = false">
             <div class="mx-auto flex h-(--site-header-h-sm) max-w-6xl items-center gap-3 px-4 sm:h-(--site-header-h) sm:gap-4">
                 {{-- Logo size and whether the name shows are set in the website builder (Style). --}}
-                <a href="{{ $home }}" class="flex min-w-0 items-center gap-3" @unless ($site->showsNameInHeader()) aria-label="{{ $shop->name }}" @endunless>
+                {{-- From tablets up, never narrower than the logo (a wide wordmark would spill over the links); the name truncates instead. On phones the logo shrinks to fit. --}}
+                <a href="{{ $home }}" @class(['flex min-w-0 items-center gap-3', 'sm:shrink-0' => ! $site->showsNameInHeader()]) @unless ($site->showsNameInHeader()) aria-label="{{ $shop->name }}" @endunless>
                     @if (! $shop->logoUrl())
                         <span class="flex size-9 shrink-0 items-center justify-center rounded-(--site-radius) bg-(--brand) text-sm font-bold text-(--brand-fg)">{{ $shop->initials() }}</span>
                     @elseif ($site->logoIsBadge())
                         <img src="{{ $shop->logoUrl() }}" alt="" class="size-9 shrink-0 rounded-(--site-radius) object-cover" />
                     @else
-                        <img src="{{ $shop->logoUrl() }}" alt="" class="h-(--site-logo-h-sm) w-auto max-w-[45vw] shrink-0 object-contain sm:h-(--site-logo-h) sm:max-w-xs" />
+                        <img src="{{ $shop->logoUrl() }}" alt="" class="h-(--site-logo-h-sm) w-auto min-w-0 max-w-[40vw] object-contain object-left sm:h-(--site-logo-h) sm:max-w-xs sm:shrink-0" />
                     @endif
                     @if ($site->showsNameInHeader())
                         <span class="site-heading truncate text-base font-semibold sm:text-lg">{{ $shop->name }}</span>
                     @endif
                 </a>
 
-                <nav class="ml-6 hidden items-center gap-6 text-sm font-medium text-(--site-muted) md:flex">
-                    @foreach ($site->navLinks() as $anchor => $label)
-                        <a href="{{ $home }}#{{ $anchor }}" class="hover:text-(--site-text)">{{ $label }}</a>
+                {{-- The links fit beside the logo on wide screens; narrower ones get the menu button instead. --}}
+                <nav class="ml-4 hidden items-center gap-5 text-sm font-medium text-(--site-muted) lg:flex">
+                    @foreach ($navLinks as $anchor => $label)
+                        <a href="{{ $home }}#{{ $anchor }}" class="whitespace-nowrap hover:text-(--site-text)">{{ $label }}</a>
                     @endforeach
                 </nav>
 
@@ -103,13 +107,35 @@
                         @endauth
                     @endunless
                     @if ($shop->phone)
-                        <a href="tel:{{ $shop->phone }}" class="flex items-center gap-1.5 text-sm font-medium text-(--site-muted) hover:text-(--site-text) max-sm:hidden">
+                        <a href="tel:{{ $shop->phone }}" class="hidden items-center gap-1.5 whitespace-nowrap text-sm font-medium text-(--site-muted) hover:text-(--site-text) xl:flex">
                             <flux:icon.phone class="size-4" /> {{ $shop->phone }}
                         </a>
                     @endif
                     <a href="{{ $home }}#services" class="whitespace-nowrap rounded-(--site-radius) bg-(--btn) px-3 py-2 text-sm font-semibold text-(--btn-fg) hover:opacity-90 sm:px-4">Book now</a>
+                    @if ($navLinks || $shop->phone)
+                        <button type="button" class="-mr-1 rounded-(--site-radius) p-1.5 text-(--site-muted) hover:text-(--site-text) lg:hidden"
+                            x-on:click="menu = ! menu" x-bind:aria-expanded="menu" aria-controls="site-menu" aria-label="Menu">
+                            <flux:icon.bars-3 class="size-6" x-show="! menu" />
+                            <flux:icon.x-mark class="size-6" x-show="menu" x-cloak />
+                        </button>
+                    @endif
                 </div>
             </div>
+
+            {{-- The menu on phones and tablets: the page's sections, and the phone number. --}}
+            <nav id="site-menu" x-show="menu" x-cloak x-transition.opacity.duration.150ms x-on:click="if ($event.target.closest('a')) menu = false"
+                class="border-t border-(--site-border) bg-(--site-bg) lg:hidden">
+                <div class="mx-auto flex max-w-6xl flex-col px-4 py-2 text-base font-medium">
+                    @foreach ($navLinks as $anchor => $label)
+                        <a href="{{ $home }}#{{ $anchor }}" class="border-b border-(--site-border) py-3 last:border-0 hover:text-(--btn)">{{ $label }}</a>
+                    @endforeach
+                    @if ($shop->phone)
+                        <a href="tel:{{ $shop->phone }}" class="flex items-center gap-2 py-3 text-(--site-muted) hover:text-(--site-text)">
+                            <flux:icon.phone class="size-4" /> {{ $shop->phone }}
+                        </a>
+                    @endif
+                </div>
+            </nav>
         </header>
 
         <main class="flex-1">

@@ -137,4 +137,12 @@ class NewSectionsTest extends TestCase
         $builder->call('publish');
         $this->get($this->shop->bookingUrl())->assertDontSee('Send enquiry');
     }
+
+    public function test_the_shop_header_has_a_menu_for_smaller_screens(): void
+    {
+        $this->get($this->shop->bookingUrl())
+            ->assertSee('aria-label="Menu"', false)
+            ->assertSee('id="site-menu"', false)
+            ->assertSeeInOrder(['id="site-menu"', 'tel:028 9000 0000'], false);   // the phone number is in the menu too
+    }
 }
