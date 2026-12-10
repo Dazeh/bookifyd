@@ -245,7 +245,7 @@ class AvailabilityService
      */
     public function nextFreeByService(Shop $shop, int $days = 14): array
     {
-        return \Illuminate\Support\Facades\Cache::remember("next-free:{$shop->id}", now()->addMinutes(5), function () use ($shop, $days) {
+        return \Illuminate\Support\Facades\Cache::remember("next-free-by-service:{$shop->id}", now()->addMinutes(5), function () use ($shop, $days) {
             $services = $shop->services()->active()->bookableAlone()->get();
             $found = $services->mapWithKeys(fn (Service $service) => [$service->id => null])->all();
             $today = CarbonImmutable::now($shop->timezone)->startOfDay();

@@ -58,7 +58,7 @@ class DemoData
             $this->clear($shop);
             [$bookings, $clients] = $this->seedBookings($shop);
             $reviews = $this->seedReviews($shop);
-            \Illuminate\Support\Facades\Cache::forget("next-free:{$shop->id}");
+            \Illuminate\Support\Facades\Cache::forget("next-free-by-service:{$shop->id}");
 
             return ['bookings' => $bookings, 'clients' => $clients, 'reviews' => $reviews];
         });
@@ -75,7 +75,7 @@ class DemoData
             Booking::whereIn('id', $chunk)->delete();
         });
         $customers->chunk(500)->each(fn ($chunk) => Customer::whereIn('id', $chunk)->delete());
-        \Illuminate\Support\Facades\Cache::forget("next-free:{$shop->id}");
+        \Illuminate\Support\Facades\Cache::forget("next-free-by-service:{$shop->id}");
     }
 
     public function hasDemoData(Shop $shop): bool
