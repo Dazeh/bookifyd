@@ -13,7 +13,7 @@ use Throwable;
 
 class BookingPaymentController extends Controller
 {
-    /** Send the customer to Stripe Checkout to pay their deposit. */
+    /** Send the customer to Stripe Checkout to pay their deposit, or to save a card ("Save card only" shops). */
     public function pay(Booking $booking, StripeService $stripe): RedirectResponse
     {
         if ($booking->status !== BookingStatus::PendingPayment || $booking->hold_expires_at?->isPast()) {
@@ -28,7 +28,7 @@ class BookingPaymentController extends Controller
                 }
             }
 
-            return redirect()->away($stripe->createDepositCheckout($booking)->url);
+            return redirect()->away(($booking->card_required ? $stripe->createCardCheckout($booking) : $stripe->createDepositCheckout($booking))->url);
         } catch (Throwable $e) {
             Log::error('Stripe checkout failed', ['booking' => $booking->id, 'error' => $e->getMessage()]);
 
@@ -41,6 +41,21 @@ class BookingPaymentController extends Controller
     public function paid(Request $request, Booking $booking, StripeService $stripe, BookingService $bookings): RedirectResponse
     {
         $sessionId = (string) $request->query('session_id');
+
+        // "Save card only": nothing was paid, a card was saved.
+        if ($booking->card_required) {
+            if ($sessionId && $sessionId === $booking->stripe_checkout_session_id && ! $booking->card_saved_at) {
+                try {
+                    if ($card = $stripe->savedCard($booking, $sessionId)) {
+                        $bookings->confirmCard($booking, $card);
+                    }
+                } catch (Throwable $e) {
+                    Log::warning('Could not verify card setup on return; webhook will confirm', ['booking' => $booking->id, 'error' => $e->getMessage()]);
+                }
+            }
+
+            return redirect()->away($booking->manageUrl());
+        }
 
         if ($sessionId && $sessionId === $booking->stripe_checkout_session_id && ! $booking->deposit_paid_at) {
             try {

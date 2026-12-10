@@ -95,9 +95,9 @@ new class extends Component {
                 @if ($shop->deposit_type === \App\Enums\DepositType::None || ! $shop->canTakePayments())
                     You can ask clients who miss appointments to pay a deposit when they book. <flux:link :href="route('dashboard.settings').'#payments'" wire:navigate>Set it up in Settings</flux:link>.
                 @elseif ($shop->asksDepositFrom($customer))
-                    They pay a deposit when they book online.
+                    {{ $shop->deposit_type === \App\Enums\DepositType::Card ? 'They save a card when they book online, so you can charge a no-show fee.' : 'They pay a deposit when they book online.' }}
                 @else
-                    They'll be asked for a deposit once they've missed {{ $shop->deposit_no_show_threshold }}.
+                    They'll be asked for {{ $shop->deposit_type === \App\Enums\DepositType::Card ? 'a card' : 'a deposit' }} once they've missed {{ $shop->deposit_no_show_threshold }}.
                 @endif
             </flux:callout.text>
         </flux:callout>

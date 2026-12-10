@@ -86,6 +86,9 @@ class BookingService
             $minutes = $service->duration_minutes + $extras->sum('duration_minutes');
             // Some shops only ask clients who've missed appointments before (see Shop::asksDepositFrom).
             $deposit = $online && $shop->asksDepositFrom($customer) ? $shop->depositForPrice($price) : 0;
+            // "Save card only": nothing taken, but the booking waits for a card, like a deposit (see BookingFees).
+            $card = $online && $shop->takesCards() && $shop->asksDepositFrom($customer);
+            $waits = $deposit > 0 || $card;
             $startUtc = $localStart->utc();
 
             $booking = Booking::create([
@@ -96,11 +99,12 @@ class BookingService
                 'starts_at' => $startUtc,
                 'ends_at' => $startUtc->addMinutes($minutes),
                 'buffer_minutes' => max($service->buffer_minutes, (int) $extras->max('buffer_minutes')),
-                'status' => $deposit > 0 ? BookingStatus::PendingPayment : BookingStatus::Confirmed,
+                'status' => $waits ? BookingStatus::PendingPayment : BookingStatus::Confirmed,
                 'source' => $source,
                 'price' => $price,
                 'deposit_amount' => $deposit,
-                'hold_expires_at' => $deposit > 0 ? now()->addMinutes(config('booking.payment_hold_minutes') + 1) : null,
+                'card_required' => $card,
+                'hold_expires_at' => $waits ? now()->addMinutes(config('booking.payment_hold_minutes') + 1) : null,
                 'customer_notes' => $online ? $notes : null,
                 'internal_notes' => $online ? null : $notes,
                 'text_reminder' => $textReminder,
@@ -114,8 +118,8 @@ class BookingService
                     'gift_voucher_id' => $voucher->id,
                     'voucher_amount' => $paid,
                     'deposit_amount' => $deposit,
-                    'status' => $deposit > 0 ? BookingStatus::PendingPayment : BookingStatus::Confirmed,
-                    'hold_expires_at' => $deposit > 0 ? $booking->hold_expires_at : null,
+                    'status' => $deposit > 0 || $card ? BookingStatus::PendingPayment : BookingStatus::Confirmed,
+                    'hold_expires_at' => $deposit > 0 || $card ? $booking->hold_expires_at : null,
                 ]);
             }
 
@@ -208,6 +212,41 @@ class BookingService
         }
     }
 
+    /**
+     * A "Save card only" booking's card is saved (from the Stripe return page or webhook). Safe to call twice.
+     *
+     * @param  array{customer: string, payment_method: string, brand: ?string, last4: ?string}  $card
+     */
+    public function confirmCard(Booking $booking, array $card): void
+    {
+        $confirmed = DB::transaction(function () use ($booking, $card) {
+            $booking = Booking::whereKey($booking->id)->lockForUpdate()->first();
+
+            if ($booking->card_saved_at) {
+                return false;
+            }
+
+            $wasCancelled = $booking->status === BookingStatus::Cancelled;
+
+            $booking->update([
+                'stripe_customer_id' => $card['customer'],
+                'stripe_payment_method_id' => $card['payment_method'],
+                'card_brand' => $card['brand'],
+                'card_last4' => $card['last4'],
+                'card_saved_at' => now(),
+                'hold_expires_at' => null,
+                // Saved after the hold ran out: the slot's gone, so it stays cancelled (nothing was charged).
+                'status' => $wasCancelled ? BookingStatus::Cancelled : BookingStatus::Confirmed,
+            ]);
+
+            return ! $wasCancelled;
+        });
+
+        if ($confirmed) {
+            $this->sendConfirmations($booking->refresh());
+        }
+    }
+
     public function cancel(Booking $booking, string $by, ?string $reason = null, bool $refund = true): void
     {
         if (! $booking->isActive()) {
@@ -268,7 +307,7 @@ class BookingService
             ->get();
 
         foreach ($expired as $booking) {
-            $this->cancel($booking, 'system', 'Deposit not paid in time', refund: false);
+            $this->cancel($booking, 'system', $booking->card_required ? 'Card not added in time' : 'Deposit not paid in time', refund: false);
         }
 
         return $expired->count();

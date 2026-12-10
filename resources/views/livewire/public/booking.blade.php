@@ -72,13 +72,13 @@ new class extends Component {
                 <p class="mt-1 text-(--site-muted)">A confirmation has been sent to {{ $booking->customer->email }}.</p>
             @elseif ($status === BookingStatus::PendingPayment && ! $holdExpired)
                 <div class="mx-auto flex size-14 items-center justify-center rounded-full bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400"><flux:icon.credit-card class="size-7" /></div>
-                <h1 class="site-heading mt-4 text-2xl font-bold">Deposit required</h1>
-                <p class="mt-1 text-(--site-muted)">We're holding this slot for you until {{ $booking->hold_expires_at->setTimezone($shop->timezone)->format('H:i') }}. Pay the deposit to confirm.</p>
+                <h1 class="site-heading mt-4 text-2xl font-bold">{{ $booking->card_required ? 'Card needed' : 'Deposit required' }}</h1>
+                <p class="mt-1 text-(--site-muted)">We're holding this slot for you until {{ $booking->hold_expires_at->setTimezone($shop->timezone)->format('H:i') }}. {{ $booking->card_required ? 'Save a card to confirm. Nothing is taken now.' : 'Pay the deposit to confirm.' }}</p>
             @elseif ($status === BookingStatus::Cancelled || $holdExpired)
                 <div class="mx-auto flex size-14 items-center justify-center rounded-full bg-(--site-alt) text-(--site-muted)"><flux:icon.x-mark class="size-7" /></div>
                 <h1 class="site-heading mt-4 text-2xl font-bold">Booking cancelled</h1>
                 @if ($booking->cancellation_reason || $holdExpired)
-                    <p class="mt-1 text-(--site-muted)">{{ $holdExpired ? 'Deposit not paid in time' : $booking->cancellation_reason }}</p>
+                    <p class="mt-1 text-(--site-muted)">{{ $holdExpired ? ($booking->card_required ? 'Card not added in time' : 'Deposit not paid in time') : $booking->cancellation_reason }}</p>
                 @endif
             @else
                 <h1 class="site-heading text-2xl font-bold">{{ $status->label() }}</h1>
@@ -96,6 +96,12 @@ new class extends Component {
             @if ($booking->deposit_amount > 0)
                 <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">Deposit</dt><dd>{{ $shop->formatMoney($booking->deposit_amount) }} {{ $booking->deposit_paid_at ? '(paid)' : '' }}</dd></div>
             @endif
+            @if ($booking->hasCard())
+                <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">Card saved</dt><dd>{{ $booking->cardLabel() }}</dd></div>
+                @foreach ($booking->fees->whereIn('status', ['succeeded', 'refunded']) as $fee)
+                    <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">{{ $fee->label() }}</dt><dd>{{ $fee->formattedAmount() }} {{ $fee->status === 'refunded' ? '(refunded)' : '(charged)' }}</dd></div>
+                @endforeach
+            @endif
             @if ($booking->deposit_paid_at || $booking->voucher_amount > 0)
                 <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">To pay in shop</dt><dd>{{ $shop->formatMoney($booking->balanceDue()) }}</dd></div>
             @endif
@@ -107,7 +113,7 @@ new class extends Component {
 
         <div class="mt-6 flex flex-col gap-2">
             @if ($status === BookingStatus::PendingPayment && ! $holdExpired)
-                <a href="{{ MainSite::route('booking.pay', $booking) }}" class="{{ $primary }}">Pay {{ $shop->formatMoney($booking->deposit_amount) }} deposit</a>
+                <a href="{{ MainSite::route('booking.pay', $booking) }}" class="{{ $primary }}">{{ $booking->card_required ? 'Save a card' : 'Pay '.$shop->formatMoney($booking->deposit_amount).' deposit' }}</a>
             @endif
 
             @if ($status === BookingStatus::Confirmed && $booking->starts_at->isFuture())

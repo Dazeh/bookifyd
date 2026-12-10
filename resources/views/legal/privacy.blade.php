@@ -45,6 +45,11 @@
                 If you pay a deposit: payment is handled by Stripe. We never see or store your card number. We receive the payment's status and amount
                 so the booking can be confirmed or refunded.
             </li>
+            <li>
+                If you save a card to book (some businesses ask for this instead of a deposit): the card is stored by Stripe in the business's own
+                Stripe account, not by us. We only keep the card type and last four digits, so you and the business can see which card it is, and a
+                record of any fee the business charges to it.
+            </li>
         </ul>
 
         <h3>When you send a business an enquiry</h3>

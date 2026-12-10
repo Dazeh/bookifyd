@@ -437,12 +437,58 @@ class Shop extends Model
             DepositType::Fixed => $this->deposit_value,
             DepositType::Percent => (int) round($price * min($this->deposit_value, 100) / 100),
             DepositType::Full => $price,
+            DepositType::Card => 0,   // nothing up front: a card is saved instead (see takesCards)
         };
 
         $amount = min($amount, $price);
 
         // Stripe's minimum charge is roughly 30p / 50c; below that, skip the deposit.
         return $amount >= config('booking.minimum_charge') ? $amount : 0;
+    }
+
+    /** "Save card only": clients save a card when they book online, for no-show and late fees. */
+    public function takesCards(): bool
+    {
+        return $this->deposit_type === DepositType::Card && $this->canTakePayments();
+    }
+
+    /**
+     * A fee (minor units) for a booking costing $price: 'no_show', 'late_cancel' or 'late_arrival'.
+     * Never more than the booking costs; 0 if the fee is off or below Stripe's minimum charge.
+     */
+    public function feeFor(string $type, int $price): int
+    {
+        $value = (int) ($this->{"{$type}_fee_value"} ?? 0);
+
+        $amount = $this->{"{$type}_fee_type"} === 'percent'
+            ? (int) round($price * min($value, 100) / 100)
+            : $value;
+
+        $amount = min($amount, $price);
+
+        return $amount >= config('booking.minimum_charge') ? $amount : 0;
+    }
+
+    /**
+     * The fees in plain words, for clients: ['no_show' => '£10', 'late_cancel' => '50% of the price'].
+     * Only the ones that are switched on.
+     *
+     * @return array<string, string>
+     */
+    public function feeTerms(): array
+    {
+        $terms = [];
+
+        foreach (array_keys(\App\Models\BookingFee::TYPES) as $type) {
+            $value = (int) $this->{"{$type}_fee_value"};
+            if ($value > 0) {
+                $terms[$type] = $this->{"{$type}_fee_type"} === 'percent'
+                    ? min($value, 100).'% of the price'
+                    : $this->formatMoney($value);
+            }
+        }
+
+        return $terms;
     }
 
     /**

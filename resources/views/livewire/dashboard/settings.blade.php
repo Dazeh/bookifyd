@@ -55,6 +55,13 @@ new #[Title('Settings')] class extends Component {
     public int $deposit_percent = 20;
     public int $deposit_no_show_threshold = 0;
 
+    // "Save card only" fees: type is 'fixed' (an amount like 10 or 7.50) or 'percent' (of the price). Blank = off.
+    public array $fees = [
+        'no_show' => ['type' => 'fixed', 'value' => ''],
+        'late_cancel' => ['type' => 'fixed', 'value' => ''],
+        'late_arrival' => ['type' => 'fixed', 'value' => ''],
+    ];
+
     // Client follow-ups
     public bool $review_requests = true;
     public int $rebook_reminder_weeks = 0;
@@ -85,6 +92,11 @@ new #[Title('Settings')] class extends Component {
         }
         if ($shop->deposit_type === DepositType::Percent) {
             $this->deposit_percent = $shop->deposit_value;
+        }
+        foreach (array_keys($this->fees) as $fee) {
+            $type = $shop->{"{$fee}_fee_type"} === 'percent' ? 'percent' : 'fixed';
+            $value = (int) $shop->{"{$fee}_fee_value"};
+            $this->fees[$fee] = ['type' => $type, 'value' => $value ? ($type === 'percent' ? (string) $value : Money::toMajor($value)) : ''];
         }
     }
 
@@ -188,7 +200,18 @@ new #[Title('Settings')] class extends Component {
             'deposit_fixed' => ['required_if:deposit_type,fixed', 'nullable', 'regex:/^\d+(\.\d{1,2})?$/'],
             'deposit_percent' => ['required_if:deposit_type,percent', 'integer', 'min:1', 'max:100'],
             'deposit_no_show_threshold' => ['required', 'integer', Rule::in(array_keys(self::DEPOSIT_WHO))],
-        ], ['deposit_fixed.regex' => 'Enter an amount like 5 or 7.50.']);
+            'fees.*.type' => ['required', Rule::in(['fixed', 'percent'])],
+            'fees.*.value' => ['nullable', 'regex:/^\d+(\.\d{1,2})?$/'],
+        ], ['deposit_fixed.regex' => 'Enter an amount like 5 or 7.50.', 'fees.*.value.regex' => 'Enter a number like 10 or 7.50, or leave it blank.']);
+
+        foreach ($this->fees as $fee => $setting) {
+            if ($setting['type'] === 'percent' && $setting['value'] !== '' && ((float) $setting['value'] > 100 || floor((float) $setting['value']) != (float) $setting['value'])) {
+                $this->addError("fees.{$fee}.value", 'Enter a whole percentage from 1 to 100.');
+            }
+        }
+        if ($this->getErrorBag()->isNotEmpty()) {
+            return;
+        }
 
         $type = DepositType::from($this->deposit_type);
 
@@ -200,11 +223,15 @@ new #[Title('Settings')] class extends Component {
                 default => 0,
             },
             'deposit_no_show_threshold' => $this->deposit_no_show_threshold,
+            ...collect($this->fees)->flatMap(fn ($setting, $fee) => [
+                "{$fee}_fee_type" => $setting['type'],
+                "{$fee}_fee_value" => $setting['value'] === '' ? 0 : ($setting['type'] === 'percent' ? (int) $setting['value'] : Money::toMinor($setting['value'])),
+            ])->all(),
         ]);
 
         Flux::toast(variant: 'success', text: $type === DepositType::None || $this->shop->canTakePayments()
-            ? 'Deposits saved.'
-            : 'Deposits saved. Connect Stripe to start taking them.');
+            ? 'Saved.'
+            : 'Saved. Connect Stripe to start using it.');
     }
 
     /** Who's asked for the deposit: everyone, or only clients who've missed appointments before. */
@@ -372,13 +399,13 @@ new #[Title('Settings')] class extends Component {
                             'bg-violet-500 text-white' => $connected, 'bg-zinc-200 text-zinc-500 dark:bg-zinc-700 dark:text-zinc-300' => ! $connected])>2</span>
                         <form wire:submit="saveDeposits" class="min-w-0 flex-1 space-y-4">
                             <div>
-                                <div class="font-medium">Choose a deposit</div>
+                                <div class="font-medium">Choose a deposit, or save a card</div>
                                 <flux:text class="text-sm">
                                     {{ $connected ? 'Taken when a client books online, and taken off their bill on the day.' : 'You can pick this now. It starts once Stripe is connected; until then clients book without paying.' }}
                                 </flux:text>
                             </div>
 
-                            <flux:radio.group wire:model.live="deposit_type" variant="cards" class="grid grid-cols-2 sm:grid-cols-4">
+                            <flux:radio.group wire:model.live="deposit_type" variant="cards" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5">
                                 @foreach (DepositType::cases() as $type)
                                     <flux:radio :value="$type->value" :label="$type->label()" />
                                 @endforeach
@@ -388,10 +415,36 @@ new #[Title('Settings')] class extends Component {
                                 <flux:input wire:model="deposit_fixed" label="Deposit amount" inputmode="decimal" placeholder="5.00" class="max-w-40" />
                             @elseif ($deposit_type === 'percent')
                                 <flux:input type="number" min="1" max="100" wire:model="deposit_percent" label="Percentage of service price" class="max-w-40" />
+                            @elseif ($deposit_type === 'card')
+                                <div class="space-y-3">
+                                    <flux:text class="text-sm">
+                                        Clients save a card when they book online. Nothing is taken. If they don't turn up, cancel late or arrive late,
+                                        you can charge the fee below from the booking in your calendar. Nothing is ever charged automatically, and clients get an email receipt.
+                                    </flux:text>
+                                    @foreach (\App\Models\BookingFee::TYPES as $fee => $label)
+                                        <div class="grid grid-cols-[minmax(0,1fr)_auto_7rem] items-start gap-2">
+                                            <div class="pt-2 text-sm font-medium">
+                                                {{ $label }}
+                                                @if ($fee === 'late_cancel')
+                                                    <span class="block text-xs font-normal text-zinc-500">Cancelled with less than {{ \App\Support\ShopSite::hoursPhrase((int) $shop->cancellation_notice_hours) }} notice</span>
+                                                @endif
+                                            </div>
+                                            <flux:select wire:model="fees.{{ $fee }}.type" class="w-28" aria-label="{{ $label }}: amount or percentage">
+                                                <flux:select.option value="fixed">Amount</flux:select.option>
+                                                <flux:select.option value="percent">% of price</flux:select.option>
+                                            </flux:select>
+                                            <div>
+                                                <flux:input wire:model="fees.{{ $fee }}.value" inputmode="decimal" placeholder="Off" aria-label="{{ $label }}" />
+                                                <flux:error name="fees.{{ $fee }}.value" />
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                    <flux:text class="text-xs">Leave a fee blank to switch it off. A fee is never more than the booking costs.</flux:text>
+                                </div>
                             @endif
 
                             @if ($deposit_type !== 'none')
-                                <flux:select wire:model="deposit_no_show_threshold" label="Who pays a deposit?" class="max-w-md"
+                                <flux:select wire:model="deposit_no_show_threshold" :label="$deposit_type === 'card' ? 'Who saves a card?' : 'Who pays a deposit?'" class="max-w-md"
                                     description="Asking only clients who've missed appointments keeps booking easy for everyone else. Missed appointments are the ones you mark as No-show.">
                                     @foreach ($this::DEPOSIT_WHO as $value => $label)
                                         <flux:select.option :value="$value">{{ $label }}</flux:select.option>
@@ -399,7 +452,7 @@ new #[Title('Settings')] class extends Component {
                                 </flux:select>
                             @endif
 
-                            <flux:button type="submit" variant="primary">Save deposits</flux:button>
+                            <flux:button type="submit" variant="primary">Save</flux:button>
                         </form>
                     </li>
                 </ol>

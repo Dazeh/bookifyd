@@ -73,6 +73,15 @@ class StripeWebhookController extends Controller
                 }
 
                 $booking = $this->bookingFor($object);
+
+                // "Save card only": a card saved, nothing paid. Look the card up rather than trust the event.
+                if ($booking && $object->mode === 'setup') {
+                    if ($booking->card_required && ($card = app(\App\Services\StripeService::class)->savedCard($booking, $object->id))) {
+                        $bookings->confirmCard($booking, $card);
+                    }
+                    break;
+                }
+
                 if ($booking && $object->payment_status === 'paid') {
                     $bookings->confirmDeposit($booking, $object->payment_intent);
                 }
@@ -86,7 +95,7 @@ class StripeWebhookController extends Controller
 
                 $booking = $this->bookingFor($object);
                 if ($booking && $booking->status === BookingStatus::PendingPayment) {
-                    $bookings->cancel($booking, 'system', 'Deposit not paid in time', refund: false);
+                    $bookings->cancel($booking, 'system', $booking->card_required ? 'Card not added in time' : 'Deposit not paid in time', refund: false);
                 }
                 break;
 

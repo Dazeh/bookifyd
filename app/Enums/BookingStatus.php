@@ -13,7 +13,7 @@ enum BookingStatus: string
     public function label(): string
     {
         return match ($this) {
-            self::PendingPayment => 'Awaiting deposit',
+            self::PendingPayment => 'Awaiting payment',
             self::Confirmed => 'Confirmed',
             self::Completed => 'Completed',
             self::Cancelled => 'Cancelled',

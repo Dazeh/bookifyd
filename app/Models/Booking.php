@@ -28,6 +28,8 @@ class Booking extends Model
             'review_requested_at' => 'datetime',
             'rebook_sent_at' => 'datetime',
             'text_reminder' => 'boolean',
+            'card_required' => 'boolean',
+            'card_saved_at' => 'datetime',
             'photos' => 'array',
             'status' => BookingStatus::class,
         ];
@@ -152,6 +154,24 @@ class Booking extends Model
     public function balanceDue(): int
     {
         return max(0, $this->price - $this->voucher_amount - ($this->deposit_paid_at ? $this->deposit_amount : 0));
+    }
+
+    /** Fees charged to the card the client saved (no-show, late cancellation, late arrival). */
+    public function fees(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(BookingFee::class)->latest('id');
+    }
+
+    /** A card the shop can charge a fee to. */
+    public function hasCard(): bool
+    {
+        return $this->card_saved_at !== null && filled($this->stripe_payment_method_id);
+    }
+
+    /** "Visa ending 4242" */
+    public function cardLabel(): ?string
+    {
+        return $this->hasCard() ? ucfirst($this->card_brand ?: 'Card').' ending '.$this->card_last4 : null;
     }
 
     public function giftVoucher(): \Illuminate\Database\Eloquent\Relations\BelongsTo

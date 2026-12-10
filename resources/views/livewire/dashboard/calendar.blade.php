@@ -206,7 +206,7 @@ new #[Title('Calendar')] class extends Component {
     public function selected(): ?Booking
     {
         return $this->selectedId
-            ? Booking::with('customer', 'service', 'extras', 'staff')->where('shop_id', $this->shop->id)
+            ? Booking::with('customer', 'service', 'extras', 'staff', 'fees')->where('shop_id', $this->shop->id)
                 ->when($this->onlyStaffId() !== null, fn ($q) => $q->where('staff_id', $this->onlyStaffId()))
                 ->find($this->selectedId)
             : null;
@@ -478,10 +478,62 @@ new #[Title('Calendar')] class extends Component {
         Flux::modal('booking-details')->show();
     }
 
+    /** Fees that could be charged to this booking's saved card now (managers and owners only). */
+    #[Computed]
+    public function chargeableFees(): array
+    {
+        $booking = $this->selected;
+
+        return $booking && auth()->user()->canManageShop($this->shop)
+            ? app(\App\Services\BookingFees::class)->available($booking)
+            : [];
+    }
+
+    public function chargeFee(string $type, \App\Services\BookingFees $fees): void
+    {
+        abort_unless(auth()->user()->canManageShop($this->shop), 403);
+        $booking = $this->selected ?? abort(404);
+        abort_unless(array_key_exists($type, $this->chargeableFees), 409);
+
+        $fee = $fees->charge($booking, $type, auth()->user());
+        unset($this->selected, $this->chargeableFees);
+
+        $fee->status === 'succeeded'
+            ? Flux::toast(variant: 'success', text: $fee->formattedAmount().' '.strtolower($fee->label()).' charged. '.$booking->customer->name.' has been emailed a receipt.')
+            : Flux::toast(variant: 'danger', heading: 'Not charged', text: $fee->failure, duration: 10000);
+    }
+
+    public function refundFee(int $feeId, \App\Services\BookingFees $fees): void
+    {
+        abort_unless(auth()->user()->canManageShop($this->shop), 403);
+        $booking = $this->selected ?? abort(404);
+        $fee = $booking->fees->firstWhere('id', $feeId) ?? abort(404);
+
+        try {
+            $fees->refund($fee);
+            Flux::toast(variant: 'success', text: $fee->formattedAmount().' refunded. It reaches the card in 5–10 working days.');
+        } catch (\Throwable $e) {
+            report($e);
+            Flux::toast(variant: 'danger', text: 'The refund didn\'t go through. You can refund it in your Stripe dashboard.');
+        }
+
+        unset($this->selected, $this->chargeableFees);
+    }
+
     public function setStatus(string $status, BookingService $bookings): void
     {
         $booking = $this->selected ?? abort(404);
         $bookings->setStatus($booking, BookingStatus::from($status));
+
+        // A no-show or late cancellation with a card saved: stay open, so the fee can be charged straight away
+        // (cancelled bookings leave the calendar, so this is the place to do it).
+        if (in_array($status, ['no_show', 'cancelled'], true) && $booking->hasCard()) {
+            unset($this->selected, $this->chargeableFees);
+            $this->resetDay();
+            Flux::toast(text: $status === 'no_show' ? 'Marked as a no-show.' : 'Booking cancelled.');
+
+            return;
+        }
 
         Flux::modal('booking-details')->close();
         $this->resetDay();
@@ -795,7 +847,11 @@ new #[Title('Calendar')] class extends Component {
                     <div><dt class="text-zinc-500">Phone</dt><dd>@if ($b->customer->phone)<a class="underline" href="tel:{{ $b->customer->phone }}">{{ $b->customer->phone }}</a>@else – @endif</dd></div>
                     <div><dt class="text-zinc-500">Email</dt><dd class="truncate">{{ $b->customer->email ?: '–' }}</dd></div>
                     <div><dt class="text-zinc-500">Price</dt><dd>{{ $this->shop->formatMoney($b->price) }}</dd></div>
-                    <div><dt class="text-zinc-500">Deposit</dt><dd>{{ $b->deposit_amount ? $this->shop->formatMoney($b->deposit_amount).($b->deposit_paid_at ? ' paid' : ' unpaid') : '–' }}</dd></div>
+                    @if ($b->card_required)
+                        <div><dt class="text-zinc-500">Card</dt><dd>{{ $b->cardLabel() ?? 'Not saved yet' }}</dd></div>
+                    @else
+                        <div><dt class="text-zinc-500">Deposit</dt><dd>{{ $b->deposit_amount ? $this->shop->formatMoney($b->deposit_amount).($b->deposit_paid_at ? ' paid' : ' unpaid') : '–' }}</dd></div>
+                    @endif
                     @if ($b->voucher_amount > 0)
                         <div><dt class="text-zinc-500">Gift voucher</dt><dd>{{ $this->shop->formatMoney($b->voucher_amount) }} paid</dd></div>
                         <div><dt class="text-zinc-500">To pay</dt><dd class="font-medium">{{ $this->shop->formatMoney($b->balanceDue()) }}</dd></div>
@@ -824,6 +880,41 @@ new #[Title('Calendar')] class extends Component {
                 @endif
                 @if ($b->internal_notes)
                     <p class="whitespace-pre-line text-sm text-zinc-500">{{ $b->internal_notes }}</p>
+                @endif
+
+                {{-- "Save card only": charge a fee to the card the client saved. Never automatic. --}}
+                @if ($b->hasCard() && ($this->chargeableFees || $b->fees->isNotEmpty()))
+                    <div class="space-y-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
+                        <div class="flex items-center gap-2">
+                            <flux:icon.credit-card class="size-5 text-zinc-500" />
+                            <flux:heading>Fees · {{ $b->cardLabel() }}</flux:heading>
+                        </div>
+                        @foreach ($b->fees as $fee)
+                            <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+                                <span>
+                                    {{ $fee->label() }} · {{ $fee->formattedAmount() }}
+                                    <flux:badge size="sm" :color="['succeeded' => 'green', 'refunded' => 'zinc', 'failed' => 'red'][$fee->status] ?? 'zinc'">{{ ['succeeded' => 'Charged', 'refunded' => 'Refunded', 'failed' => 'Not charged'][$fee->status] ?? $fee->status }}</flux:badge>
+                                    <span class="text-zinc-500">{{ $fee->created_at->setTimezone($this->shop->timezone)->format('j M, H:i') }}</span>
+                                </span>
+                                @if ($fee->status === 'succeeded' && auth()->user()->canManageShop($this->shop))
+                                    <flux:button size="xs" variant="ghost" wire:click="refundFee({{ $fee->id }})" wire:confirm="Refund the {{ $fee->formattedAmount() }} {{ strtolower($fee->label()) }} to {{ $b->customer->name }}?">Refund</flux:button>
+                                @endif
+                            </div>
+                            @if ($fee->status === 'failed' && $fee->failure)
+                                <flux:text class="text-xs">{{ $fee->failure }}</flux:text>
+                            @endif
+                        @endforeach
+                        @if ($this->chargeableFees)
+                            <div class="flex flex-wrap gap-2">
+                                @foreach ($this->chargeableFees as $type => $amount)
+                                    <flux:button size="sm" variant="primary" icon="credit-card" wire:click="chargeFee('{{ $type }}')"
+                                        wire:confirm="Charge {{ $b->customer->name }} a {{ $this->shop->formatMoney($amount) }} {{ strtolower(\App\Models\BookingFee::TYPES[$type]) }} to their {{ $b->cardLabel() }}? They'll get an email receipt.">
+                                        Charge {{ $this->shop->formatMoney($amount) }} {{ strtolower(\App\Models\BookingFee::TYPES[$type]) }}
+                                    </flux:button>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
                 @endif
 
                 @if ($b->isActive())

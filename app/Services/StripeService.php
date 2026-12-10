@@ -82,6 +82,116 @@ class StripeService
         return $session;
     }
 
+    /**
+     * "Save card only": Stripe Checkout in setup mode, on the shop's own account. Nothing is
+     * charged; the card is saved to a customer there so the shop can charge a no-show or late
+     * fee later, which the client agrees to on the page.
+     */
+    public function createCardCheckout(Booking $booking): CheckoutSession
+    {
+        $booking->loadMissing('shop', 'service', 'extras', 'staff', 'customer');
+        $shop = $booking->shop;
+        $options = $this->accountOptions($shop);
+        abort_unless($options, 409, "This business can't take card payments right now.");
+
+        if (! $booking->stripe_customer_id) {
+            $customer = $this->client()->customers->create([
+                'name' => $booking->customer->name,
+                'email' => $booking->customer->email ?: null,
+                'metadata' => ['booking_id' => $booking->id],
+            ], $options);
+            $booking->update(['stripe_customer_id' => $customer->id]);
+        }
+
+        $when = $booking->localStart()->format('D j M, H:i');
+        $policy = \App\Services\BookingFees::policySentence($shop);
+
+        $session = $this->client()->checkout->sessions->create([
+            'mode' => 'setup',
+            'currency' => $shop->currency,
+            'payment_method_types' => ['card'],
+            'customer' => $booking->stripe_customer_id,
+            'client_reference_id' => (string) $booking->id,
+            'setup_intent_data' => [
+                'description' => "Card for {$booking->reference} – {$booking->serviceSummary()} at {$shop->name}, {$when}",
+                'metadata' => ['booking_id' => $booking->id, 'reference' => $booking->reference],
+            ],
+            'custom_text' => ['submit' => ['message' => mb_strimwidth("{$policy} By saving your card you agree {$shop->name} may charge these fees.", 0, 1200, '…')]],
+            'metadata' => ['booking_id' => $booking->id],
+            'expires_at' => now()->addMinutes(30)->getTimestamp(),
+            'success_url' => route('booking.paid', $booking).'?session_id={CHECKOUT_SESSION_ID}',
+            'cancel_url' => $booking->manageUrl(),
+        ], $options);
+
+        $booking->update(['stripe_checkout_session_id' => $session->id]);
+
+        return $session;
+    }
+
+    /**
+     * The card saved through a finished setup Checkout, or null if it isn't finished.
+     *
+     * @return array{customer: string, payment_method: string, brand: ?string, last4: ?string}|null
+     */
+    public function savedCard(Booking $booking, string $sessionId): ?array
+    {
+        $session = $this->client()->checkout->sessions->retrieve(
+            $sessionId,
+            ['expand' => ['setup_intent.payment_method']],
+            $this->accountOptions($booking->shop) ?: null,
+        );
+
+        $intent = $session->setup_intent;
+        if ($session->mode !== 'setup' || $session->status !== 'complete' || ! is_object($intent) || $intent->status !== 'succeeded') {
+            return null;
+        }
+
+        $method = $intent->payment_method;
+
+        return [
+            'customer' => is_string($session->customer) ? $session->customer : ($session->customer->id ?? $booking->stripe_customer_id),
+            'payment_method' => is_object($method) ? $method->id : (string) $method,
+            'brand' => is_object($method) ? ($method->card->brand ?? null) : null,
+            'last4' => is_object($method) ? ($method->card->last4 ?? null) : null,
+        ];
+    }
+
+    /** Charge a fee to a booking's saved card, without the client there (off-session). */
+    public function chargeSavedCard(Booking $booking, int $amount, string $what, string $idempotencyKey): \Stripe\PaymentIntent
+    {
+        $shop = $booking->shop;
+        $options = $this->accountOptions($shop);
+        abort_unless($options, 409, "This business can't take card payments right now.");
+
+        $data = [
+            'amount' => $amount,
+            'currency' => $shop->currency,
+            'customer' => $booking->stripe_customer_id,
+            'payment_method' => $booking->stripe_payment_method_id,
+            'off_session' => true,
+            'confirm' => true,
+            'description' => "{$what} – {$booking->reference}, {$booking->serviceSummary()}",
+            'receipt_email' => $booking->customer->email ?: null,
+            'metadata' => ['booking_id' => $booking->id, 'reference' => $booking->reference, 'fee' => $what],
+        ];
+
+        $feePercent = (float) config('booking.platform_fee_percent');
+        if ($feePercent > 0) {
+            $data['application_fee_amount'] = (int) round($amount * $feePercent / 100);
+        }
+
+        return $this->client()->paymentIntents->create($data, $options + ['idempotency_key' => $idempotencyKey]);
+    }
+
+    /** Refund a payment taken on a shop's own account (e.g. a no-show fee). */
+    public function refundPayment(Shop $shop, string $paymentIntentId): void
+    {
+        $this->client()->refunds->create(
+            ['payment_intent' => $paymentIntentId, 'refund_application_fee' => true],
+            $this->accountOptions($shop) ?: null,
+        );
+    }
+
     /** Stripe Checkout for a gift voucher, paid to the shop's own account like a deposit. */
     public function createVoucherCheckout(GiftVoucher $voucher): CheckoutSession
     {

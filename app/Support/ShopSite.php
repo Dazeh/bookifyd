@@ -708,6 +708,7 @@ https://www.tiktok.com/@you/video/…"],
                 \App\Enums\DepositType::Fixed => 'A deposit of '.$shop->formatMoney($shop->deposit_value).' is taken when you book online, and comes off your bill.',
                 \App\Enums\DepositType::Percent => 'A '.min($shop->deposit_value, 100).'% deposit is taken when you book online, and comes off your bill.',
                 \App\Enums\DepositType::Full => 'Online bookings are paid in full when you book.',
+                \App\Enums\DepositType::Card => \App\Services\BookingFees::policySentence($shop),
             };
         }
 
@@ -723,7 +724,7 @@ https://www.tiktok.com/@you/video/…"],
         return $lines;
     }
 
-    private static function hoursPhrase(int $hours): string
+    public static function hoursPhrase(int $hours): string
     {
         return $hours % 24 === 0 && $hours >= 24
             ? ($hours / 24).' '.Str::plural('day', $hours / 24)

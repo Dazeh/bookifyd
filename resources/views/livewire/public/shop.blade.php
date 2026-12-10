@@ -340,6 +340,19 @@ new #[Layout('components.layouts.shop')] class extends Component {
         return max(0, $deposit - $this->voucherCredit);
     }
 
+    /** "Save card only" shops: whether this client saves a card to book (nothing is taken). */
+    #[Computed]
+    public function cardRequired(): bool
+    {
+        if (! $this->service || ! $this->shop->takesCards()) {
+            return false;
+        }
+
+        return $this->shop->deposit_no_show_threshold > 0
+            ? $this->shop->asksDepositFrom($this->shop->customerByEmail($this->email))
+            : true;
+    }
+
     /** The applied gift voucher, while it can still be used. */
     #[Computed]
     public function voucher(): ?\App\Models\GiftVoucher
@@ -384,19 +397,19 @@ new #[Layout('components.layouts.shop')] class extends Component {
         RateLimiter::clear($key);
         $this->voucherId = $voucher->id;
         $this->voucherCode = '';
-        unset($this->voucher, $this->voucherCredit, $this->deposit);
+        unset($this->voucher, $this->voucherCredit, $this->deposit, $this->cardRequired);
     }
 
     public function removeVoucher(): void
     {
         $this->voucherId = null;
-        unset($this->voucher, $this->voucherCredit, $this->deposit);
+        unset($this->voucher, $this->voucherCredit, $this->deposit, $this->cardRequired);
     }
 
     /** The deposit can depend on who's booking (see deposit()). */
     public function updatedEmail(): void
     {
-        unset($this->deposit);
+        unset($this->deposit, $this->cardRequired);
     }
 
     /** The waitlist can be joined for this day: it's full (not closed), and the shop has waitlists on. */
@@ -511,7 +524,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
         if (! $keepOptions) {
             unset($this->service, $this->extraOptions);
         }
-        unset($this->extras, $this->total, $this->totalMinutes, $this->staffOptions, $this->selectedStaff, $this->days, $this->timeSlots, $this->deposit, $this->canJoinWaitlist);
+        unset($this->extras, $this->total, $this->totalMinutes, $this->staffOptions, $this->selectedStaff, $this->days, $this->timeSlots, $this->deposit, $this->cardRequired, $this->canJoinWaitlist);
     }
 
     private function chooseStaffOrTime(): void
@@ -951,11 +964,13 @@ new #[Layout('components.layouts.shop')] class extends Component {
                             Free cancellation up to {{ $shop->cancellation_notice_hours }} hours before your appointment.
                             @if ($this->deposit > 0)
                                 A deposit of <strong class="text-(--site-text)">{{ $shop->formatMoney($this->deposit) }}</strong> is taken now to secure your booking and deducted from your bill.
+                            @elseif ($this->cardRequired)
+                                {{ \App\Services\BookingFees::policySentence($shop) }} By continuing you agree {{ $shop->name }} may charge these fees to your card.
                             @endif
                         </p>
 
                         <button type="submit" class="w-full rounded-(--site-radius) bg-(--btn) px-4 py-3 text-sm font-semibold text-(--btn-fg) transition hover:opacity-90 disabled:opacity-60" wire:loading.attr="disabled" wire:target="book">
-                            <span wire:loading.remove wire:target="book">{{ $this->deposit > 0 ? 'Continue to pay '.$shop->formatMoney($this->deposit).' deposit' : 'Confirm booking' }}</span>
+                            <span wire:loading.remove wire:target="book">{{ $this->deposit > 0 ? 'Continue to pay '.$shop->formatMoney($this->deposit).' deposit' : ($this->cardRequired ? 'Continue to save your card' : 'Confirm booking') }}</span>
                             <span wire:loading wire:target="book">Booking…</span>
                         </button>
                         <p class="text-center text-xs text-(--site-muted)">

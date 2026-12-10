@@ -58,6 +58,11 @@
                 If you cancel later or don't turn up, the business may keep it.
             </li>
             <li>
+                <strong>Saved cards:</strong> some businesses ask you to save a card instead. Nothing is taken when you book. If you don't turn up,
+                cancel inside the business's cancellation period or arrive late, the business may charge the fee it shows you before you book,
+                and you'll be emailed a receipt. Questions about a fee are for the business that charged it.
+            </li>
+            <li>
                 <strong>Missed appointments:</strong> businesses can record when a client doesn't turn up. Please cancel if you can't make it, so
                 someone else can have the time.
             </li>
@@ -101,6 +106,10 @@
             <a href="https://stripe.com/connect-account/legal" target="_blank" rel="noopener">Stripe Connected Account Agreement</a>. Deposits are
             paid to your Stripe account. Stripe charges its own processing fees. We may also charge a platform fee on online payments; we'll tell you
             before one applies to you. Refunds made because a client cancelled in time, or because you cancelled, are taken from your Stripe balance.
+        </p>
+        <p>
+            If you ask clients to save a card, you may only charge the fees you set out before they booked, and only when what happened matches the fee
+            (for example, a no-show fee only when the client didn't turn up). You're responsible for those charges, including any refunds and disputes.
         </p>
 
         <h3>Your responsibilities</h3>
