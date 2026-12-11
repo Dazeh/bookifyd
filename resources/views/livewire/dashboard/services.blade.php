@@ -32,7 +32,8 @@ new #[Title('Services')] class extends Component {
     public int $duration = 30;
     public int $buffer = 0;
     public string $price = '';
-    public bool $priceFrom = false;
+    /** How the price shows: 'fixed' (£25), 'from' (from £25) or 'tbc' (Price TBC, no price up front). */
+    public string $priceShow = 'fixed';
     public bool $active = true;
     public array $staffIds = [];
     /** Services suggested as extras when this one is booked. */
@@ -111,7 +112,7 @@ new #[Title('Services')] class extends Component {
     {
         $this->resetErrorBag();
         $this->discardFreshPhotos();
-        $this->reset('editingId', 'name', 'description', 'buffer', 'price', 'priceFrom', 'addOnIds', 'addOnOnly', 'photos');
+        $this->reset('editingId', 'name', 'description', 'buffer', 'price', 'priceShow', 'addOnIds', 'addOnOnly', 'photos');
         unset($this->addOnChoices, $this->addOnGroups);
         $this->duration = 30;
         $this->active = true;
@@ -133,7 +134,7 @@ new #[Title('Services')] class extends Component {
         $this->duration = $service->duration_minutes;
         $this->buffer = $service->buffer_minutes;
         $this->price = Money::toMajor($service->price);
-        $this->priceFrom = $service->price_from;
+        $this->priceShow = $service->price_tbc ? 'tbc' : ($service->price_from ? 'from' : 'fixed');
         $this->active = $service->is_active;
         $this->staffIds = $service->staff()->pluck('staff.id')->map(fn ($id) => (string) $id)->all();
         $this->addOnIds = $service->addOns()->pluck('services.id')->map(fn ($id) => (string) $id)->all();
@@ -150,7 +151,8 @@ new #[Title('Services')] class extends Component {
             'categoryId' => ['nullable', 'integer'],
             'duration' => ['required', 'integer', 'min:5', 'max:720'],
             'buffer' => ['required', 'integer', 'min:0', 'max:240'],
-            'price' => ['required', 'regex:/^\d+(\.\d{1,2})?$/'],
+            'priceShow' => ['required', 'in:fixed,from,tbc'],
+            'price' => [$this->priceShow === 'tbc' ? 'nullable' : 'required', 'regex:/^\d+(\.\d{1,2})?$/'],
             'staffIds' => ['array'],
             'addOnIds' => ['array'],
         ], ['price.regex' => 'Enter a price like 15 or 15.50.']);
@@ -168,8 +170,9 @@ new #[Title('Services')] class extends Component {
             'service_category_id' => $categoryId,
             'duration_minutes' => $this->duration,
             'buffer_minutes' => $this->buffer,
-            'price' => Money::toMinor($this->price),
-            'price_from' => $this->priceFrom,
+            'price' => $this->priceShow === 'tbc' ? 0 : Money::toMinor($this->price),
+            'price_from' => $this->priceShow === 'from',
+            'price_tbc' => $this->priceShow === 'tbc',
             'is_active' => $this->active,
             'is_add_on_only' => $this->addOnOnly,
             'photos' => $photos ?: null,
@@ -465,7 +468,11 @@ new #[Title('Services')] class extends Component {
                         <flux:label>Price</flux:label>
                         <flux:input.group>
                             <flux:input.group.prefix>£</flux:input.group.prefix>
-                            <flux:input wire:model="price" inputmode="decimal" placeholder="0.00" required />
+                            @if ($priceShow === 'tbc')
+                                <flux:input value="TBC" disabled aria-label="Price to be confirmed" />
+                            @else
+                                <flux:input wire:model="price" inputmode="decimal" placeholder="0.00" required />
+                            @endif
                         </flux:input.group>
                         <flux:error name="price" />
                     </flux:field>
@@ -480,7 +487,11 @@ new #[Title('Services')] class extends Component {
                         @endforeach
                     </flux:select>
                 </div>
-                <flux:checkbox wire:model="priceFrom" label='Show as a "from" price' description="For prices that vary, e.g. by hair length." class="mt-4" />
+                <flux:radio.group wire:model.live="priceShow" label="Show the price as" class="mt-4">
+                    <flux:radio value="fixed" label="A set price" description="Like £25." />
+                    <flux:radio value="from" label='A "from" price' description="Like from £25, for prices that vary, e.g. by hair length." />
+                    <flux:radio value="tbc" label="Price TBC" description="No price shown and no deposit taken. Agree it with the client, e.g. after a consultation." />
+                </flux:radio.group>
             </div>
 
             {{-- Team --}}
@@ -510,7 +521,7 @@ new #[Title('Services')] class extends Component {
                     @endif
                     @foreach ($group['services'] as $choice)
                         <flux:checkbox :value="(string) $choice->id" wire:key="addon-{{ $choice->id }}" class="whitespace-normal! py-1.5!">
-                            <span>{{ $choice->name }} <span class="ml-0.5 opacity-60">+{{ $choice->formattedPrice() }}</span></span>
+                            <span>{{ $choice->name }} <span class="ml-0.5 opacity-60">{{ $choice->formattedExtraPrice() }}</span></span>
                         </flux:checkbox>
                     @endforeach
                 @empty

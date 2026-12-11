@@ -167,7 +167,7 @@ new #[Title('Bookings')] class extends Component {
                         <td class="px-4 py-3">{{ $booking->serviceSummary() }}</td>
                         <td class="px-4 py-3">{{ $booking->staff->name }}</td>
                         <td class="whitespace-nowrap px-4 py-3 text-right tabular-nums">
-                            {{ $shop->formatMoney($booking->price) }}
+                            {{ $booking->formattedPrice() }}
                             @if ($booking->deposit_paid_at)
                                 <div class="text-xs text-green-600">{{ $shop->formatMoney($booking->deposit_amount) }} paid</div>
                             @endif

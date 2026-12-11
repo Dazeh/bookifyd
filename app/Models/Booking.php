@@ -126,6 +126,23 @@ class Booking extends Model
         return $this->hasMany(BookingExtra::class)->orderBy('id');
     }
 
+    /** Whether part of the price is still to be agreed (a "Price TBC" service or extra). */
+    public function priceIsTbc(): bool
+    {
+        return (bool) $this->service?->price_tbc
+            || $this->extras->contains(fn (BookingExtra $extra) => (bool) $extra->service?->price_tbc);
+    }
+
+    /** "£25", or "TBC" / "£25 + TBC" while some of it is still to be agreed. */
+    public function formattedPrice(): string
+    {
+        if ($this->priceIsTbc()) {
+            return $this->price > 0 ? $this->shop->formatMoney($this->price).' + TBC' : 'TBC';
+        }
+
+        return $this->shop->formatMoney((int) $this->price);
+    }
+
     /** "Skin fade + Beard trim": the main service and any extras. */
     public function serviceSummary(): string
     {

@@ -31,7 +31,7 @@ trait DescribesBooking
             }
             $rows['To pay in shop'] = $shop->formatMoney($booking->balanceDue());
         } else {
-            $rows['Price'] = $booking->service->formattedPrice();
+            $rows['Price'] = $booking->priceIsTbc() ? $booking->formattedPrice() : $booking->service->formattedPrice();
         }
 
         return $mail->line(static::detailsTable($rows));

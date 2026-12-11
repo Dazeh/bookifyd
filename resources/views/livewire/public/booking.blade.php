@@ -89,7 +89,7 @@ new class extends Component {
             <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">When</dt><dd class="text-right font-medium">{{ $booking->localStart()->format('l j F Y') }}<br>{{ $booking->localStart()->format('H:i') }} – {{ $booking->localEnd()->format('H:i') }}</dd></div>
             <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">Service</dt><dd class="text-right">{{ $booking->serviceSummary() }}</dd></div>
             <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">With</dt><dd class="text-right">{{ $booking->staff->name }}</dd></div>
-            <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">Price</dt><dd>{{ $shop->formatMoney($booking->price) }}</dd></div>
+            <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">Price</dt><dd>{{ $booking->formattedPrice() }}</dd></div>
             @if ($booking->voucher_amount > 0)
                 <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">Gift voucher</dt><dd>−{{ $shop->formatMoney($booking->voucher_amount) }}{{ $booking->isActive() ? '' : ' (put back on the voucher)' }}</dd></div>
             @endif

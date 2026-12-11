@@ -813,7 +813,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
                                     @if ($extra->description) <span class="block text-sm text-(--site-muted)">{{ $extra->description }}</span> @endif
                                     <span class="block text-sm text-(--site-muted)">+{{ $extra->formattedDuration() }}</span>
                                 </span>
-                                <span class="font-semibold">+{{ $extra->formattedPrice() }}</span>
+                                <span class="font-semibold">{{ $extra->formattedExtraPrice() }}</span>
                             </button>
                         @endforeach
                     </div>
@@ -999,7 +999,8 @@ new #[Layout('components.layouts.shop')] class extends Component {
                             @if ($this->extras->isNotEmpty())
                                 <div class="flex justify-between gap-4 border-t border-(--site-border) pt-3">
                                     <dt>Total<span class="block text-(--site-muted)">{{ trim((intdiv($this->totalMinutes, 60) ? intdiv($this->totalMinutes, 60).'h ' : '').($this->totalMinutes % 60 ? ($this->totalMinutes % 60).'min' : '')) }}</span></dt>
-                                    <dd class="font-semibold">{{ ($this->service->price_from || $this->extras->contains('price_from', true) ? 'from ' : '').$shop->formatMoney($this->total) }}</dd>
+                                    @php($tbc = $this->service->price_tbc || $this->extras->contains('price_tbc', true))
+                                    <dd class="font-semibold">{{ $tbc && ! $this->total ? 'Price TBC' : ($this->service->price_from || $this->extras->contains('price_from', true) ? 'from ' : '').$shop->formatMoney($this->total).($tbc ? ' + TBC' : '') }}</dd>
                                 </div>
                             @endif
                             @if ($staffId !== null)

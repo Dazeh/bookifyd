@@ -846,7 +846,7 @@ new #[Title('Calendar')] class extends Component {
                 <dl class="grid grid-cols-2 gap-3 text-sm">
                     <div><dt class="text-zinc-500">Phone</dt><dd>@if ($b->customer->phone)<a class="underline" href="tel:{{ $b->customer->phone }}">{{ $b->customer->phone }}</a>@else – @endif</dd></div>
                     <div><dt class="text-zinc-500">Email</dt><dd class="truncate">{{ $b->customer->email ?: '–' }}</dd></div>
-                    <div><dt class="text-zinc-500">Price</dt><dd>{{ $this->shop->formatMoney($b->price) }}</dd></div>
+                    <div><dt class="text-zinc-500">Price</dt><dd>{{ $b->formattedPrice() }}</dd></div>
                     @if ($b->card_required)
                         <div><dt class="text-zinc-500">Card</dt><dd>{{ $b->cardLabel() ?? 'Not saved yet' }}</dd></div>
                     @else

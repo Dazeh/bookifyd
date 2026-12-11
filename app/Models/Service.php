@@ -19,6 +19,7 @@ class Service extends Model
         return [
             'is_active' => 'boolean',
             'price_from' => 'boolean',
+            'price_tbc' => 'boolean',
             'is_add_on_only' => 'boolean',
             'photos' => 'array',
         ];
@@ -78,9 +79,20 @@ class Service extends Model
         return $query->where('is_active', true);
     }
 
+    /** "£25", "from £25", or "Price TBC" for services priced when the client gets in touch. */
     public function formattedPrice(): string
     {
+        if ($this->price_tbc) {
+            return 'Price TBC';
+        }
+
         return ($this->price_from ? 'from ' : '').$this->shop->formatMoney($this->price);
+    }
+
+    /** As an extra on top of a service: "+£10", "+from £10" or "Price TBC". */
+    public function formattedExtraPrice(): string
+    {
+        return $this->price_tbc ? 'Price TBC' : '+'.$this->formattedPrice();
     }
 
     public function formattedDuration(): string

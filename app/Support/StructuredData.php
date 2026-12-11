@@ -156,9 +156,9 @@ class StructuredData
         return array_filter([
             '@type' => 'Offer',
             'url' => $shop->serviceUrl($service),
-            'price' => $service->price_from ? null : $price,
-            'priceCurrency' => $currency,
-            'priceSpecification' => $service->price_from ? ['@type' => 'PriceSpecification', 'minPrice' => $price, 'priceCurrency' => $currency] : null,
+            'price' => $service->price_from || $service->price_tbc ? null : $price,
+            'priceCurrency' => $service->price_tbc ? null : $currency,
+            'priceSpecification' => $service->price_from && ! $service->price_tbc ? ['@type' => 'PriceSpecification', 'minPrice' => $price, 'priceCurrency' => $currency] : null,
             'itemOffered' => array_filter([
                 '@type' => 'Service',
                 'name' => $service->name,
