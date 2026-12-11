@@ -12,6 +12,9 @@ return [
     // Email owners of unpublished shops a reminder to finish setting up (once, a few days after signing up).
     'nudges' => (bool) env('PLATFORM_SETUP_NUDGES', false),
 
+    // Email owner admins when someone signs up: 'all', 'business' (only people signing up to run a business) or 'off'.
+    'signup_alerts' => env('PLATFORM_SIGNUP_ALERTS', 'all'),
+
     // Text message reminders (Twilio): 'off', 'chosen' (only shops an admin allows) or 'all'.
     'sms' => env('PLATFORM_SMS', 'off'),
 

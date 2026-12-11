@@ -112,6 +112,7 @@ new #[Layout('components.layouts.auth')] #[Title('Join your team')] class extend
         });
 
         event(new Registered($user));
+        \App\Support\SignupAlerts::send($user, 'team', $this->staff->shop);
         Auth::login($user);
         session()->regenerate();
 

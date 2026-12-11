@@ -89,6 +89,7 @@ new class extends Component {
         ], ['email.unique' => 'There is already an account with this email. Log in instead.']);
 
         event(new Registered($user = User::create(['name' => $validated['name'], 'email' => $validated['email'], 'password' => Hash::make($validated['password'])])));
+        \App\Support\SignupAlerts::send($user, 'client', $this->shop);
 
         Auth::login($user, remember: true);
         Session::regenerate();

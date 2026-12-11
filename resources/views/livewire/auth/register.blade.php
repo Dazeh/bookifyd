@@ -51,6 +51,7 @@ new #[Layout('components.layouts.auth')] class extends Component {
         $validated['password'] = Hash::make($validated['password']);
 
         event(new Registered(($user = User::create($validated))));
+        \App\Support\SignupAlerts::send($user, $this->account_type === 'business' ? 'business' : 'client');
 
         Auth::login($user);
 

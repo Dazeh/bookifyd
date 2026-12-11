@@ -14,7 +14,7 @@ class PlatformSettings
     /** Config keys an admin may change. */
     public const KEYS = [
         'billing.base_price', 'billing.extra_barber_price', 'billing.trial_days', 'billing.grace_days',
-        'platform.signups_open', 'platform.nudges', 'platform.support_email',
+        'platform.signups_open', 'platform.nudges', 'platform.support_email', 'platform.signup_alerts',
         'platform.sms', 'platform.sms_allowance', 'platform.sms_sender', 'platform.sms_part_cost', 'platform.instagram', 'platform.vouchers',
         'seo.home_title', 'seo.home_description', 'seo.explore_title', 'seo.explore_description',
     ];

@@ -14,6 +14,7 @@ new #[Layout('components.layouts.admin'), Title('Settings')] class extends Compo
     public bool $signupsOpen = true;
     public bool $nudges = false;
     public string $supportEmail = '';
+    public string $signupAlerts = 'all';
 
     public string $smsMode = 'off';
     public int $smsAllowance = 100;
@@ -39,6 +40,7 @@ new #[Layout('components.layouts.admin'), Title('Settings')] class extends Compo
         $this->signupsOpen = (bool) config('platform.signups_open');
         $this->nudges = (bool) config('platform.nudges');
         $this->supportEmail = (string) config('platform.support_email');
+        $this->signupAlerts = array_key_exists((string) config('platform.signup_alerts'), \App\Support\SignupAlerts::MODES) ? config('platform.signup_alerts') : 'all';
 
         $this->homeTitle = (string) config('seo.home_title');
         $this->homeDescription = (string) config('seo.home_description');
@@ -74,6 +76,7 @@ new #[Layout('components.layouts.admin'), Title('Settings')] class extends Compo
     {
         $this->validate([
             'supportEmail' => 'nullable|email|max:255',
+            'signupAlerts' => ['required', Rule::in(array_keys(\App\Support\SignupAlerts::MODES))],
             'smsMode' => ['required', Rule::in(array_keys(TextMessages::MODES))],
             'smsAllowance' => 'required|integer|min:0|max:10000',
             'smsSender' => ['required', Rule::in(array_keys(TextMessages::SENDERS))],
@@ -81,11 +84,12 @@ new #[Layout('components.layouts.admin'), Title('Settings')] class extends Compo
             'instagramMode' => ['required', Rule::in(array_keys(\App\Services\Instagram::MODES))],
         ], ['smsPartCost.regex' => 'Enter the cost in pence, like 4 or 3.5.']);
 
-        $before = [config('platform.signups_open'), config('platform.nudges'), config('platform.support_email'), TextMessages::mode(), TextMessages::allowance(), config('platform.sms_sender'), \App\Services\Instagram::mode(), \App\Services\GiftVouchers::enabled()];
+        $before = [config('platform.signups_open'), config('platform.nudges'), config('platform.support_email'), TextMessages::mode(), TextMessages::allowance(), config('platform.sms_sender'), \App\Services\Instagram::mode(), \App\Services\GiftVouchers::enabled(), config('platform.signup_alerts')];
         PlatformSettings::set([
             'platform.signups_open' => $this->signupsOpen,
             'platform.nudges' => $this->nudges,
             'platform.support_email' => trim($this->supportEmail),
+            'platform.signup_alerts' => $this->signupAlerts,
             'platform.sms' => $this->smsMode,
             'platform.sms_allowance' => $this->smsAllowance,
             'platform.sms_sender' => $this->smsSender,
@@ -103,6 +107,7 @@ new #[Layout('components.layouts.admin'), Title('Settings')] class extends Compo
             $before[5] !== $this->smsSender ? 'texts sent from: '.strtolower(TextMessages::SENDERS[$this->smsSender]) : null,
             $before[6] !== $this->instagramMode ? 'connecting Instagram: '.strtolower(\App\Services\Instagram::MODES[$this->instagramMode]) : null,
             $before[7] !== $this->vouchers ? 'gift vouchers '.($this->vouchers ? 'on' : 'off') : null,
+            $before[8] !== $this->signupAlerts ? 'sign-up emails: '.strtolower(\App\Support\SignupAlerts::MODES[$this->signupAlerts]) : null,
         ]);
         if ($changes) {
             ActivityLog::record('admin.settings', 'Platform settings: '.implode(', ', $changes));
@@ -135,6 +140,14 @@ new #[Layout('components.layouts.admin'), Title('Settings')] class extends Compo
         <flux:separator variant="subtle" />
 
         <flux:input wire:model="supportEmail" type="email" label="Support email" description="Where shops can get help. Shown to suspended shops." placeholder="help@example.com" />
+
+        <flux:separator variant="subtle" />
+
+        <flux:radio.group wire:model="signupAlerts" label="Email me when someone signs up" description="Sent to owner admins, with their name, email and how they signed up.">
+            @foreach (\App\Support\SignupAlerts::MODES as $value => $label)
+                <flux:radio :value="$value" :label="$label" />
+            @endforeach
+        </flux:radio.group>
 
         <flux:separator variant="subtle" />
 
