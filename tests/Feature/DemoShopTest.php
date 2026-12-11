@@ -40,7 +40,7 @@ class DemoShopTest extends TestCase
         $admin->forceFill(['is_admin' => true])->save();
         $this->actingAs($admin);
 
-        Volt::test('onboarding.create-shop')->assertSee('Demo shop')
+        Volt::test('onboarding.create-shop')->set('step', 5)->assertSee('Demo shop')
             ->set('name', 'Show Cuts')->set('demo', true)->call('create')->assertHasNoErrors();
         $shop = Shop::where('name', 'Show Cuts')->sole();
         $this->assertTrue($shop->is_demo);
@@ -54,7 +54,7 @@ class DemoShopTest extends TestCase
     {
         $this->actingAs(User::factory()->create());
 
-        Volt::test('onboarding.create-shop')->assertDontSee('Demo shop')
+        Volt::test('onboarding.create-shop')->set('step', 5)->assertDontSee('Demo shop')
             ->set('name', 'Sneaky Cuts')->set('demo', true)->call('create');
         $this->assertFalse(Shop::where('name', 'Sneaky Cuts')->sole()->is_demo);
     }

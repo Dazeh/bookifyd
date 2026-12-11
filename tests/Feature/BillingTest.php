@@ -125,13 +125,27 @@ class BillingTest extends TestCase
 
     public function test_without_a_subscription_the_dashboard_asks_for_a_card(): void
     {
-        $this->actingAs($this->owner)->get(route('dashboard'))->assertRedirect(route('dashboard.billing'));
+        // A new owner finishes setting up: the last step, with no sidebar.
+        $this->actingAs($this->owner)->get(route('dashboard'))->assertRedirect(route('onboarding.trial'));
+        $this->get(route('onboarding.trial'))
+            ->assertOk()
+            ->assertSee('Start your 14-day free trial')
+            ->assertSee('£29 a month')
+            ->assertSee('Add card and start free trial')
+            ->assertDontSee('Opening hours');   // no dashboard menu
 
+        // The Billing page still works too.
         $this->get(route('dashboard.billing'))
             ->assertOk()
             ->assertSee('Start your 14-day free trial')
             ->assertSee('£29')
             ->assertSee('Add card and start free trial');
+
+        // Managers aren't sent there, and nor is anyone once they've subscribed before.
+        $manager = User::factory()->create();
+        $this->barber(['user_id' => $manager->id, 'role' => 'manager']);
+        $this->actingAs($manager)->get(route('dashboard'))->assertRedirect(route('dashboard.billing'));
+        $this->get(route('onboarding.trial'))->assertRedirect(route('dashboard.billing'));
     }
 
     public function test_checkout_starts_a_trial_with_the_card_taken_up_front(): void

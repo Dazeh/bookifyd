@@ -5,12 +5,19 @@ use App\Models\WorkingHour;
 use App\Support\CurrentShop;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Volt\Component;
 
-new #[Title('Set up your business')] class extends Component {
+new #[Layout('components.layouts.onboarding'), Title('Set up your business')] class extends Component {
+    /** One question at a time: see STEPS. */
+    public int $step = 1;
+
+    public const STEPS = [1 => 'Your business', 2 => 'Location', 3 => 'Services', 4 => 'Opening hours', 5 => 'Your role'];
+
     public string $name = '';
     public string $business_type = 'barber';
     public string $phone = '';
@@ -18,6 +25,9 @@ new #[Title('Set up your business')] class extends Component {
     public string $city = '';
     public string $postcode = '';
     public bool $i_work_here = true;
+
+    /** Opening hours by day of the week (0 = Sunday): open, from, until. Starts Mon–Fri 9–5:30, Sat 9–4. */
+    public array $hours = [];
 
     /** Admins only: a demo shop (see Shop::scopeListed). */
     public bool $demo = false;
@@ -38,6 +48,10 @@ new #[Title('Set up your business')] class extends Component {
 
     public function mount(): void
     {
+        foreach (range(0, 6) as $dow) {
+            $this->hours[$dow] = ['open' => $dow !== 0, 'starts' => '09:00', 'ends' => $dow === 6 ? '16:00' : '17:30'];
+        }
+
         $this->referralCode = request()->cookie(\App\Models\Referral::COOKIE);
         $this->campaignPageId = (int) request()->cookie(\App\Models\CampaignPage::COOKIE) ?: null;
 
@@ -151,19 +165,93 @@ new #[Title('Set up your business')] class extends Component {
         return ! config('platform.signups_open') && ! Auth::user()?->is_admin;
     }
 
+    /** The rules for each step's questions. */
+    private function stepRules(int $step): array
+    {
+        return match ($step) {
+            1 => [
+                'name' => ['required', 'string', 'max:120'],
+                'business_type' => ['required', \Illuminate\Validation\Rule::in(array_keys(\App\Models\BusinessType::names()))],
+            ],
+            2 => [
+                'phone' => ['nullable', 'string', 'max:40'],
+                'address_line1' => ['nullable', 'string', 'max:255'],
+                'city' => ['nullable', 'string', 'max:120'],
+                'postcode' => ['nullable', 'string', 'max:20'],
+            ],
+            3 => ['template' => ['required', 'in:'.implode(',', array_keys(self::TEMPLATES))]],
+            4 => [
+                'hours' => ['array', 'size:7'],
+                'hours.*.open' => ['boolean'],
+                'hours.*.starts' => ['required_if_accepted:hours.*.open', 'nullable', 'date_format:H:i'],
+                'hours.*.ends' => ['required_if_accepted:hours.*.open', 'nullable', 'date_format:H:i'],
+            ],
+            default => [],
+        };
+    }
+
+    /** Check a step's answers, including that each open day closes after it opens. */
+    private function validateStep(int $step): array
+    {
+        if (! $rules = $this->stepRules($step)) {
+            return [];
+        }
+
+        $validated = $this->validate($rules, [
+            'hours.*.starts.required_if_accepted' => 'Add an opening time.',
+            'hours.*.ends.required_if_accepted' => 'Add a closing time.',
+            'hours.*.starts.date_format' => 'Use a time like 09:00.',
+            'hours.*.ends.date_format' => 'Use a time like 17:30.',
+        ]);
+
+        if ($step === 4) {
+            foreach ($this->hours as $dow => $day) {
+                if (! empty($day['open']) && $day['ends'] <= $day['starts']) {
+                    throw ValidationException::withMessages(["hours.$dow.ends" => 'Closing time must be after opening time.']);
+                }
+            }
+        }
+
+        return $validated;
+    }
+
+    public function next(): void
+    {
+        $this->validateStep($this->step);
+        $this->step = min($this->step + 1, count(self::STEPS));
+    }
+
+    public function back(): void
+    {
+        $this->resetValidation();
+        $this->step = max($this->step - 1, 1);
+    }
+
+    /** Jump back to a step already done (from the progress bar). */
+    public function goTo(int $step): void
+    {
+        if ($step >= 1 && $step < $this->step) {
+            $this->resetValidation();
+            $this->step = $step;
+        }
+    }
+
     public function create(): void
     {
         abort_if($this->closed(), 403, "We're not taking new businesses right now.");
 
-        $validated = $this->validate([
-            'name' => ['required', 'string', 'max:120'],
-            'business_type' => ['required', \Illuminate\Validation\Rule::in(array_keys(\App\Models\BusinessType::names()))],
-            'phone' => ['nullable', 'string', 'max:40'],
-            'address_line1' => ['nullable', 'string', 'max:255'],
-            'city' => ['nullable', 'string', 'max:120'],
-            'postcode' => ['nullable', 'string', 'max:20'],
-            'template' => ['required', 'in:'.implode(',', array_keys(self::TEMPLATES))],
-        ]);
+        // Check every step; if one has a problem, go back to it.
+        $validated = [];
+        foreach (array_keys(self::STEPS) as $step) {
+            try {
+                $validated += $this->validateStep($step);
+            } catch (ValidationException $e) {
+                $this->step = $step;
+
+                throw $e;
+            }
+        }
+        unset($validated['hours']);
 
         $admin = Auth::user()->is_admin ? Auth::user() : null;
         $ownerEmail = \Illuminate\Support\Str::lower(trim($this->owner_email));
@@ -199,9 +287,10 @@ new #[Title('Set up your business')] class extends Component {
                 \App\Models\Referral::create(['referrer_shop_id' => $inviter->id, 'referred_shop_id' => $shop->id]);
             }
 
-            // Default opening hours: Tue–Sat 9–5:30 (most barbers close Sun/Mon); edit in Opening hours.
-            foreach ([1, 2, 3, 4, 5, 6] as $dow) {
-                WorkingHour::create(['shop_id' => $shop->id, 'day_of_week' => $dow, 'starts_at' => '09:00', 'ends_at' => $dow === 6 ? '16:00' : '17:30']);
+            foreach ($this->hours as $dow => $day) {
+                if (! empty($day['open'])) {
+                    WorkingHour::create(['shop_id' => $shop->id, 'day_of_week' => $dow, 'starts_at' => $day['starts'], 'ends_at' => $day['ends']]);
+                }
             }
 
             $staff = collect();
@@ -252,7 +341,7 @@ new #[Title('Set up your business')] class extends Component {
         CurrentShop::set($shop);
         \Illuminate\Support\Facades\Cookie::queue(\Illuminate\Support\Facades\Cookie::forget(\App\Models\Referral::COOKIE));
 
-        session()->flash('status', 'Your business is set up! Check your services, team and hours, then publish your website.');
+        session()->flash('status', 'Your business is set up! Check your services and team, then publish your website.');
 
         // A demo starts busy: a year of made-up bookings, clients and reviews (refresh or remove them in Admin).
         if ($shop->is_demo && app(\App\Services\DemoData::class)->canFill($shop)) {
@@ -260,153 +349,192 @@ new #[Title('Set up your business')] class extends Component {
             session()->flash('status', 'Your demo business is set up, with a year of made-up bookings. Publish the website when you are ready to share the link.');
         }
 
-        // With billing on, the next step is adding a card to start the free trial.
-        $this->redirectRoute($shop->isSubscribed() ? 'dashboard' : 'dashboard.billing', navigate: true);
+        // With billing on, the last step is adding a card to start the free trial.
+        $this->redirectRoute($shop->isSubscribed() ? 'dashboard' : 'onboarding.trial', navigate: true);
     }
 }; ?>
 
 @php
-    $card = 'rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900';
+    $card = 'rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm sm:p-8 dark:border-zinc-700 dark:bg-zinc-900';
     $billingOn = app(\App\Services\BillingService::class)->enabled();
+    $trialDays = (int) config('billing.trial_days') + ($this->invitedBy ? (int) config('billing.referral_bonus_days') : 0);
+    $steps = $this::STEPS;
+    $total = count($steps);
+    $days = [1 => 'Monday', 2 => 'Tuesday', 3 => 'Wednesday', 4 => 'Thursday', 5 => 'Friday', 6 => 'Saturday', 0 => 'Sunday'];
 @endphp
 
-<div class="mx-auto max-w-5xl">
-    <p class="text-sm font-semibold text-brand dark:text-brand-light">List your business</p>
-    <flux:heading size="xl" class="mt-1">Set up your business</flux:heading>
-    <flux:subheading>It takes about a minute. You can change everything later.</flux:subheading>
-
+<div>
     @if ($this->closed())
-        <flux:callout icon="pause-circle" variant="warning" class="mt-8" heading="We're not taking new businesses right now">
-            <flux:callout.text>
+        <div class="{{ $card }}">
+            <flux:heading size="xl">We're not taking new businesses right now</flux:heading>
+            <flux:text class="mt-2">
                 Please check back soon.
                 @if (config('platform.support_email'))
                     Questions? Email <flux:link href="mailto:{{ config('platform.support_email') }}">{{ config('platform.support_email') }}</flux:link>.
                 @endif
-            </flux:callout.text>
-        </flux:callout>
+            </flux:text>
+        </div>
     @else
-    <div class="mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <form wire:submit="create" class="space-y-6">
-            @if ($this->invitedBy)
-                <flux:callout icon="gift" variant="success">
-                    <flux:callout.heading>{{ $this->invitedBy->name }} invited you</flux:callout.heading>
-                    <flux:callout.text>
-                        You get {{ config('billing.trial_days') + config('billing.referral_bonus_days') }} days free instead of {{ config('billing.trial_days') }}.
-                    </flux:callout.text>
-                </flux:callout>
-            @endif
-
-            {{-- 1. The business --}}
-            <section class="{{ $card }} space-y-5 p-5 sm:p-6">
-                <flux:heading size="lg">Your business</flux:heading>
-                <flux:input wire:model="name" label="Business name" placeholder="e.g. Sharp Fade Barbers" required autofocus />
-
-                <flux:radio.group wire:model.live="business_type" label="What kind of business is it?" variant="cards" :indicator="false" class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                    @foreach (\App\Models\BusinessType::names() as $value => $label)
-                        <flux:radio :value="$value" :label="$label" />
-                    @endforeach
-                </flux:radio.group>
-            </section>
-
-            {{-- 2. Where --}}
-            <section class="{{ $card }} space-y-5 p-5 sm:p-6">
-                <div>
-                    <flux:heading size="lg">Where clients find you</flux:heading>
-                    <flux:text class="mt-1 text-sm">Optional. Shown on your booking page. If you go to your clients or work online, leave the address empty.</flux:text>
-                </div>
-                <div class="grid gap-5 sm:grid-cols-2">
-                    <flux:input wire:model="phone" label="Phone" type="tel" autocomplete="tel" />
-                    <flux:input wire:model="address_line1" label="Street address" autocomplete="address-line1" />
-                    <flux:input wire:model="city" label="Town / city" autocomplete="address-level2" />
-                    <flux:input wire:model="postcode" label="Postcode" autocomplete="postal-code" />
-                </div>
-            </section>
-
-            {{-- 3. Services --}}
-            <section class="{{ $card }} space-y-5 p-5 sm:p-6">
-                <div>
-                    <flux:heading size="lg">Your services</flux:heading>
-                    <flux:text class="mt-1 text-sm">Start with a ready-made menu and change the names, times and prices afterwards, or start empty.</flux:text>
-                </div>
-
-                <div class="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Starter menu">
-                    @foreach ($this->templates as $key => $menu)
-                        <label wire:key="tpl-{{ $key }}" @class([
-                            'flex cursor-pointer gap-3 rounded-lg border p-4 transition',
-                            'border-brand bg-mist ring-1 ring-brand dark:border-brand-light dark:bg-brand/10 dark:ring-brand-light' => $template === $key,
-                            'border-zinc-200 hover:border-zinc-300 dark:border-zinc-700 dark:hover:border-zinc-600' => $template !== $key,
-                        ])>
-                            <input type="radio" wire:model.live="template" value="{{ $key }}" class="sr-only" />
-                            <flux:icon :name="$menu['icon']" variant="mini" @class(['mt-0.5 size-5 shrink-0', 'text-brand dark:text-brand-light' => $template === $key, 'text-zinc-400' => $template !== $key]) />
-                            <span class="min-w-0">
-                                <span class="block font-medium">{{ $menu['label'] }}</span>
-                                <span class="mt-0.5 block text-sm text-zinc-500 dark:text-zinc-400">
-                                    @if ($menu['services'])
-                                        {{ implode(', ', array_slice($menu['services'], 0, 3)) }}{{ count($menu['services']) > 3 ? ' and '.(count($menu['services']) - 3).' more' : '' }}
-                                    @else
-                                        Add your own services
-                                    @endif
-                                </span>
-                            </span>
-                        </label>
-                    @endforeach
-                </div>
-            </section>
-
-            {{-- 4. You --}}
-            <section class="{{ $card }} p-5 sm:p-6">
-                <flux:switch wire:model="i_work_here" :label="'I see clients myself'"
-                    :description="'Adds you to the team as '.(preg_match('/^[aeiou]/i', $this->staffNoun) ? 'an ' : 'a ').$this->staffNoun.', so clients can book with you. Leave it off if you only manage the business.'" />
-            </section>
-
-            @if (auth()->user()->is_admin)
-                <section class="{{ $card }} space-y-5 border-dashed p-5 sm:p-6">
-                    <div>
-                        <flux:heading size="lg">Admin options</flux:heading>
-                        <flux:text class="mt-1 text-sm">Only platform admins see this.</flux:text>
-                    </div>
-                    <div class="grid gap-4 sm:grid-cols-2">
-                        <flux:input wire:model="owner_email" type="email" label="Owner's email" placeholder="{{ auth()->user()->email }}"
-                            description="Leave blank to own it yourself. If they don't have an account, one is made." />
-                        <flux:input wire:model="owner_name" label="Owner's name" description="Only needed for a new account." />
-                    </div>
-                    <flux:checkbox wire:model="owner_welcome" label="Email a new owner a link to choose their password" />
-                    <flux:text class="text-sm">With an owner set, "I see clients myself" adds the owner to the team, not you.</flux:text>
-                    <flux:separator variant="subtle" />
-                    <flux:switch wire:model="demo" label="Demo shop"
-                        description="For showing people what a site looks like. It won't appear in search, on the homepage or in search engines, and it's free. It starts with a year of made-up bookings, clients and reviews. Anyone with the link can still open it." />
-                </section>
-            @endif
-
-            <div class="flex flex-wrap items-center gap-4">
-                <flux:button type="submit" variant="primary" icon-trailing="arrow-right">Create my business</flux:button>
+        {{-- Progress --}}
+        <nav aria-label="Setup progress" class="mb-8">
+            <div class="flex items-center justify-between text-sm">
+                <span class="font-semibold text-brand dark:text-brand-light">Step {{ $step }} of {{ $total }}</span>
+                <span class="text-zinc-500 dark:text-zinc-400">{{ $steps[$step] }}</span>
             </div>
-        </form>
-
-        {{-- What happens next --}}
-        <aside class="{{ $card }} hidden p-5 lg:sticky lg:top-6 lg:block">
-            <flux:heading>What happens next</flux:heading>
-            <ol class="mt-4 space-y-4 text-sm">
-                @foreach ([
-                    ['Check your services', 'Set your prices and times, and add anything we missed.'],
-                    ['Add your team and hours', 'Everyone who takes bookings, and when.'],
-                    ['Publish your booking page', 'Pick a design, then share your link.'],
-                ] as $i => [$title, $text])
-                    <li class="flex gap-3">
-                        <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-bold text-white">{{ $i + 1 }}</span>
-                        <span>
-                            <span class="block font-medium">{{ $title }}</span>
-                            <span class="text-zinc-500 dark:text-zinc-400">{{ $text }}</span>
-                        </span>
+            <ol class="mt-3 grid gap-1.5" style="grid-template-columns: repeat({{ $total }}, minmax(0, 1fr))">
+                @foreach ($steps as $n => $label)
+                    <li>
+                        <button type="button" wire:click="goTo({{ $n }})" @disabled($n >= $step)
+                            aria-label="{{ $label }}{{ $n < $step ? ' (done)' : ($n === $step ? ' (current step)' : '') }}"
+                            @if ($n === $step) aria-current="step" @endif
+                            @class(['block h-1.5 w-full rounded-full transition',
+                                'bg-brand dark:bg-brand-light' => $n <= $step,
+                                'cursor-pointer hover:opacity-80' => $n < $step,
+                                'bg-zinc-200 dark:bg-zinc-700' => $n > $step])></button>
                     </li>
                 @endforeach
             </ol>
-            @if ($billingOn && config('billing.trial_days') > 0)
-                <div class="mt-5 rounded-lg bg-mist p-3 text-sm text-ink dark:bg-brand/10 dark:text-white">
-                    Your first {{ (int) config('billing.trial_days') + ($this->invitedBy ? (int) config('billing.referral_bonus_days') : 0) }} days are free.
+        </nav>
+
+        @if ($this->invitedBy && $step === 1)
+            <flux:callout icon="gift" variant="success" class="mb-6">
+                <flux:callout.heading>{{ $this->invitedBy->name }} invited you</flux:callout.heading>
+                <flux:callout.text>
+                    You get {{ config('billing.trial_days') + config('billing.referral_bonus_days') }} days free instead of {{ config('billing.trial_days') }}.
+                </flux:callout.text>
+            </flux:callout>
+        @endif
+
+        <form wire:submit="{{ $step < $total ? 'next' : 'create' }}" class="{{ $card }}" wire:key="step-{{ $step }}">
+            @switch($step)
+                @case(1)
+                    <flux:heading size="xl">Let's set up your business</flux:heading>
+                    <flux:text class="mt-2">It takes a couple of minutes, and you can change everything later.</flux:text>
+                    <div class="mt-8 space-y-6">
+                        <flux:input wire:model="name" label="Business name" placeholder="e.g. Sharp Fade Barbers" required autofocus />
+                        <flux:radio.group wire:model.live="business_type" label="What kind of business is it?" variant="cards" :indicator="false" class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                            @foreach (\App\Models\BusinessType::names() as $value => $label)
+                                <flux:radio :value="$value" :label="$label" />
+                            @endforeach
+                        </flux:radio.group>
+                    </div>
+                    @break
+
+                @case(2)
+                    <flux:heading size="xl">Where do clients find you?</flux:heading>
+                    <flux:text class="mt-2">Shown on your booking page. If you go to your clients or work online, leave the address empty.</flux:text>
+                    <div class="mt-8 grid gap-5 sm:grid-cols-2">
+                        <flux:input wire:model="address_line1" label="Street address" autocomplete="address-line1" autofocus />
+                        <flux:input wire:model="city" label="Town / city" autocomplete="address-level2" />
+                        <flux:input wire:model="postcode" label="Postcode" autocomplete="postal-code" />
+                        <flux:input wire:model="phone" label="Phone" type="tel" autocomplete="tel" />
+                    </div>
+                    @break
+
+                @case(3)
+                    <flux:heading size="xl">What do you offer?</flux:heading>
+                    <flux:text class="mt-2">Start with a ready-made menu and change the names, times and prices afterwards, or start empty.</flux:text>
+                    {{-- Flux's own radio cards (like the business type above): reliable to click and keyboard-friendly. --}}
+                    <flux:radio.group wire:model.live="template" variant="cards" :indicator="false" aria-label="Starter menu" class="mt-8 grid gap-3 sm:grid-cols-2">
+                        @foreach ($this->templates as $key => $menu)
+                            <flux:radio wire:key="tpl-{{ $key }}" :value="$key" :icon="$menu['icon']" :label="$menu['label']"
+                                :description="$menu['services']
+                                    ? implode(', ', array_slice($menu['services'], 0, 3)).(count($menu['services']) > 3 ? ' and '.(count($menu['services']) - 3).' more' : '')
+                                    : 'Add your own services'" />
+                        @endforeach
+                    </flux:radio.group>
+                    @break
+
+                @case(4)
+                    <flux:heading size="xl">When are you open?</flux:heading>
+                    <flux:text class="mt-2">Clients can book in these hours. You can set breaks, holidays and each person's own hours later.</flux:text>
+                    <div class="mt-8 divide-y divide-zinc-200 dark:divide-zinc-700">
+                        @foreach ($days as $dow => $dayName)
+                            <div wire:key="day-{{ $dow }}" class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+                                <div class="w-36">
+                                    <flux:switch wire:model.live="hours.{{ $dow }}.open" :label="$dayName" />
+                                </div>
+                                @if ($hours[$dow]['open'] ?? false)
+                                    <div class="flex items-center gap-2">
+                                        <flux:input type="time" wire:model="hours.{{ $dow }}.starts" size="sm" class="w-32" aria-label="{{ $dayName }} opens" />
+                                        <span class="text-sm text-zinc-500">to</span>
+                                        <flux:input type="time" wire:model="hours.{{ $dow }}.ends" size="sm" class="w-32" aria-label="{{ $dayName }} closes" />
+                                    </div>
+                                @else
+                                    <span class="text-sm text-zinc-500">Closed</span>
+                                @endif
+                                @error("hours.$dow.starts") <p class="w-full text-sm text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
+                                @error("hours.$dow.ends") <p class="w-full text-sm text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
+                            </div>
+                        @endforeach
+                    </div>
+                    @break
+
+                @case(5)
+                    <flux:heading size="xl">Last thing: do you see clients?</flux:heading>
+                    <flux:text class="mt-2">You can add the rest of your team once you're in.</flux:text>
+                    <div class="mt-8 space-y-6">
+                        <flux:switch wire:model="i_work_here" :label="'I see clients myself'"
+                            :description="'Adds you to the team as '.(preg_match('/^[aeiou]/i', $this->staffNoun) ? 'an ' : 'a ').$this->staffNoun.', so clients can book with you. Leave it off if you only manage the business.'" />
+
+                        @if (auth()->user()->is_admin)
+                            <div class="space-y-5 rounded-xl border border-dashed border-zinc-300 p-5 dark:border-zinc-600">
+                                <div>
+                                    <flux:heading>Admin options</flux:heading>
+                                    <flux:text class="mt-1 text-sm">Only platform admins see this.</flux:text>
+                                </div>
+                                <div class="grid gap-4 sm:grid-cols-2">
+                                    <flux:input wire:model="owner_email" type="email" label="Owner's email" placeholder="{{ auth()->user()->email }}"
+                                        description="Leave blank to own it yourself. If they don't have an account, one is made." />
+                                    <flux:input wire:model="owner_name" label="Owner's name" description="Only needed for a new account." />
+                                </div>
+                                <flux:checkbox wire:model="owner_welcome" label="Email a new owner a link to choose their password" />
+                                <flux:text class="text-sm">With an owner set, "I see clients myself" adds the owner to the team, not you.</flux:text>
+                                <flux:separator variant="subtle" />
+                                <flux:switch wire:model="demo" label="Demo shop"
+                                    description="For showing people what a site looks like. It won't appear in search, on the homepage or in search engines, and it's free. It starts with a year of made-up bookings, clients and reviews. Anyone with the link can still open it." />
+                            </div>
+                        @endif
+
+                        {{-- What they've chosen, before creating it. --}}
+                        <dl class="space-y-2 rounded-xl bg-zinc-50 p-4 text-sm dark:bg-zinc-800/60">
+                            @foreach ([
+                                'Business' => $name.' · '.(\App\Models\BusinessType::names()[$business_type] ?? ''),
+                                'Location' => collect([$address_line1, $city, $postcode])->filter()->implode(', ') ?: 'No address',
+                                'Services' => $this->templates[$template]['label'] ?? '',
+                                'Open' => collect($days)->filter(fn ($d, $dow) => $hours[$dow]['open'] ?? false)->map(fn ($d) => substr($d, 0, 3))->implode(', ') ?: 'No days yet',
+                            ] as $label => $value)
+                                <div class="flex justify-between gap-4">
+                                    <dt class="text-zinc-500 dark:text-zinc-400">{{ $label }}</dt>
+                                    <dd class="text-right font-medium">{{ $value }}</dd>
+                                </div>
+                            @endforeach
+                        </dl>
+                    </div>
+                    @break
+            @endswitch
+
+            <div class="mt-10 flex items-center justify-between gap-3">
+                @if ($step > 1)
+                    <flux:button type="button" variant="ghost" icon="arrow-left" wire:click="back">Back</flux:button>
+                @else
+                    <span></span>
+                @endif
+                <div class="flex items-center gap-2">
+                    @if ($step === 2)
+                        <flux:button type="button" variant="ghost" wire:click="next">Skip</flux:button>
+                    @endif
+                    @if ($step < $total)
+                        <flux:button type="submit" variant="primary" icon-trailing="arrow-right">Continue</flux:button>
+                    @else
+                        <flux:button type="submit" variant="primary" icon-trailing="arrow-right">Create my business</flux:button>
+                    @endif
                 </div>
-            @endif
-        </aside>
-    </div>
+            </div>
+        </form>
+
+        @if ($billingOn && $trialDays > 0)
+            <p class="mt-6 text-center text-sm text-zinc-500 dark:text-zinc-400">Your first {{ $trialDays }} days are free. No charge until your trial ends.</p>
+        @endif
     @endif
 </div>

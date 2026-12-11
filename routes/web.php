@@ -177,6 +177,8 @@ Route::middleware(['auth'])->group(function () {
 // Billing stays reachable without a subscription: it's where they start or restore one.
 Route::middleware(['auth', 'shop'])->prefix('dashboard/billing')->group(function () {
     Volt::route('/', 'dashboard.billing')->name('dashboard.billing');
+    // The last step of setting up a new business: start the free trial (no sidebar, like the steps before it).
+    Volt::route('start', 'onboarding.start-trial')->name('onboarding.trial');
     Route::middleware('not-impersonating')->group(function () {
     Route::get('checkout', [BillingController::class, 'checkout'])->name('dashboard.billing.checkout');
     Route::get('return', [BillingController::class, 'return'])->name('dashboard.billing.return');

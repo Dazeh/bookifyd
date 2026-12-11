@@ -49,7 +49,7 @@ class AdminCreateAccountsTest extends TestCase
 
     public function test_admins_can_set_up_a_shop_for_a_new_owner(): void
     {
-        Volt::test('onboarding.create-shop')->assertSee('Admin options')
+        Volt::test('onboarding.create-shop')->set('step', 5)->assertSee('Admin options')
             ->set('name', 'Fresh Cuts')->set('owner_email', 'sam@example.com')->call('create')->assertHasErrors('owner_name')
             ->set('owner_name', 'Sam Owner')->call('create')->assertHasNoErrors()->assertRedirect();
 

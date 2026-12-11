@@ -76,15 +76,6 @@ new #[Layout('components.layouts.auth')] class extends Component {
         @enderror
 
         <div class="flex flex-col gap-3">
-            <button type="button" wire:click="chooseType('customer')"
-                class="flex items-start gap-4 rounded-xl border border-zinc-200 p-4 text-left transition hover:border-brand hover:bg-mist dark:border-zinc-700 dark:hover:border-brand-light dark:hover:bg-brand/10">
-                <flux:icon.calendar-days class="mt-0.5 size-7 shrink-0 text-brand dark:text-brand-light" />
-                <span>
-                    <span class="block font-semibold">I'm booking an appointment</span>
-                    <span class="mt-1 block text-sm text-zinc-500 dark:text-zinc-400">I want to find a barber, salon or studio and book in.</span>
-                </span>
-            </button>
-
             <button type="button" wire:click="chooseType('business')"
                 class="flex items-start gap-4 rounded-xl border border-zinc-200 p-4 text-left transition hover:border-brand hover:bg-mist dark:border-zinc-700 dark:hover:border-brand-light dark:hover:bg-brand/10">
                 <flux:icon.building-storefront class="mt-0.5 size-7 shrink-0 text-brand dark:text-brand-light" />
@@ -93,10 +84,19 @@ new #[Layout('components.layouts.auth')] class extends Component {
                     <span class="mt-1 block text-sm text-zinc-500 dark:text-zinc-400">A barbershop, salon or studio. I want to take bookings, manage my team and get paid deposits.</span>
                 </span>
             </button>
+
+            <button type="button" wire:click="chooseType('customer')"
+                class="flex items-start gap-4 rounded-xl border border-zinc-200 p-4 text-left transition hover:border-brand hover:bg-mist dark:border-zinc-700 dark:hover:border-brand-light dark:hover:bg-brand/10">
+                <flux:icon.calendar-days class="mt-0.5 size-7 shrink-0 text-brand dark:text-brand-light" />
+                <span>
+                    <span class="block font-semibold">I'm booking an appointment</span>
+                    <span class="mt-1 block text-sm text-zinc-500 dark:text-zinc-400">I want to find a barber, salon or studio and book in.</span>
+                </span>
+            </button>
         </div>
     @else
         @if ($account_type === 'business')
-            <x-auth-header title="Register your business" description="Step 1 of 2: create the owner account. Next you'll add your shop's details." />
+            <x-auth-header title="Register your business" description="First, create your login. Next you'll set up your business, one step at a time." />
         @else
             <x-auth-header title="Create a customer account" description="Book appointments and keep track of them all in one place." />
         @endif

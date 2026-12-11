@@ -167,7 +167,7 @@ class DashboardTest extends TestCase
             ->assertSee('Personal Trainer')
             ->set('business_type', 'personal_trainer')
             ->assertSet('template', 'fitness')
-            ->assertSee('Adds you to the team as a trainer')
+            ->set('step', 5)->assertSee('Adds you to the team as a trainer')->set('step', 1)
             ->set('business_type', 'beauty')->assertSet('template', 'beauty')
             ->set('business_type', 'unisex')->assertSet('template', 'hair_salon')
             ->set('business_type', 'personal_trainer')

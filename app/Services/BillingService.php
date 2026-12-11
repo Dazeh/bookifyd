@@ -129,7 +129,7 @@ class BillingService
             'subscription_data' => $subscriptionData,
             'metadata' => ['shop_id' => $shop->id, 'purpose' => 'subscription'],
             'success_url' => route('dashboard.billing.return').'?session_id={CHECKOUT_SESSION_ID}',
-            'cancel_url' => route('dashboard.billing'),
+            'cancel_url' => route($shop->needsFirstSubscription() ? 'onboarding.trial' : 'dashboard.billing'),
         ])->url;
     }
 

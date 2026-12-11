@@ -355,6 +355,12 @@ class Shop extends Model
         };
     }
 
+    /** A new business that has never subscribed: it still has setup's last step, starting the trial, to do. */
+    public function needsFirstSubscription(): bool
+    {
+        return $this->billingState() === 'none' && ! $this->subscription_id;
+    }
+
     /** Whether the website is up and the dashboard usable. */
     public function isSubscribed(): bool
     {

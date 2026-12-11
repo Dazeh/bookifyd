@@ -19,7 +19,8 @@ class EnsureShopSubscribed
 
         // Platform admins can look around any shop to help, paid up or not.
         if ($shop && ! $shop->isSubscribed() && ! $request->user()->is_admin) {
-            return redirect()->route('dashboard.billing');
+            // An owner who hasn't finished setting up goes back to its last step.
+            return redirect()->route($shop->needsFirstSubscription() && $shop->owner_id === $request->user()->id ? 'onboarding.trial' : 'dashboard.billing');
         }
 
         return $next($request);
