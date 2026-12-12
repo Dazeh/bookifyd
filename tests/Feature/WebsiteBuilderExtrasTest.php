@@ -405,7 +405,7 @@ class WebsiteBuilderExtrasTest extends TestCase
             ->set('site.header.logo_size', 'large')
             ->call('publish');
 
-        $this->assertSame(['logo_size' => 'large', 'show_name' => false], $this->shop->fresh()->site()->header);
+        $this->assertSame(['logo_size' => 'large', 'show_name' => false, 'book_button' => true], $this->shop->fresh()->site()->header);
         $this->get($this->shop->bookingUrl())
             ->assertSee('--site-logo-h: 64px;', false)
             ->assertSee('--site-header-h: 88px;', false)
@@ -494,5 +494,17 @@ class WebsiteBuilderExtrasTest extends TestCase
 
         $builder->set("site.sections.$hero.settings.focus", '500,-1');
         $this->assertSame('50,50', $builder->get('site')['sections'][$hero]['settings']['focus']);
+    }
+
+    public function test_the_header_book_now_button_can_be_hidden(): void
+    {
+        $button = 'sm:px-4">Book now</a>';
+        $this->get($this->shop->bookingUrl())->assertSee($button, false);   // on by default
+
+        Volt::test('dashboard.website')->set('tab', 'style')->assertSee('Show the &quot;Book now&quot; button', false)
+            ->set('site.header.book_button', false)->call('publish');
+
+        $this->assertFalse($this->shop->fresh()->site()->header['book_button']);
+        $this->get($this->shop->bookingUrl())->assertOk()->assertDontSee($button, false);
     }
 }

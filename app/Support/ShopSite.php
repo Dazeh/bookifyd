@@ -377,7 +377,7 @@ https://www.tiktok.com/@you/video/…"],
      * @param  array<int, array{id: string, type: string, enabled: bool, settings: array, options: array}>  $sections
      * @param  array{heading: string, body: string}  $fonts  font keys ('' = the template's)
      * @param  array{title: string, description: string, image: ?string}  $seo
-     * @param  array{logo_size: string, show_name: bool}  $header
+     * @param  array{logo_size: string, show_name: bool, book_button: bool}  $header
      * @param  array{heading: ?string, text: ?string, button: ?string, button_text: ?string}  $colors  font and button colours (null = the default)
      */
     private function __construct(
@@ -387,7 +387,7 @@ https://www.tiktok.com/@you/video/…"],
         public readonly array $sections,
         public readonly array $fonts = ['heading' => '', 'body' => ''],
         public readonly array $seo = ['title' => '', 'description' => '', 'image' => null, 'favicon' => null],
-        public readonly array $header = ['logo_size' => 'small', 'show_name' => true],
+        public readonly array $header = ['logo_size' => 'small', 'show_name' => true, 'book_button' => true],
         public readonly array $colors = ['heading' => null, 'text' => null, 'button' => null, 'button_text' => null],
     ) {}
 
@@ -453,6 +453,7 @@ https://www.tiktok.com/@you/video/…"],
             [
                 'logo_size' => isset(self::LOGO_SIZES[$header['logo_size'] ?? null]) ? $header['logo_size'] : 'small',
                 'show_name' => (bool) ($header['show_name'] ?? true),
+                'book_button' => (bool) ($header['book_button'] ?? true),
             ],
             [
                 'heading' => static::cleanColor($colors['heading'] ?? null),

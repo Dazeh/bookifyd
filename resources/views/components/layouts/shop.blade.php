@@ -111,7 +111,9 @@
                             <flux:icon.phone class="size-4" /> {{ $shop->phone }}
                         </a>
                     @endif
-                    <a href="{{ $home }}#services" class="whitespace-nowrap rounded-(--site-radius) bg-(--btn) px-3 py-2 text-sm font-semibold text-(--btn-fg) hover:opacity-90 sm:px-4">Book now</a>
+                    @if ($site->header['book_button'])
+                        <a href="{{ $home }}#services" class="whitespace-nowrap rounded-(--site-radius) bg-(--btn) px-3 py-2 text-sm font-semibold text-(--btn-fg) hover:opacity-90 sm:px-4">Book now</a>
+                    @endif
                     @if ($navLinks || $shop->phone)
                         <button type="button" class="-mr-1 rounded-(--site-radius) p-1.5 text-(--site-muted) hover:text-(--site-text) lg:hidden"
                             x-on:click="menu = ! menu" x-bind:aria-expanded="menu" aria-controls="site-menu" aria-label="Menu">

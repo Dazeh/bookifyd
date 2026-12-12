@@ -1352,6 +1352,7 @@ new #[Title('Website')] class extends Component {
                     @else
                         <flux:text class="text-sm">Add a logo in <flux:link :href="route('dashboard.settings')" wire:navigate>Settings</flux:link> to show it in your header, at the size you like, with or without your business name.</flux:text>
                     @endif
+                    <flux:switch wire:model.live="site.header.book_button" label='Show the "Book now" button' description="Stays at the top of the page as clients scroll. Turn it off if your page already makes booking easy to find." />
                 </div>
 
                 <flux:separator />
