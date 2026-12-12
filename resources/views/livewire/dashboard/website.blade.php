@@ -609,13 +609,20 @@ new #[Title('Website')] class extends Component {
     private function saveDraft(string $mode = 'full', ?string $coalesce = null, bool $remember = true): void
     {
         $before = $this->shop->site(draft: true)->toArray();
-        $this->site = ShopSite::fromArray($this->site, $this->shop)->toArray();
+        $typed = $coalesce ? data_get($this->site, substr($coalesce, 5)) : null;
+        $this->site = $clean = ShopSite::fromArray($this->site, $this->shop)->toArray();
 
-        if ($remember && $before != $this->site) {
+        // Leave the box being typed in as it is, so a pause doesn't eat the space at the end.
+        // The saved copy is still the tidied one.
+        if (is_string($typed) && $typed !== ($tidy = data_get($clean, substr($coalesce, 5))) && is_string($tidy) && trim($typed) === $tidy) {
+            data_set($this->site, substr($coalesce, 5), $typed);
+        }
+
+        if ($remember && $before != $clean) {
             $this->remember($before, $coalesce);
         }
 
-        $this->shop->update(['site_draft' => $this->site]);
+        $this->shop->update(['site_draft' => $clean]);
         unset($this->shop, $this->hasChanges, $this->canUndo, $this->canRedo);
 
         $this->dispatch('site-draft-saved', mode: $mode);

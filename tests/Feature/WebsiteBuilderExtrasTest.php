@@ -507,4 +507,13 @@ class WebsiteBuilderExtrasTest extends TestCase
         $this->assertFalse($this->shop->fresh()->site()->header['book_button']);
         $this->get($this->shop->bookingUrl())->assertOk()->assertDontSee($button, false);
     }
+
+    public function test_a_pause_while_typing_keeps_the_space_at_the_end(): void
+    {
+        $builder = Volt::test('dashboard.website')->call('add', 'announcement')
+            ->set('site.sections.0.settings.text', 'Closed on ');
+
+        $this->assertSame('Closed on ', $builder->get('site')['sections'][0]['settings']['text']);
+        $this->assertSame('Closed on', $this->shop->fresh()->site_draft['sections'][0]['settings']['text']);
+    }
 }
