@@ -146,4 +146,61 @@ class DemoShopTest extends TestCase
         // Still listed under Shops, with its badge.
         $this->get(route('admin.shops'))->assertSee('Show Cuts');
     }
+
+    public function test_owner_admins_can_delete_a_demo_shop_with_its_data_and_photos(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $this->createShop(['is_published' => true]);
+        $this->shop->forceFill(['is_demo' => true, 'billing_exempt' => true, 'logo_path' => 'logos/demo.png'])->save();
+        $public = \Illuminate\Support\Facades\Storage::disk('public');
+        $public->put('logos/demo.png', 'x');
+        $public->put('sites/'.$this->shop->id.'/hero.jpg', 'x');
+        $public->put('services/'.$this->shop->id.'/cut.jpg', 'x');
+        $public->put('logos/other.png', 'x');   // another shop's: left alone
+        app(DemoData::class)->fill($this->shop);
+        $this->assertGreaterThan(0, Booking::where('shop_id', $this->shop->id)->count());
+
+        $admin = User::factory()->create();
+        $admin->forceFill(['is_admin' => true])->save();
+        $this->actingAs($admin);
+
+        // The name has to be typed to confirm.
+        Volt::test('admin.shop', ['shop' => $this->shop])->assertSee('Delete this demo shop')
+            ->set('confirmName', 'Sharp')->call('deleteDemo')->assertHasErrors('confirmName');
+        $this->assertNotNull($this->shop->fresh());
+
+        Volt::test('admin.shop', ['shop' => $this->shop])
+            ->set('confirmName', $this->shop->name)->call('deleteDemo')->assertRedirect(route('admin.shops'));
+
+        $this->assertNull(Shop::find($this->shop->id));
+        $this->assertSame(0, Booking::where('shop_id', $this->shop->id)->count());
+        $this->assertSame(0, Customer::where('shop_id', $this->shop->id)->count());
+        $this->assertNotNull($this->owner->fresh());   // the owner's login stays
+        $public->assertMissing(['logos/demo.png', 'sites/'.$this->shop->id.'/hero.jpg', 'services/'.$this->shop->id.'/cut.jpg']);
+        $public->assertExists('logos/other.png');
+        $this->assertDatabaseHas('activity_log', ['event' => 'admin.shop_deleted', 'description' => 'Deleted the demo shop '.$this->shop->name]);
+        $this->get($this->shop->bookingUrl())->assertNotFound();
+    }
+
+    public function test_real_shops_cannot_be_deleted_this_way(): void
+    {
+        $this->createShop();
+        $admin = User::factory()->create();
+        $admin->forceFill(['is_admin' => true])->save();
+        $this->actingAs($admin);
+
+        Volt::test('admin.shop', ['shop' => $this->shop])->assertDontSee('Delete this demo shop')
+            ->set('confirmName', $this->shop->name)->call('deleteDemo')->assertForbidden();
+        $this->assertNotNull($this->shop->fresh());
+
+        // Support admins can't delete demos either.
+        $this->shop->forceFill(['is_demo' => true])->save();
+        $support = User::factory()->create();
+        $support->forceFill(['is_admin' => true, 'admin_role' => 'support'])->save();
+        $this->actingAs($support);
+        Volt::test('admin.shop', ['shop' => $this->shop])->assertDontSee('Delete this demo shop')
+            ->set('confirmName', $this->shop->name)->call('deleteDemo')->assertForbidden();
+        $this->assertNotNull($this->shop->fresh());
+    }
 }

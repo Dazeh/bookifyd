@@ -22,6 +22,9 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
 
     public string $trialUntil = '';
 
+    /** "Delete demo shop": its name, typed to confirm. */
+    public string $confirmName = '';
+
     // "Give a discount"
     public string $discountType = 'percent';
     public string $discountValue = '';
@@ -97,6 +100,26 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
 
         $made = $demo->fill($this->shop);
         Flux::toast("Added {$made['bookings']} bookings, {$made['clients']} clients and {$made['reviews']} reviews.", variant: 'success');
+    }
+
+    /** Demo shops only, for owner admins: gone for good, with its made-up data and photos. */
+    public function deleteDemo(): void
+    {
+        $this->ownerOnly();
+        abort_unless($this->shop->is_demo, 403);
+
+        if (trim($this->confirmName) !== $this->shop->name) {
+            $this->addError('confirmName', 'Type the name exactly as shown to confirm.');
+
+            return;
+        }
+
+        $name = $this->shop->name;
+        \App\Support\DeleteDemoShop::run($this->shop);
+        ActivityLog::record('admin.shop_deleted', "Deleted the demo shop {$name}");
+
+        session()->flash('status', "{$name} has been deleted.");
+        $this->redirectRoute('admin.shops', navigate: true);
     }
 
     public function clearDemo(\App\Services\DemoData $demo): void
@@ -536,6 +559,18 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
                 </div>
             @endif
 
+            @if ($shop->is_demo && $isOwnerAdmin)
+                <div class="flex flex-wrap items-center justify-between gap-4 py-3">
+                    <div>
+                        <flux:heading>Delete this demo shop</flux:heading>
+                        <flux:text class="text-sm">Removes it for good: its website, services, team, bookings, clients, reviews and photos. Team members' logins stay.</flux:text>
+                    </div>
+                    <flux:modal.trigger name="delete-demo">
+                        <flux:button variant="danger" icon="trash">Delete</flux:button>
+                    </flux:modal.trigger>
+                </div>
+            @endif
+
             <div class="flex flex-wrap items-center justify-between gap-4 py-3">
                 @php($textMode = \App\Support\TextMessages::mode())
                 <div>
@@ -664,6 +699,24 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
             </div>
         </form>
     </flux:modal>
+
+    @if ($shop->is_demo && $isOwnerAdmin)
+        <flux:modal name="delete-demo" class="w-full max-w-md">
+            <form wire:submit="deleteDemo" class="space-y-6">
+                <div>
+                    <flux:heading size="lg">Delete {{ $shop->name }}?</flux:heading>
+                    <flux:text class="mt-2">
+                        This can't be undone. Its website goes offline straight away, and its services, team, made-up bookings, clients, reviews and photos are deleted.
+                    </flux:text>
+                </div>
+                <flux:input wire:model="confirmName" label="Type the shop's name to confirm" :placeholder="$shop->name" autocomplete="off" />
+                <div class="flex justify-end gap-2">
+                    <flux:modal.close><flux:button variant="ghost">Cancel</flux:button></flux:modal.close>
+                    <flux:button type="submit" variant="danger">Delete for good</flux:button>
+                </div>
+            </form>
+        </flux:modal>
+    @endif
 
     <flux:modal name="give-discount" class="w-full max-w-md">
         <form wire:submit="giveDiscount" class="space-y-6">

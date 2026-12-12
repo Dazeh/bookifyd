@@ -81,6 +81,10 @@ new #[Layout('components.layouts.admin'), Title('Shops')] class extends Componen
         </div>
     </div>
 
+    @if (session('status'))
+        <flux:callout variant="success" icon="check-circle" :heading="session('status')" />
+    @endif
+
     <div class="flex flex-wrap gap-3">
         <div class="w-full sm:w-72">
             <flux:input wire:model.live.debounce.300ms="search" icon="magnifying-glass" placeholder="Name, web address, town or owner" />
