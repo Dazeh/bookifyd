@@ -141,6 +141,8 @@ class ShopSite
             'fields' => [
                 'layout' => ['type' => 'select', 'label' => 'Style', 'options' => ['banner' => 'Full-width photo', 'split' => 'Text beside photo', 'centered' => 'Centred text, no photo']],
                 'align' => ['type' => 'select', 'label' => 'Text position', 'options' => ['left' => 'Left', 'center' => 'Centred'], 'layouts' => ['banner']],
+                'eyebrow_show' => ['type' => 'toggle', 'label' => 'Show the small line above the heading', 'default' => true],
+                'eyebrow' => ['type' => 'text', 'label' => 'Small line above the heading', 'max' => 60, 'placeholder' => 'Your type of business and town, e.g. Beauty · Cookstown', 'description' => 'Leave empty to use your type of business and town.'],
                 'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'placeholder' => 'Your business name'],
                 'subheading' => ['type' => 'text', 'label' => 'Subheading', 'max' => 160, 'placeholder' => 'Your tagline'],
                 'button' => ['type' => 'text', 'label' => 'Button text', 'max' => 30, 'default' => 'Book an appointment'],

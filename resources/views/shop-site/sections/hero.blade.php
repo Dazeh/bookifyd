@@ -7,7 +7,10 @@
     $alt = $section['settings']['image_alt'] ?? '';
     $focus = \App\Support\ShopSite::focusPosition($section);
     $centred = ($section['settings']['align'] ?? 'left') === 'center';   // full-width photo only
-    $eyebrow = $shop->typeName('Barbershop').($shop->city ? ' · '.$shop->city : '');
+    // The small line above the heading: the owner's own words, or their type of business and town. They can hide it.
+    $eyebrow = ($section['settings']['eyebrow_show'] ?? true)
+        ? (trim((string) ($section['settings']['eyebrow'] ?? '')) ?: $shop->typeName('Barbershop').($shop->city ? ' · '.$shop->city : ''))
+        : null;
     // "Next free: today, 14:30" beside the button, if the owner has turned it on and something's free soon.
     $nextFree = ($section['settings']['next_free'] ?? false) ? app(\App\Services\AvailabilityService::class)->nextFreeLabel($shop) : null;
     $chip = 'inline-flex items-center gap-2 rounded-(--site-radius) px-4 py-3 text-sm font-medium';
@@ -17,7 +20,9 @@
     <section id="{{ $anchor }}" class="scroll-mt-(--site-header-h-sm) sm:scroll-mt-(--site-header-h)">
         <div class="mx-auto grid max-w-6xl items-center gap-10 px-4 py-16 md:grid-cols-2 md:py-24">
             <div>
-                <p class="text-sm font-medium uppercase tracking-widest text-(--site-muted)">{{ $eyebrow }}</p>
+                @if ($eyebrow)
+                    <p class="text-sm font-medium uppercase tracking-widest text-(--site-muted)">{{ $eyebrow }}</p>
+                @endif
                 <h1 class="site-heading mt-3 text-4xl font-bold sm:text-5xl">{{ $heading }}</h1>
                 @if ($subheading)
                     <p class="mt-4 text-lg text-(--site-muted)">{{ $subheading }}</p>
@@ -48,7 +53,9 @@
 @elseif ($layout === 'centered')
     <section id="{{ $anchor }}" class="scroll-mt-(--site-header-h-sm) sm:scroll-mt-(--site-header-h)">
         <div class="mx-auto max-w-3xl px-4 py-24 text-center sm:py-32">
-            <p class="text-sm font-medium uppercase tracking-widest text-(--site-muted)">{{ $eyebrow }}</p>
+            @if ($eyebrow)
+                <p class="text-sm font-medium uppercase tracking-widest text-(--site-muted)">{{ $eyebrow }}</p>
+            @endif
             <h1 class="site-heading mt-4 text-5xl font-bold sm:text-6xl">{{ $heading }}</h1>
             @if ($subheading)
                 <p class="mx-auto mt-5 max-w-xl text-lg text-(--site-muted)">{{ $subheading }}</p>
@@ -72,7 +79,9 @@
         @endif
 
         <div @class(['mx-auto max-w-6xl px-4 py-24 sm:py-32', 'text-center' => $centred])>
-            <p class="text-sm font-medium uppercase tracking-widest text-white/70">{{ $eyebrow }}</p>
+            @if ($eyebrow)
+                <p class="text-sm font-medium uppercase tracking-widest text-white/70">{{ $eyebrow }}</p>
+            @endif
             <h1 @class(['site-heading mt-3 max-w-3xl text-4xl font-bold sm:text-6xl', 'mx-auto' => $centred])>{{ $heading }}</h1>
             @if ($subheading)
                 <p @class(['mt-4 max-w-2xl text-lg text-white/80 sm:text-xl', 'mx-auto' => $centred])>{{ $subheading }}</p>

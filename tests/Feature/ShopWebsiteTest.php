@@ -157,6 +157,29 @@ class ShopWebsiteTest extends TestCase
         $this->get($this->shop->bookingUrl())->assertDontSee('Next free:');
     }
 
+    public function test_the_small_line_above_the_banner_heading_can_be_changed_or_hidden(): void
+    {
+        $this->shop->update(['business_type' => 'beauty', 'city' => 'Cookstown']);
+        $hero = function (array $settings) {
+            $site = $this->shop->site()->toArray();
+            foreach ($site['sections'] as &$section) {
+                if ($section['type'] === 'hero') {
+                    $section['settings'] = $settings + $section['settings'];
+                }
+            }
+            $this->shop->update(['site' => $site]);
+        };
+
+        $default = $this->shop->fresh()->typeName().' · Cookstown';   // e.g. "Beauty · Cookstown"
+        $this->get($this->shop->bookingUrl())->assertOk()->assertSee($default);
+
+        $hero(['eyebrow' => 'Wigs & bridal hair']);
+        $this->get($this->shop->bookingUrl())->assertSee('Wigs &amp; bridal hair', false)->assertDontSee($default);
+
+        $hero(['eyebrow_show' => false]);
+        $this->get($this->shop->bookingUrl())->assertDontSee('Wigs &amp; bridal hair', false)->assertDontSee($default);
+    }
+
     public function test_the_services_list_can_show_each_services_next_free_time(): void
     {
         $turnOn = function (bool $on) {
