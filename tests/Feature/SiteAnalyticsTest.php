@@ -27,14 +27,14 @@ class SiteAnalyticsTest extends TestCase
 
     private const BROWSER = ['Accept' => 'text/html,application/xhtml+xml,*/*;q=0.8', 'Accept-Language' => 'en-GB,en;q=0.9'];
 
-    /** Open the page as a browser does: load it, then (once its JavaScript runs) the follow-up call. */
+    /** Open the page as a browser does: load it, then (once the person scrolls, taps or moves the mouse) the follow-up call. */
     private function visit(string $ua = self::PHONE, array $headers = [], array $query = [], bool $runsJavaScript = true): void
     {
         $headers = ['User-Agent' => $ua] + $headers + self::BROWSER;
         $html = $this->withHeaders($headers)->get($this->shop->bookingUrl($query))->assertOk()->getContent();
         $this->flushHeaders();
 
-        if ($runsJavaScript && str_contains($html, 'wire:init="countVisit"')) {
+        if ($runsJavaScript && str_contains($html, '$wire.countVisit()')) {
             preg_match('/wire:snapshot="([^"]+)"/', $html, $m);
             $this->withHeaders(['User-Agent' => $ua, 'X-Livewire' => '1'] + $headers)
                 ->postJson(app('livewire')->getUpdateUri(), ['components' => [[
@@ -132,7 +132,9 @@ class SiteAnalyticsTest extends TestCase
 
         $this->withHeaders(['User-Agent' => self::PHONE] + self::BROWSER);
         $html = $this->get($this->shop->serviceUrl($this->haircut))->assertOk()->getContent();
-        $this->assertStringContainsString('wire:init="countVisit"', $html);
+        $this->assertStringContainsString('$wire.countVisit()', $html);
+        $this->assertStringContainsString('navigator.webdriver', $html);   // never for a browser a program drives
+        $this->assertStringContainsString("'scroll', 'wheel', 'pointerdown', 'pointermove', 'touchstart', 'keydown'", $html);   // only once they do something
     }
 
     public function test_daily_totals_are_kept_after_old_visits_are_cleared(): void

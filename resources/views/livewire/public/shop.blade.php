@@ -72,7 +72,9 @@ new #[Layout('components.layouts.shop')] class extends Component {
 
     /**
      * The visit waiting to be counted: ['source' => ..., 'kinds' => ['view', ...]]. It's counted by
-     * countVisit() once the page has loaded in the browser, so bots that don't run JavaScript aren't.
+     * countVisit() once someone in the browser scrolls, taps, clicks, moves the mouse or presses a key.
+     * Bots, link checkers (email scanners, Instagram's) and automated browsers load the page and leave
+     * without doing any of that, so they aren't counted.
      */
     #[Locked]
     public ?array $pendingVisit = null;
@@ -125,7 +127,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
         $this->opening = false;
     }
 
-    /** Sent by the browser once the page has loaded (wire:init): counts the visit. */
+    /** Sent by the browser once the visitor first does something on the page: counts the visit. */
     #[\Livewire\Attributes\Renderless]
     public function countVisit(): void
     {
@@ -747,7 +749,12 @@ new #[Layout('components.layouts.shop')] class extends Component {
     }
 }; ?>
 
-<div @if ($pendingVisit) wire:init="countVisit" @endif>
+{{-- Count the visit on the first sign of a person, never for a browser a program is driving (navigator.webdriver). --}}
+<div @if ($pendingVisit) x-data x-init="if (! navigator.webdriver) {
+        const events = ['scroll', 'wheel', 'pointerdown', 'pointermove', 'touchstart', 'keydown'];
+        const count = () => { events.forEach((e) => window.removeEventListener(e, count, true)); $wire.countVisit(); };
+        events.forEach((e) => window.addEventListener(e, count, { capture: true, passive: true }));
+    }" @endif>
     @if ($step === 'services')
         {{-- The owner's sections, in the order they arranged them in the website builder. --}}
         @foreach ($this->site->visibleSections() as $section)
