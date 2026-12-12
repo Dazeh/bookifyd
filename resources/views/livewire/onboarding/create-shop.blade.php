@@ -360,6 +360,10 @@ new #[Layout('components.layouts.onboarding'), Title('Set up your business')] cl
     $trialDays = (int) config('billing.trial_days') + ($this->invitedBy ? (int) config('billing.referral_bonus_days') : 0);
     $steps = $this::STEPS;
     $total = count($steps);
+    // Chosen cards in the brand purple (Flux's own accent is near-black here), as before steps.
+    $picked = 'data-checked:border-brand! data-checked:bg-mist! data-checked:ring-1 data-checked:ring-brand data-checked:after:bg-transparent!'
+        .' dark:data-checked:border-brand-light! dark:data-checked:bg-brand/10! dark:data-checked:ring-brand-light'
+        .' [&[data-checked]_[data-flux-icon]]:text-brand! dark:[&[data-checked]_[data-flux-icon]]:text-brand-light!';
     $days = [1 => 'Monday', 2 => 'Tuesday', 3 => 'Wednesday', 4 => 'Thursday', 5 => 'Friday', 6 => 'Saturday', 0 => 'Sunday'];
 @endphp
 
@@ -414,7 +418,7 @@ new #[Layout('components.layouts.onboarding'), Title('Set up your business')] cl
                         <flux:input wire:model="name" label="Business name" placeholder="e.g. Sharp Fade Barbers" required autofocus />
                         <flux:radio.group wire:model.live="business_type" label="What kind of business is it?" variant="cards" :indicator="false" class="grid grid-cols-2 gap-3 sm:grid-cols-3">
                             @foreach (\App\Models\BusinessType::names() as $value => $label)
-                                <flux:radio :value="$value" :label="$label" />
+                                <flux:radio :value="$value" :label="$label" :class="$picked" />
                             @endforeach
                         </flux:radio.group>
                     </div>
@@ -437,7 +441,7 @@ new #[Layout('components.layouts.onboarding'), Title('Set up your business')] cl
                     {{-- Flux's own radio cards (like the business type above): reliable to click and keyboard-friendly. --}}
                     <flux:radio.group wire:model.live="template" variant="cards" :indicator="false" aria-label="Starter menu" class="mt-8 grid gap-3 sm:grid-cols-2">
                         @foreach ($this->templates as $key => $menu)
-                            <flux:radio wire:key="tpl-{{ $key }}" :value="$key" :icon="$menu['icon']" :label="$menu['label']"
+                            <flux:radio wire:key="tpl-{{ $key }}" :value="$key" :icon="$menu['icon']" :label="$menu['label']" :class="$picked"
                                 :description="$menu['services']
                                     ? implode(', ', array_slice($menu['services'], 0, 3)).(count($menu['services']) > 3 ? ' and '.(count($menu['services']) - 3).' more' : '')
                                     : 'Add your own services'" />
