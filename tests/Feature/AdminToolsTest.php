@@ -302,7 +302,7 @@ class AdminToolsTest extends TestCase
         $this->assertDatabaseHas('activity_log', ['event' => 'admin.settings']);
 
         $newcomer = User::factory()->create();
-        $this->actingAs($newcomer)->get(route('shop.create'))->assertOk()->assertSee("We're not taking new businesses right now");
+        $this->actingAs($newcomer)->get(route('shop.create'))->assertOk()->assertSee("We're not taking new businesses right now", false);
         Volt::test('onboarding.create-shop')->set('name', 'Sneaky Cuts')->call('create')->assertForbidden();
         $this->assertFalse(Shop::where('name', 'Sneaky Cuts')->exists());
     }
