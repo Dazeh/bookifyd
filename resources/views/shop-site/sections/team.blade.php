@@ -8,7 +8,7 @@
         </div>
         <div class="mt-10 flex flex-wrap justify-center gap-8">
             @foreach ($team as $member)
-                <div class="w-full max-w-64 text-center" wire:key="team-{{ $member->id }}">
+                <div class="w-full max-w-64 text-center sm:max-w-48" wire:key="team-{{ $member->id }}">
                     @if ($member->avatarUrl())
                         <img src="{{ $member->avatarUrl() }}" alt="{{ $member->name }}" class="mx-auto size-32 rounded-full object-cover" />
                     @else
