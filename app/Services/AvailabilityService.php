@@ -153,20 +153,33 @@ class AvailabilityService
     }
 
     /**
-     * Which of the given local dates have at least one free slot.
+     * How many free start times each of the given local dates has.
      *
      * @param  CarbonImmutable[]  $dates
-     * @return array<string, bool> "Y-m-d" => has availability
+     * @return array<string, int> "Y-m-d" => free times
      */
-    public function daysWithAvailability(Shop $shop, Service $service, array $dates, ?Staff $staff = null, iterable $extras = []): array
+    public function freeTimesByDay(Shop $shop, Service $service, array $dates, ?Staff $staff = null, iterable $extras = []): array
     {
         $result = [];
 
         foreach ($dates as $date) {
-            $result[$date->format('Y-m-d')] = $this->slots($shop, $service, $date, $staff, extras: $extras) !== [];
+            $result[$date->format('Y-m-d')] = count($this->slots($shop, $service, $date, $staff, extras: $extras));
         }
 
         return $result;
+    }
+
+    /**
+     * How busy a day looks to clients, from its free times: 'lots', 'some' or 'few' (null when full).
+     */
+    public static function heat(int $freeTimes): ?string
+    {
+        return match (true) {
+            $freeTimes <= 0 => null,
+            $freeTimes <= 3 => 'few',
+            $freeTimes <= 8 => 'some',
+            default => 'lots',
+        };
     }
 
     /**

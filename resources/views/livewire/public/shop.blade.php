@@ -43,6 +43,11 @@ new #[Layout('components.layouts.shop')] class extends Component {
 
     public int $weekOffset = 0;
 
+    /** The full month calendar, instead of the week strip. */
+    public bool $showMonth = false;
+
+    public int $monthOffset = 0;
+
     public string $name = '';
     public string $email = '';
     public string $phone = '';
@@ -280,9 +285,15 @@ new #[Layout('components.layouts.shop')] class extends Component {
             }
         }
 
+        return $this->dayInfo($dates);
+    }
+
+    /** Each date's free times, how busy it looks, and whether it's full (and so open for the waitlist). */
+    private function dayInfo(array $dates): array
+    {
         $service = app(AvailabilityService::class);
-        $availability = $this->service
-            ? $service->daysWithAvailability($this->shop, $this->service, $dates, $this->selectedStaff, $this->extras)
+        $free = $this->service
+            ? $service->freeTimesByDay($this->shop, $this->service, $dates, $this->selectedStaff, $this->extras)
             : [];
 
         // Days someone works but every time is taken: "Full", and open for the waitlist.
@@ -293,10 +304,71 @@ new #[Layout('components.layouts.shop')] class extends Component {
             'dow' => $d->format('D'),
             'day' => $d->format('j'),
             'month' => $d->format('M'),
-            'available' => $available = $availability[$d->format('Y-m-d')] ?? false,
+            'available' => $available = ($free[$d->format('Y-m-d')] ?? 0) > 0,
+            'free' => $free[$d->format('Y-m-d')] ?? 0,
+            'heat' => AvailabilityService::heat($free[$d->format('Y-m-d')] ?? 0),   // lots / some / few
             'full' => ! $available && $people->isNotEmpty()
                 && collect($service->workingWindows($this->shop, $people, $d))->flatten(1)->isNotEmpty(),
         ])->all();
+    }
+
+    /** The month calendar: its days (from today to the furthest bookable day), and blanks before the 1st. */
+    #[Computed]
+    public function month(): array
+    {
+        $today = CarbonImmutable::now($this->shop->timezone)->startOfDay();
+        $first = $today->startOfMonth()->addMonths($this->monthOffset);
+        $last = $today->addDays($this->shop->max_advance_days);
+
+        $bookable = [];
+        for ($d = $first; $d->month === $first->month; $d = $d->addDay()) {
+            if ($d->gte($today) && $d->lte($last)) {
+                $bookable[] = $d;
+            }
+        }
+        $info = collect($this->dayInfo($bookable))->keyBy('date');
+
+        $days = [];
+        for ($d = $first; $d->month === $first->month; $d = $d->addDay()) {
+            $days[] = $info[$d->format('Y-m-d')] ?? ['date' => $d->format('Y-m-d'), 'day' => $d->format('j'), 'available' => false, 'full' => false, 'heat' => null, 'free' => 0];
+        }
+
+        return [
+            'label' => $first->format('F Y'),
+            'blanks' => $first->dayOfWeekIso - 1,
+            'days' => $days,
+            'canBack' => $this->monthOffset > 0,
+            'canForward' => $first->addMonth()->lte($last),
+        ];
+    }
+
+    public function openMonth(): void
+    {
+        // Open on the month the week strip is showing.
+        $today = CarbonImmutable::now($this->shop->timezone)->startOfDay();
+        $shown = $today->addDays($this->weekOffset * 7);
+        $this->monthOffset = ($shown->year - $today->year) * 12 + $shown->month - $today->month;
+        $this->showMonth = true;
+        unset($this->month);
+    }
+
+    public function changeMonth(int $delta): void
+    {
+        $this->monthOffset = max(0, $this->monthOffset + $delta);
+        unset($this->month);
+    }
+
+    /** A day picked on the month calendar: back to the week strip, on that day's week. */
+    public function pickDay(string $date): void
+    {
+        $today = CarbonImmutable::now($this->shop->timezone)->startOfDay();
+        $day = CarbonImmutable::parse($date, $this->shop->timezone)->startOfDay();
+        abort_unless($day->gte($today) && $day->lte($today->addDays($this->shop->max_advance_days)), 404);
+
+        $this->weekOffset = intdiv((int) $today->diffInDays($day), 7);
+        $this->showMonth = false;
+        unset($this->days);
+        $this->selectDate($day->format('Y-m-d'));
     }
 
     #[Computed]
@@ -867,18 +939,67 @@ new #[Layout('components.layouts.shop')] class extends Component {
                     <div class="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
                         <h2 class="site-heading text-xl font-semibold">Select a date and time</h2>
                         <div class="-mr-2 flex items-center gap-1">
-                            <span class="mr-1 text-sm font-medium text-(--site-muted)">{{ $this->stripMonth }}</span>
-                            <flux:button size="sm" variant="ghost" icon="chevron-left" wire:click="changeWeek(-1)" :disabled="$weekOffset === 0" aria-label="Previous week" />
-                            <flux:button size="sm" variant="ghost" icon="chevron-right" wire:click="changeWeek(1)" :disabled="! $this->canGoForward" aria-label="Next week" />
+                            @if ($showMonth)
+                                <span class="mr-1 text-sm font-medium text-(--site-muted)">{{ $this->month['label'] }}</span>
+                                <flux:button size="sm" variant="ghost" icon="chevron-left" wire:click="changeMonth(-1)" :disabled="! $this->month['canBack']" aria-label="Previous month" />
+                                <flux:button size="sm" variant="ghost" icon="chevron-right" wire:click="changeMonth(1)" :disabled="! $this->month['canForward']" aria-label="Next month" />
+                                <flux:button size="sm" variant="ghost" icon="view-columns" wire:click="$set('showMonth', false)">Week</flux:button>
+                            @else
+                                <span class="mr-1 text-sm font-medium text-(--site-muted)">{{ $this->stripMonth }}</span>
+                                <flux:button size="sm" variant="ghost" icon="chevron-left" wire:click="changeWeek(-1)" :disabled="$weekOffset === 0" aria-label="Previous week" />
+                                <flux:button size="sm" variant="ghost" icon="chevron-right" wire:click="changeWeek(1)" :disabled="! $this->canGoForward" aria-label="Next week" />
+                                <flux:button size="sm" variant="ghost" icon="calendar-days" wire:click="openMonth">Month</flux:button>
+                            @endif
                         </div>
                     </div>
 
+                    @if ($showMonth)
+                        {{-- The whole month: pick any day, then back to that week's times. --}}
+                        <div class="mb-6" wire:loading.class="opacity-50" wire:target="changeMonth,openMonth">
+                            <div class="mb-1 grid grid-cols-7 gap-1 text-center text-[11px] font-medium uppercase tracking-wide text-(--site-muted) sm:gap-2 sm:text-xs" aria-hidden="true">
+                                @foreach (['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as $dow)
+                                    <span>{{ $dow }}</span>
+                                @endforeach
+                            </div>
+                            <div class="grid grid-cols-7 gap-1 sm:gap-2">
+                                @for ($i = 0; $i < $this->month['blanks']; $i++)
+                                    <span></span>
+                                @endfor
+                                @foreach ($this->month['days'] as $day)
+                                    @php($pickable = $day['available'] || ($day['full'] && $shop->waitlist_enabled))
+                                    <button type="button" wire:key="month-{{ $day['date'] }}" wire:click="pickDay('{{ $day['date'] }}')" @disabled(! $pickable)
+                                        aria-label="{{ \Carbon\CarbonImmutable::parse($day['date'])->format('l j F') }}{{ ! $day['available'] && $pickable ? ', fully booked' : '' }}{{ $day['heat'] === 'few' ? ', only a few times left' : '' }}"
+                                        @class([
+                                            'flex aspect-square min-w-0 flex-col items-center justify-center gap-1 rounded-(--site-radius) border text-sm font-semibold transition sm:aspect-auto sm:py-2.5',
+                                            'border-(--brand) bg-(--brand) text-(--brand-fg)' => $date === $day['date'],
+                                            'border-(--site-border) bg-(--site-bg) hover:border-(--brand)' => $date !== $day['date'] && $day['available'],
+                                            'border-dashed border-(--site-border) text-(--site-muted) hover:border-(--brand)' => $date !== $day['date'] && ! $day['available'] && $pickable,
+                                            'cursor-not-allowed border-transparent text-(--site-muted) opacity-40' => ! $pickable,
+                                        ])>
+                                        <span @class(['line-through' => ! $pickable])>{{ $day['day'] }}</span>
+                                        <span class="flex h-1.5 items-center">
+                                            @if ($day['heat'])
+                                                <span @class([
+                                                    'h-1.5 w-4 rounded-full',
+                                                    'bg-emerald-500' => $day['heat'] === 'lots',
+                                                    'bg-amber-400' => $day['heat'] === 'some',
+                                                    'bg-red-500' => $day['heat'] === 'few',
+                                                ])></span>
+                                            @elseif (! $day['available'] && $pickable)
+                                                <span class="text-[10px] font-normal leading-none">Full</span>
+                                            @endif
+                                        </span>
+                                    </button>
+                                @endforeach
+                            </div>
+                        </div>
+                    @else
                     <div class="mb-6 grid grid-cols-7 gap-1 sm:gap-2">
                         @foreach ($this->days as $day)
                             {{-- A full day can still be picked, to join its waitlist. --}}
                             @php($pickable = $day['available'] || ($day['full'] && $shop->waitlist_enabled))
                             <button type="button" wire:key="day-{{ $day['date'] }}" wire:click="selectDate('{{ $day['date'] }}')" @disabled(! $pickable)
-                                aria-label="{{ \Carbon\CarbonImmutable::parse($day['date'])->format('l j F') }}{{ ! $day['available'] && $pickable ? ', fully booked' : '' }}"
+                                aria-label="{{ \Carbon\CarbonImmutable::parse($day['date'])->format('l j F') }}{{ ! $day['available'] && $pickable ? ', fully booked' : '' }}{{ $day['heat'] === 'few' ? ', only a few times left' : '' }}"
                                 @class([
                                     'flex min-w-0 flex-col items-center rounded-(--site-radius) border px-0.5 py-2 transition sm:py-2.5',
                                     'border-(--brand) bg-(--brand) text-(--brand-fg)' => $date === $day['date'],
@@ -888,10 +1009,34 @@ new #[Layout('components.layouts.shop')] class extends Component {
                                 ])>
                                 <span class="text-[11px] font-medium uppercase tracking-wide opacity-75 sm:text-xs">{{ $day['dow'] }}</span>
                                 <span @class(['text-lg font-semibold leading-tight sm:text-xl', 'line-through' => ! $pickable])>{{ $day['day'] }}</span>
-                                <span class="h-4 text-[10px] leading-4 sm:text-xs">{{ ! $day['available'] && $pickable ? 'Full' : '' }}</span>
+                                <span class="flex h-4 items-center text-[10px] leading-4 sm:text-xs">
+                                    @if (! $day['available'] && $pickable)
+                                        Full
+                                    @elseif ($day['heat'])
+                                        {{-- How busy the day is: green plenty, amber filling up, red only a few left. --}}
+                                        <span @class([
+                                            'h-1.5 w-5 rounded-full ring-1 sm:w-6',
+                                            'ring-white/70' => $date === $day['date'],
+                                            'ring-transparent' => $date !== $day['date'],
+                                            'bg-emerald-500' => $day['heat'] === 'lots',
+                                            'bg-amber-400' => $day['heat'] === 'some',
+                                            'bg-red-500' => $day['heat'] === 'few',
+                                        ]) title="{{ ['lots' => 'Lots of times free', 'some' => 'Filling up', 'few' => 'Only a few times left'][$day['heat']] }}"></span>
+                                    @endif
+                                </span>
                             </button>
                         @endforeach
                     </div>
+
+                    @endif
+
+                    @if (collect($showMonth ? $this->month['days'] : $this->days)->contains(fn ($d) => $d['heat']))
+                        <div class="-mt-4 mb-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-(--site-muted)" aria-hidden="true">
+                            <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-4 rounded-full bg-emerald-500"></span> Lots free</span>
+                            <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-4 rounded-full bg-amber-400"></span> Filling up</span>
+                            <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-4 rounded-full bg-red-500"></span> Few left</span>
+                        </div>
+                    @endif
 
                     <flux:error name="time" class="mb-4" />
 
