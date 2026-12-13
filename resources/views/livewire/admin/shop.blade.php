@@ -12,10 +12,18 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Validate;
 use Livewire\Volt\Component;
+use Livewire\WithFileUploads;
 
 new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component {
+    use WithFileUploads;
+
     #[Locked]
     public Shop $shop;
+
+    // "Website design": copy it to another shop, or bring one in from an exported file.
+    public string $copyTo = '';
+
+    public $importFile = null;
 
     #[Validate('nullable|string|max:500')]
     public string $reason = '';
@@ -120,6 +128,44 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
 
         session()->flash('status', "{$name} has been deleted.");
         $this->redirectRoute('admin.shops', navigate: true);
+    }
+
+    /** The website design as a .zip, to import into another shop (here or on another copy of the site). */
+    public function exportDesign()
+    {
+        $path = \App\Support\SiteTransfer::export($this->shop);
+        ActivityLog::record('admin.site_exported', 'Exported the website design', $this->shop);
+
+        return response()->download($path, \Illuminate\Support\Str::slug($this->shop->name).'-website.zip')->deleteFileAfterSend();
+    }
+
+    /** Put this shop's design into another shop's draft. Their live site doesn't change until they publish. */
+    public function copyDesign(): void
+    {
+        $this->ownerOnly();
+        $this->validate(['copyTo' => ['required', 'integer', 'exists:shops,id', 'not_in:'.$this->shop->id]], ['copyTo.required' => 'Choose a shop to copy it to.']);
+
+        $to = Shop::findOrFail($this->copyTo);
+        \App\Support\SiteTransfer::copy($this->shop, $to);
+        ActivityLog::record('admin.site_copied', "Copied the website design from {$this->shop->name}", $to);
+
+        $this->reset('copyTo');
+        Flux::modal('copy-design')->close();
+        Flux::toast(heading: 'Design copied', text: "It's in {$to->name}'s website builder as unpublished changes. Publish it there when it looks right.", variant: 'success');
+    }
+
+    /** Bring in a design exported from another shop, as this shop's unpublished changes. */
+    public function importDesign(): void
+    {
+        $this->ownerOnly();
+        $this->validate(['importFile' => ['required', 'file', 'max:12288']], ['importFile.required' => 'Choose a design file (.zip) to import.', 'importFile.max' => 'That file is over 12 MB.']);
+
+        \App\Support\SiteTransfer::import($this->importFile->getRealPath(), $this->shop);
+        ActivityLog::record('admin.site_imported', 'Imported a website design from a file', $this->shop);
+
+        $this->reset('importFile');
+        Flux::modal('import-design')->close();
+        Flux::toast(heading: 'Design imported', text: 'It\'s in the website builder as unpublished changes. Publish it there when it looks right.', variant: 'success');
     }
 
     public function clearDemo(\App\Services\DemoData $demo): void
@@ -300,6 +346,7 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
             'currencySymbol' => ['gbp' => '£', 'eur' => '€', 'usd' => '$'][$prices['currency'] ?? 'gbp'] ?? strtoupper($prices['currency']),
             'team' => $shop->staff()->with('user')->get(),
             'isOwnerAdmin' => auth()->user()->isAdminOwner(),
+            'otherShops' => auth()->user()->isAdminOwner() ? Shop::whereKeyNot($shop->id)->orderBy('name')->get(['id', 'name', 'is_demo']) : collect(),
             'hasDemoData' => app(\App\Services\DemoData::class)->hasDemoData($shop),
             'gaps' => $shop->setupGaps(),
             'flags' => $shop->qualityFlags(),
@@ -519,6 +566,24 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
 
             <div class="flex flex-wrap items-center justify-between gap-4 py-3">
                 <div>
+                    <flux:heading>Website design</flux:heading>
+                    <flux:text class="text-sm">Move this shop's look, sections, text and website photos to another shop, as unpublished changes there. Its reviews, figures, map pin and search text stay behind.</flux:text>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <flux:button icon="arrow-down-tray" wire:click="exportDesign">Export</flux:button>
+                    @if ($isOwnerAdmin)
+                        <flux:modal.trigger name="copy-design">
+                            <flux:button icon="document-duplicate">Copy to…</flux:button>
+                        </flux:modal.trigger>
+                        <flux:modal.trigger name="import-design">
+                            <flux:button icon="arrow-up-tray">Import…</flux:button>
+                        </flux:modal.trigger>
+                    @endif
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-4 py-3">
+                <div>
                     <flux:heading>Free account</flux:heading>
                     <flux:text class="text-sm">{{ $shop->billing_exempt ? 'Never asked to pay. Good for friends, partners and testing.' : 'Pays the normal subscription.' }}</flux:text>
                 </div>
@@ -699,6 +764,40 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
             </div>
         </form>
     </flux:modal>
+
+    @if ($isOwnerAdmin)
+        <flux:modal name="copy-design" class="w-full max-w-md">
+            <form wire:submit="copyDesign" class="space-y-6">
+                <div>
+                    <flux:heading size="lg">Copy this design to another shop</flux:heading>
+                    <flux:text class="mt-2">It replaces any unpublished changes in that shop's website builder. Their live website stays as it is until someone publishes.</flux:text>
+                </div>
+                <flux:select wire:model="copyTo" label="Copy to" placeholder="Choose a shop…">
+                    @foreach ($otherShops as $other)
+                        <flux:select.option :value="$other->id">{{ $other->name }}{{ $other->is_demo ? ' (demo)' : '' }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+                <div class="flex justify-end gap-2">
+                    <flux:modal.close><flux:button variant="ghost">Cancel</flux:button></flux:modal.close>
+                    <flux:button type="submit" variant="primary">Copy design</flux:button>
+                </div>
+            </form>
+        </flux:modal>
+
+        <flux:modal name="import-design" class="w-full max-w-md">
+            <form wire:submit="importDesign" class="space-y-6">
+                <div>
+                    <flux:heading size="lg">Import a website design</flux:heading>
+                    <flux:text class="mt-2">Use a file from Export on another shop. It replaces any unpublished changes in {{ $shop->name }}'s website builder; the live website stays as it is until someone publishes.</flux:text>
+                </div>
+                <flux:input type="file" wire:model="importFile" accept=".zip" label="Design file (.zip)" />
+                <div class="flex justify-end gap-2">
+                    <flux:modal.close><flux:button variant="ghost">Cancel</flux:button></flux:modal.close>
+                    <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="importFile,importDesign">Import design</flux:button>
+                </div>
+            </form>
+        </flux:modal>
+    @endif
 
     @if ($shop->is_demo && $isOwnerAdmin)
         <flux:modal name="delete-demo" class="w-full max-w-md">
