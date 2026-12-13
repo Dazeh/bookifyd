@@ -88,4 +88,45 @@ class SiteDesignerTest extends TestCase
 
         $this->get(route('dashboard.website'))->assertOk()->assertSee('Design it for me');
     }
+
+    public function test_every_look_uses_real_templates_fonts_banners_and_sections(): void
+    {
+        $looks = (new \ReflectionClassConstant(SiteDesigner::class, 'LOOKS'))->getValue();
+        $copy = (new \ReflectionClassConstant(SiteDesigner::class, 'COPY'))->getValue();
+
+        foreach ($looks as $sector => $set) {
+            $this->assertGreaterThanOrEqual(10, count($set), $sector);
+            $this->assertSame(count($set), count(array_unique(array_map(fn ($l) => $l[0].$l[1], $set))), "$sector has a repeated look");
+            $this->assertEqualsCanonicalizing(['tagline', 'button', 'about_heading', 'about', 'services', 'team', 'gallery', 'reviews', 'cta', 'faq'], array_keys($copy[$sector]));
+
+            foreach ($set as [$template, $brand, $heading, $body, $hero, $sections]) {
+                $this->assertArrayHasKey($template, ShopSite::TEMPLATES);
+                $this->assertMatchesRegularExpression('/^#[0-9a-f]{6}$/', $brand);
+                foreach ([$heading, $body] as $font) {
+                    $this->assertTrue($font === '' || isset(ShopSite::FONTS[$font]), "$sector: unknown font $font");
+                }
+                $this->assertArrayHasKey($hero, ShopSite::HERO_STYLES);
+                $this->assertContains('services', $sections);
+                foreach ($sections as $type) {
+                    $this->assertArrayHasKey($type, ShopSite::SECTIONS);
+                }
+            }
+        }
+    }
+
+    public function test_backgrounds_vary_but_stay_allowed(): void
+    {
+        $this->createShop(['business_type' => 'hair_salon']);
+        $current = ShopSite::defaultFor($this->shop)->toArray();
+
+        $seen = [];
+        foreach (range(1, 40) as $ignored) {
+            $raw = SiteDesigner::design($this->shop, $current);
+            $clean = ShopSite::fromArray($raw, $this->shop)->toArray();
+            $this->assertSame(array_column(array_column($raw['sections'], 'options'), 'background'), array_column(array_column($clean['sections'], 'options'), 'background'));
+            $seen[] = implode(',', array_column(array_column($clean['sections'], 'options'), 'background'));
+        }
+
+        $this->assertGreaterThan(1, count(array_unique($seen)));
+    }
 }
