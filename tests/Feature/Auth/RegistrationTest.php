@@ -15,7 +15,8 @@ class RegistrationTest extends TestCase
         $this->get('/register')
             ->assertStatus(200)
             ->assertSee("I'm booking an appointment", false)
-            ->assertSee('I run a business');
+            ->assertSee('I run a business')
+            ->assertSee('<title>Sign up · '.config('app.name').'</title>', false);
     }
 
     public function test_registration_screen_can_preselect_business(): void
