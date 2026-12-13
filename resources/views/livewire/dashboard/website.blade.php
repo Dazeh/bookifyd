@@ -518,6 +518,19 @@ new #[Title('Website')] class extends Component {
         $this->saveDraft();
     }
 
+    /**
+     * A whole fresh design for the shop's type of business: look, sections and wording.
+     * Their photos and words come along, and it can be undone.
+     */
+    public function designForMe(): void
+    {
+        $this->site = \App\Support\SiteDesigner::design($this->shop, $this->site);
+        $this->editing = null;
+        $this->saveDraft();
+
+        Flux::toast(heading: 'A fresh design, made for you', text: 'Not quite right? Press it again for another, or Undo to go back.');
+    }
+
     /* ------------------------------------------------------------ undo & history */
 
     public function undo(): void
@@ -784,6 +797,13 @@ new #[Title('Website')] class extends Component {
             <flux:button size="sm" variant="ghost" icon="arrow-uturn-left" wire:click="undo" :disabled="! $this->canUndo" aria-label="Undo" title="Undo" />
             <flux:button size="sm" variant="ghost" icon="arrow-uturn-right" wire:click="redo" :disabled="! $this->canRedo" aria-label="Redo" title="Redo" />
         </div>
+        <button type="button" wire:click="designForMe" wire:loading.attr="disabled" wire:target="designForMe"
+            title="A whole new design for your type of business. Your photos and words are kept, and you can undo it."
+            class="group inline-flex h-8 items-center gap-1.5 rounded-lg bg-linear-to-r from-violet-600 via-fuchsia-500 to-pink-500 px-3 text-sm font-medium text-white shadow-sm shadow-fuchsia-500/30 transition hover:brightness-110 disabled:opacity-80">
+            <flux:icon.sparkles variant="micro" class="transition group-hover:rotate-12" wire:loading.class="animate-spin" wire:target="designForMe" />
+            <span wire:loading.remove wire:target="designForMe">Design it for me</span>
+            <span wire:loading wire:target="designForMe">Designing…</span>
+        </button>
         <flux:button size="sm" variant="ghost" icon="clock" wire:click="$set('showHistory', true)">History</flux:button>
         @if ($this->shop->is_published)
             <flux:button size="sm" variant="ghost" icon="arrow-top-right-on-square" :href="$this->shop->bookingUrl()" target="_blank">View live site</flux:button>
@@ -1299,8 +1319,8 @@ new #[Title('Website')] class extends Component {
                 <flux:button icon="plus" class="w-full" x-on:click="$wire.set('showAdd', true)">Add a section</flux:button>
 
             @elseif ($tab === 'style')
-                <div class="space-y-3">
-                    <flux:heading>Template</flux:heading>
+                <div class="rounded-xl p-4 bg-zinc-100 dark:bg-white/5 space-y-3">
+                    <flux:heading size="lg">Template</flux:heading>
                     <flux:text class="text-sm">Changes fonts, colours and layout. Your sections and text stay as they are, and so does your brand colour if you've picked your own.</flux:text>
                     <div class="grid grid-cols-2 gap-3">
                         @foreach (ShopSite::TEMPLATES as $key => $template)
@@ -1327,10 +1347,8 @@ new #[Title('Website')] class extends Component {
                     </div>
                 </div>
 
-                <flux:separator />
-
-                <div class="space-y-2">
-                    <flux:heading>Brand colour</flux:heading>
+                <div class="rounded-xl p-4 border border-zinc-200 dark:border-zinc-700 space-y-2">
+                    <flux:heading size="lg">Brand colour</flux:heading>
                     <div class="flex items-center gap-3">
                         <input type="color" wire:model.live.debounce.300ms="site.brand_color" class="h-10 w-14 cursor-pointer rounded-md border border-zinc-200 bg-white p-1 dark:border-zinc-700" />
                         <span class="font-mono text-sm text-zinc-500">{{ $site['brand_color'] }}</span>
@@ -1341,10 +1359,8 @@ new #[Title('Website')] class extends Component {
                     @endif
                 </div>
 
-                <flux:separator />
-
-                <div class="space-y-3">
-                    <flux:heading>Header</flux:heading>
+                <div class="rounded-xl p-4 bg-zinc-100 dark:bg-white/5 space-y-3">
+                    <flux:heading size="lg">Header</flux:heading>
                     @if ($this->shop->logoUrl())
                         <flux:radio.group wire:model.live="site.header.logo_size" label="Logo size" variant="segmented" size="sm">
                             @foreach (ShopSite::LOGO_SIZES as $sizeKey => [$sizeLabel])
@@ -1362,10 +1378,8 @@ new #[Title('Website')] class extends Component {
                     <flux:switch wire:model.live="site.header.book_button" label='Show the "Book now" button' description="Stays at the top of the page as clients scroll. Turn it off if your page already makes booking easy to find." />
                 </div>
 
-                <flux:separator />
-
-                <div class="space-y-3">
-                    <flux:heading>Fonts</flux:heading>
+                <div class="rounded-xl p-4 border border-zinc-200 dark:border-zinc-700 space-y-3">
+                    <flux:heading size="lg">Fonts</flux:heading>
                     @foreach (['heading' => 'Headings', 'body' => 'Body text'] as $role => $roleLabel)
                         <flux:select wire:model.live="site.fonts.{{ $role }}" :label="$roleLabel">
                             <flux:select.option value="">Template's font ({{ ShopSite::TEMPLATES[$site['template']]['fonts'][$role] }})</flux:select.option>
@@ -1385,10 +1399,8 @@ new #[Title('Website')] class extends Component {
                     </div>
                 </div>
 
-                <flux:separator />
-
-                <div class="space-y-3">
-                    <flux:heading>Font colours</flux:heading>
+                <div class="rounded-xl p-4 bg-zinc-100 dark:bg-white/5 space-y-3">
+                    <flux:heading size="lg">Font colours</flux:heading>
                     @php($siteBg = $draft->templateConfig()['palette']['bg'])
                     @foreach (['heading' => ['Headings', $draft->headingColor()], 'text' => ['Body text', $draft->textColor()]] as $colorRole => [$colorLabel, $colorNow])
                         <div class="flex items-center justify-between gap-3">
@@ -1418,10 +1430,8 @@ new #[Title('Website')] class extends Component {
                     <flux:text class="text-sm">Photo banners and brand-coloured strips keep their own text colours so they stay readable.</flux:text>
                 </div>
 
-                <flux:separator />
-
-                <div class="space-y-3">
-                    <flux:heading>Button colours</flux:heading>
+                <div class="rounded-xl p-4 border border-zinc-200 dark:border-zinc-700 space-y-3">
+                    <flux:heading size="lg">Button colours</flux:heading>
                     @foreach (['button' => ['Button', $draft->buttonColor(), 'Brand colour'], 'button_text' => ['Button text', $draft->buttonTextColor(), 'Automatic']] as $colorRole => [$colorLabel, $colorNow, $colorDefault])
                         <div class="flex items-center justify-between gap-3">
                             <div class="min-w-0">
@@ -1449,10 +1459,8 @@ new #[Title('Website')] class extends Component {
                     </div>
                 </div>
 
-                <flux:separator />
-
-                <div class="space-y-2">
-                    <flux:heading>Start over</flux:heading>
+                <div class="rounded-xl p-4 bg-zinc-100 dark:bg-white/5 space-y-2">
+                    <flux:heading size="lg">Start over</flux:heading>
                     <flux:text class="text-sm">Replace your sections with the {{ ShopSite::TEMPLATES[$site['template']]['label'] }} template's starting layout. Text, photos and reviews you've added are removed, but you can undo it.</flux:text>
                     <flux:button size="sm" wire:click="resetToTemplate" wire:confirm="Replace all your sections with the template's starting layout? You can undo this.">Reset sections</flux:button>
                 </div>
@@ -1460,9 +1468,9 @@ new #[Title('Website')] class extends Component {
             @else
                 {{-- Search & sharing --}}
                 @php($host = parse_url($this->shop->bookingUrl(), PHP_URL_HOST))
-                <div class="space-y-3">
+                <div class="rounded-xl p-4 bg-zinc-100 dark:bg-white/5 space-y-3">
                     <div>
-                        <flux:heading>Tracked links</flux:heading>
+                        <flux:heading size="lg">Tracked links</flux:heading>
                         <flux:text class="text-sm">Use these in your bio and posts, and Insights shows how many visitors each one brings. Instagram and TikTok don't say where visitors came from otherwise.</flux:text>
                     </div>
                     @foreach (['instagram' => 'Instagram', 'tiktok' => 'TikTok', 'facebook' => 'Facebook', 'whatsapp' => 'WhatsApp', 'qr' => 'QR code or flyer'] as $ref => $label)
@@ -1477,11 +1485,9 @@ new #[Title('Website')] class extends Component {
                     @endforeach
                 </div>
 
-                <flux:separator />
-
-                <div class="space-y-4">
+                <div class="rounded-xl p-4 border border-zinc-200 dark:border-zinc-700 space-y-4">
                     <div>
-                        <flux:heading>Google</flux:heading>
+                        <flux:heading size="lg">Google</flux:heading>
                         <flux:text class="text-sm">How your site appears in search results. Leave blank to use your business name and tagline.</flux:text>
                     </div>
                     <flux:input wire:model.live.debounce.600ms="site.seo.title" label="Page title" :placeholder="$this->shop->name.' – '.($this->shop->tagline ?: 'Book online')"
@@ -1496,11 +1502,9 @@ new #[Title('Website')] class extends Component {
                     </div>
                 </div>
 
-                <flux:separator />
-
-                <div class="space-y-4">
+                <div class="rounded-xl p-4 bg-zinc-100 dark:bg-white/5 space-y-4">
                     <div>
-                        <flux:heading>Link previews</flux:heading>
+                        <flux:heading size="lg">Link previews</flux:heading>
                         <flux:text class="text-sm">The card people see when your link is shared on WhatsApp, Instagram, Facebook or in a text.</flux:text>
                     </div>
 
@@ -1529,11 +1533,9 @@ new #[Title('Website')] class extends Component {
                     </div>
                 </div>
 
-                <flux:separator />
-
-                <div class="space-y-3">
+                <div class="rounded-xl p-4 border border-zinc-200 dark:border-zinc-700 space-y-3">
                     <div>
-                        <flux:heading>Browser icon</flux:heading>
+                        <flux:heading size="lg">Browser icon</flux:heading>
                         <flux:text class="text-sm">The little picture in the browser tab, and on a phone's home screen if someone saves your site.</flux:text>
                     </div>
 
@@ -1564,9 +1566,7 @@ new #[Title('Website')] class extends Component {
                     </div>
                 </div>
 
-                <flux:separator />
-
-                <div class="flex items-center gap-3">
+                <div class="rounded-xl p-4 bg-zinc-100 dark:bg-white/5 flex items-center gap-3">
                     @if ($this->shop->logoUrl())
                         <img src="{{ $this->shop->logoUrl() }}" alt="" class="size-8 rounded object-cover" />
                     @endif
