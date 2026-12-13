@@ -279,6 +279,22 @@
             </div>
             @break
 
+        @case('memberships')
+            <div class="flex flex-1 flex-col items-center justify-center gap-1.5 px-3 text-center">
+                <div class="{{ $h }} text-[13px]">Memberships</div>
+                <div class="flex gap-1.5">
+                    @foreach (['£35', '£60'] as $price)
+                        <div class="flex w-16 flex-col gap-0.5 rounded-[4px] border border-(--site-border) bg-(--site-surface) p-1 text-left">
+                            <span class="text-[11px] font-bold">{{ $price }}<span class="text-[5px] font-normal"> /month</span></span>
+                            <span class="h-[3px] w-10 rounded bg-current opacity-20"></span>
+                            <span class="h-[3px] w-8 rounded bg-current opacity-20"></span>
+                            <span class="{{ $r }} mt-0.5 bg-(--btn) py-[2px] text-center text-[6px] font-semibold text-(--btn-fg)">Join</span>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+            @break
+
         @case('vouchers')
             <div class="flex flex-1 flex-col items-center justify-center gap-1.5 px-3 text-center">
                 <div class="{{ $h }} text-[13px]">Gift vouchers</div>

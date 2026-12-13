@@ -277,6 +277,15 @@ https://www.tiktok.com/@you/video/…"],
                 'note' => ['type' => 'text', 'label' => 'Small print', 'max' => 160, 'placeholder' => 'e.g. Valid for 12 months.'],
             ],
         ],
+        'memberships' => [
+            'label' => 'Memberships', 'icon' => 'arrow-path-rounded-square', 'multiple' => false, 'required' => false,
+            'backgrounds' => ['plain', 'tinted', 'brand'], 'menu' => 'Memberships',
+            'description' => 'Your monthly memberships, with a button to join. Shows once you have one on sale.',
+            'fields' => [
+                'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'Memberships'],
+                'intro' => ['type' => 'text', 'label' => 'Intro', 'max' => 200, 'default' => 'One monthly price, and your visits are covered. Cancel any time.'],
+            ],
+        ],
         'enquiry' => [
             'label' => 'Enquiry form', 'icon' => 'envelope', 'multiple' => false, 'required' => false,
             'backgrounds' => ['plain', 'tinted'], 'menu' => 'Contact',
@@ -630,6 +639,7 @@ https://www.tiktok.com/@you/video/…"],
             'text' => filled($s['heading'] ?? null) || filled($s['body'] ?? null),
             'stats' => $this->statsFigures($section) !== [] || $this->awards($section) !== [],
             'enquiry' => filled($this->enquiryEmail()),
+            'memberships' => $this->shop->sellsMemberships(),
             default => true,
         };
     }

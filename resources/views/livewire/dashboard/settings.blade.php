@@ -66,6 +66,14 @@ new #[Title('Settings')] class extends Component {
     public bool $review_requests = true;
     public int $rebook_reminder_weeks = 0;
     public bool $waitlist_enabled = true;
+    public bool $tips_enabled = false;
+    public bool $birthday_messages = false;
+    public string $birthday_offer = '';
+
+    /** Questions clients answer when they book: [['question' => ..., 'required' => bool, 'new_only' => bool], ...]. */
+    public array $questions = [];
+
+    public const MAX_QUESTIONS = 5;
 
     public bool $is_published = false;
 
@@ -79,13 +87,14 @@ new #[Title('Settings')] class extends Component {
     {
         $shop = $this->shop;
 
-        foreach (['name', 'slug', 'business_type', 'timezone', 'currency', 'slot_interval', 'min_notice_minutes', 'max_advance_days', 'cancellation_notice_hours', 'allow_staff_selection', 'require_login', 'booking_photos', 'is_published', 'sms_reminders', 'deposit_no_show_threshold', 'review_requests', 'rebook_reminder_weeks', 'waitlist_enabled'] as $field) {
+        foreach (['name', 'slug', 'business_type', 'timezone', 'currency', 'slot_interval', 'min_notice_minutes', 'max_advance_days', 'cancellation_notice_hours', 'allow_staff_selection', 'require_login', 'booking_photos', 'is_published', 'sms_reminders', 'deposit_no_show_threshold', 'review_requests', 'rebook_reminder_weeks', 'waitlist_enabled', 'tips_enabled', 'birthday_messages'] as $field) {
             $this->{$field} = $shop->{$field};
         }
-        foreach (['description', 'phone', 'email', 'address_line1', 'address_line2', 'city', 'postcode', 'tagline', 'instagram_url', 'facebook_url', 'tiktok_url', 'sms_sender'] as $field) {
+        foreach (['description', 'phone', 'email', 'address_line1', 'address_line2', 'city', 'postcode', 'tagline', 'instagram_url', 'facebook_url', 'tiktok_url', 'sms_sender', 'birthday_offer'] as $field) {
             $this->{$field} = (string) $shop->{$field};
         }
 
+        $this->questions = $shop->bookingQuestions();
         $this->deposit_type = $shop->deposit_type->value;
         if ($shop->deposit_type === DepositType::Fixed) {
             $this->deposit_fixed = Money::toMajor($shop->deposit_value);
@@ -176,7 +185,15 @@ new #[Title('Settings')] class extends Component {
             'booking_photos' => ['boolean'],
             'sms_reminders' => ['boolean'],
             'sms_sender' => ['nullable', 'string', 'max:11', 'regex:/^(?=.*[A-Za-z])[A-Za-z0-9 ]+$/'],
-        ], ['sms_sender.regex' => 'Use letters, numbers and spaces only, with at least one letter.']);
+            'questions' => ['array', 'max:'.self::MAX_QUESTIONS],
+            'questions.*.question' => ['nullable', 'string', 'max:160'],
+            'questions.*.required' => ['boolean'],
+            'questions.*.new_only' => ['boolean'],
+        ], ['sms_sender.regex' => 'Use letters, numbers and spaces only, with at least one letter.'], ['questions.*.question' => 'question']);
+
+        $this->questions = collect($this->questions)->filter(fn ($q) => filled(trim($q['question'] ?? '')))
+            ->map(fn ($q) => ['question' => trim($q['question']), 'required' => (bool) ($q['required'] ?? false), 'new_only' => (bool) ($q['new_only'] ?? false)])
+            ->values()->all();
 
         $this->shop->update([
             'slot_interval' => $this->slot_interval,
@@ -188,6 +205,7 @@ new #[Title('Settings')] class extends Component {
             'booking_photos' => $this->booking_photos,
             'sms_reminders' => $this->sms_reminders,
             'sms_sender' => trim($this->sms_sender) ?: null,
+            'booking_questions' => $this->questions ?: null,
         ]);
 
         Flux::toast(variant: 'success', text: 'Booking rules saved.');
@@ -244,15 +262,34 @@ new #[Title('Settings')] class extends Component {
 
     public const REBOOK_WEEKS = [0, 2, 3, 4, 5, 6, 8, 10, 12];
 
+    public function addQuestion(): void
+    {
+        if (count($this->questions) < self::MAX_QUESTIONS) {
+            $this->questions[] = ['question' => '', 'required' => false, 'new_only' => false];
+        }
+    }
+
+    public function removeQuestion(int $index): void
+    {
+        unset($this->questions[$index]);
+        $this->questions = array_values($this->questions);
+    }
+
     public function saveFollowUps(): void
     {
         $this->validate([
             'review_requests' => ['boolean'],
             'rebook_reminder_weeks' => ['required', 'integer', Rule::in(self::REBOOK_WEEKS)],
             'waitlist_enabled' => ['boolean'],
+            'tips_enabled' => ['boolean'],
+            'birthday_messages' => ['boolean'],
+            'birthday_offer' => ['nullable', 'string', 'max:160'],
         ]);
 
         $this->shop->update([
+            'tips_enabled' => $this->tips_enabled,
+            'birthday_messages' => $this->birthday_messages,
+            'birthday_offer' => trim($this->birthday_offer) ?: null,
             'review_requests' => $this->review_requests,
             'rebook_reminder_weeks' => $this->rebook_reminder_weeks,
             'waitlist_enabled' => $this->waitlist_enabled,
@@ -304,6 +341,7 @@ new #[Title('Settings')] class extends Component {
         'payments' => ['Payments & deposits', 'banknotes'],
         'details' => ['Business details', 'building-storefront'],
         'website' => ['Your website', 'window'],
+        'google' => ['Book on Google', 'map-pin'],
         'rules' => ['Booking rules', 'calendar-days'],
         'follow-ups' => ['Client follow-ups', 'envelope'],
     ];
@@ -531,6 +569,32 @@ new #[Title('Settings')] class extends Component {
         </form>
 
         {{-- Booking rules --}}
+        {{-- A "Book online" button on the shop's Google listing: the link goes in their Google Business Profile. --}}
+        @php($googleLink = $shop->bookingUrl(['ref' => 'gbp']))
+        <section id="google" class="{{ $card }}">
+            <div class="{{ $cardHead }}">
+                <flux:heading size="lg">Get booked from Google</flux:heading>
+                <flux:text class="mt-1 text-sm">Add a "Book online" button to your listing on Google Search and Maps. It's free and takes two minutes.</flux:text>
+            </div>
+            <div class="space-y-4 p-5">
+                <div x-data="{ copied: false }" class="flex items-center gap-2">
+                    <flux:input readonly :value="$googleLink" aria-label="Your booking link for Google" class="flex-1" />
+                    <flux:button icon="clipboard" x-on:click="navigator.clipboard.writeText(@js($googleLink)); copied = true; setTimeout(() => copied = false, 2000)">
+                        <span x-show="! copied">Copy</span><span x-show="copied" x-cloak>Copied</span>
+                    </flux:button>
+                </div>
+                <ol class="list-decimal space-y-1.5 pl-5 text-sm text-zinc-600 dark:text-zinc-300">
+                    <li>Open your <flux:link href="https://business.google.com/" target="_blank" rel="noopener">Google Business Profile</flux:link>, or search Google for your business name while signed in.</li>
+                    <li>Choose <strong>Edit profile</strong>, then <strong>Booking</strong> (on some screens it's under <strong>Contact → Appointment links</strong>).</li>
+                    <li>Paste the link above and save. Google can take a few days to show the button.</li>
+                </ol>
+                <flux:text class="text-sm">Visits from it show as <strong>Google listing</strong> in Insights, so you can see how many bookings it brings.</flux:text>
+                @unless ($shop->is_published)
+                    <flux:callout icon="information-circle" variant="warning" heading="Publish your website first, so the link works for clients." />
+                @endunless
+            </div>
+        </section>
+
         <form id="rules" wire:submit="saveRules" class="{{ $card }}">
             <div class="{{ $cardHead }}">
                 <flux:heading size="lg">Online booking rules</flux:heading>
@@ -564,6 +628,29 @@ new #[Title('Settings')] class extends Component {
                     description="They log in, or create a free account, before choosing a time. You always know who's booked, and they can see and cancel their bookings." />
                 @php($photosHelp = 'Up to '.\App\Support\BookingPhotos::MAX.' photos, such as a style they would like. You see them with the booking in your calendar. Only your team can see them, and they are deleted '.\App\Support\BookingPhotos::KEEP_DAYS.' days after the appointment.')
                 <flux:switch wire:model="booking_photos" label="Let clients add photos when they book" :description="$photosHelp" />
+
+                <div class="space-y-3">
+                    <div>
+                        <flux:heading>Questions when booking</flux:heading>
+                        <flux:text class="text-sm">Up to {{ $this::MAX_QUESTIONS }}, such as "Any allergies?" or "Have you had a patch test with us?". You see the answers with the booking.</flux:text>
+                    </div>
+                    @foreach ($questions as $i => $q)
+                        <div class="space-y-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-700" wire:key="question-{{ $i }}">
+                            <div class="flex items-start gap-2">
+                                <flux:input wire:model="questions.{{ $i }}.question" placeholder="e.g. Any allergies we should know about?" maxlength="160" class="flex-1" :aria-label="'Question '.($i + 1)" />
+                                <flux:button size="sm" variant="ghost" icon="trash" wire:click="removeQuestion({{ $i }})" aria-label="Remove question" />
+                            </div>
+                            <div class="flex flex-wrap gap-x-6 gap-y-2">
+                                <flux:checkbox wire:model="questions.{{ $i }}.required" label="Must be answered" />
+                                <flux:checkbox wire:model="questions.{{ $i }}.new_only" label="New clients only" />
+                            </div>
+                        </div>
+                    @endforeach
+                    <flux:error name="questions" />
+                    @if (count($questions) < $this::MAX_QUESTIONS)
+                        <flux:button size="sm" icon="plus" wire:click="addQuestion">Add a question</flux:button>
+                    @endif
+                </div>
 
                 @if (\App\Support\TextMessages::availableTo($shop))
                     <flux:separator />
@@ -602,6 +689,17 @@ new #[Title('Settings')] class extends Component {
 
                 <flux:switch wire:model="waitlist_enabled" label="Waitlist for fully booked days"
                     description="When a day is full, clients can join its waitlist. If someone cancels or moves, the people waiting get an email straight away." />
+
+                <div class="space-y-3">
+                    <flux:switch wire:model.live="birthday_messages" label="Birthday message"
+                        description="On a client's birthday, if you've added it on their page, they get a short happy-birthday email from you." />
+                    @if ($birthday_messages)
+                        <flux:input wire:model="birthday_offer" label="Birthday treat (optional)" maxlength="160" placeholder="e.g. 20% off any service this month, just mention it when you book" />
+                    @endif
+                </div>
+
+                <flux:switch wire:model="tips_enabled" label="Let clients tip online"
+                    :description="$shop->canTakePayments() ? 'After their visit, the booking page and review email offer a tip by card. It all goes to you; there is no fee from us.' : 'Connect Stripe under Payments first. Then, after their visit, clients can tip by card.'" />
             </div>
             <div class="{{ $cardFoot }}">
                 <flux:button type="submit" variant="primary">Save follow-ups</flux:button>

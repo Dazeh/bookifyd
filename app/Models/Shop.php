@@ -93,7 +93,58 @@ class Shop extends Model
             'site_reviewed_at' => 'datetime',
             'canceled_at' => 'datetime',
             'nudged_at' => 'datetime',
+            'booking_questions' => 'array',
+            'tips_enabled' => 'boolean',
+            'birthday_messages' => 'boolean',
         ];
+    }
+
+    /** Monthly plans the shop sells, like "Unlimited trims, £35 a month". */
+    public function membershipPlans(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(MembershipPlan::class);
+    }
+
+    /** Clients can join a membership online: a plan on sale, and the shop takes card payments. */
+    public function sellsMemberships(): bool
+    {
+        return $this->canTakePayments() && $this->membershipPlans()->where('is_active', true)->exists();
+    }
+
+    /** The page listing the shop's memberships, on its own website. */
+    public function membershipsUrl(): string
+    {
+        return config('booking.shop_domain')
+            ? route('shop.memberships', ['shop' => $this->slug])
+            : route('shop.memberships.main', ['shop' => $this->slug]);
+    }
+
+    /** Prepaid bundles the shop sells, like "5 haircuts for £80". */
+    public function packages(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(Package::class);
+    }
+
+    /**
+     * The questions clients answer when they book: [['question' => ..., 'required' => bool, 'new_only' => bool], ...].
+     *
+     * @return list<array{question: string, required: bool, new_only: bool}>
+     */
+    public function bookingQuestions(?Customer $customer = null): array
+    {
+        $isNew = ! $customer?->exists || ! $customer->bookings()->whereIn('status', ['confirmed', 'completed'])->exists();
+
+        return collect($this->booking_questions ?? [])
+            ->filter(fn ($q) => is_array($q) && filled($q['question'] ?? null))
+            ->reject(fn ($q) => ! empty($q['new_only']) && ! $isNew)
+            ->map(fn ($q) => ['question' => (string) $q['question'], 'required' => ! empty($q['required']), 'new_only' => ! empty($q['new_only'])])
+            ->values()->all();
+    }
+
+    /** Tips can be paid online: switched on, and the shop takes card payments. */
+    public function takesTips(): bool
+    {
+        return $this->tips_enabled && $this->canTakePayments();
     }
 
     /** Gift vouchers sold on the shop's website (see App\Services\GiftVouchers). */
@@ -417,7 +468,7 @@ class Shop extends Model
      */
     public function asksDepositFrom(?Customer $customer): bool
     {
-        if ($this->deposit_no_show_threshold < 1) {
+        if ($this->deposit_no_show_threshold < 1 || $customer?->always_deposit) {
             return true;
         }
 

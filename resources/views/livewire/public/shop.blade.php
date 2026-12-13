@@ -62,6 +62,9 @@ new #[Layout('components.layouts.shop')] class extends Component {
     public ?int $preferredStaffId = null;
     public ?string $preferredDate = null;
 
+    /** Answers to the shop's booking questions, by the question's position. */
+    public array $answers = [];
+
     /** Joined the waitlist for the chosen day. */
     public bool $joinedWaitlist = false;
 
@@ -483,6 +486,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
     /** The deposit can depend on who's booking (see deposit()). */
     public function updatedEmail(): void
     {
+        unset($this->questions);
         unset($this->deposit, $this->cardRequired);
     }
 
@@ -601,10 +605,44 @@ new #[Layout('components.layouts.shop')] class extends Component {
         unset($this->extras, $this->total, $this->totalMinutes, $this->staffOptions, $this->selectedStaff, $this->days, $this->timeSlots, $this->deposit, $this->cardRequired, $this->canJoinWaitlist);
     }
 
+    /** The signed-in client's record with this shop, if they've booked here before. */
+    #[Computed]
+    public function myCustomer(): ?\App\Models\Customer
+    {
+        return Auth::check() ? $this->shop->customers()->where('user_id', Auth::id())->first() : null;
+    }
+
+    /** "Book your usual": their last visit, if it can be booked the same way again. */
+    #[Computed]
+    public function usual(): ?\App\Models\Booking
+    {
+        $last = $this->myCustomer?->bookings()->with('service', 'staff', 'shop')
+            ->whereIn('status', [BookingStatus::Confirmed, BookingStatus::Completed])
+            ->where('starts_at', '<', now())->latest('starts_at')->first();
+
+        return $last?->service?->is_active && ! $last->service->is_add_on_only ? $last : null;
+    }
+
+    /** Their favourite team member here (set on My bookings), if they still take bookings. */
+    #[Computed]
+    public function favouriteStaffId(): ?int
+    {
+        $id = $this->myCustomer?->favourite_staff_id;
+
+        return $id && $this->shop->staff()->bookable()->whereKey($id)->exists() ? $id : null;
+    }
+
+    /** The shop's booking questions for this client (some are only for new clients). */
+    #[Computed]
+    public function questions(): array
+    {
+        return $this->shop->bookingQuestions($this->shop->customerByEmail($this->email) ?? $this->myCustomer);
+    }
+
     private function chooseStaffOrTime(): void
     {
-        // "Book with Jo again": straight to Jo's times, if Jo still does this.
-        $preferred = $this->preferredStaffId;
+        // "Book with Jo again": straight to Jo's times, if Jo still does this. A favourite works the same way.
+        $preferred = $this->preferredStaffId ?? $this->favouriteStaffId;
         $this->preferredStaffId = null;
         if ($preferred && $this->shop->allow_staff_selection && $this->staffOptions->contains('id', $preferred)) {
             $this->staffId = $preferred;
@@ -729,7 +767,8 @@ new #[Layout('components.layouts.shop')] class extends Component {
             'notes' => ['nullable', 'string', 'max:1000'],
             'photos' => ['array', 'max:'.\App\Support\BookingPhotos::MAX],
             'photos.*' => \App\Support\BookingPhotos::rules(),
-        ]);
+            ...collect($this->questions)->mapWithKeys(fn ($q, $i) => ["answers.$i" => [$q['required'] ? 'required' : 'nullable', 'string', 'max:500']])->all(),
+        ], ['answers.*.required' => 'Please answer this question.'], collect($this->questions)->mapWithKeys(fn ($q, $i) => ["answers.$i" => 'answer'])->all());
 
         abort_unless($this->service && $this->date && $this->time, 422);
         abort_unless($this->shop->fresh()->isSubscribed(), 503, 'Online booking is temporarily unavailable.');
@@ -755,7 +794,13 @@ new #[Layout('components.layouts.shop')] class extends Component {
                 textReminder: $this->textReminder || ! \App\Support\TextMessages::onFor($this->shop),
                 photos: $this->shop->booking_photos ? $this->photos : [],
                 voucher: $this->voucherId && \App\Services\GiftVouchers::enabled() ? \App\Models\GiftVoucher::where('shop_id', $this->shop->id)->find($this->voucherId) : null,
+                answers: collect($this->questions)->map(fn ($q, $i) => ['question' => $q['question'], 'answer' => trim((string) ($this->answers[$i] ?? ''))])
+                    ->filter(fn ($a) => $a['answer'] !== '')->values()->all(),
             );
+        } catch (\App\Exceptions\ClientBlockedException $e) {
+            $this->addError('email', $e->getMessage().($this->shop->phone ? ' Call '.$this->shop->phone.'.' : ''));
+
+            return;
         } catch (SlotUnavailableException $e) {
             $this->time = null;
             $this->step = 'time';
@@ -828,6 +873,14 @@ new #[Layout('components.layouts.shop')] class extends Component {
         events.forEach((e) => window.addEventListener(e, count, { capture: true, passive: true }));
     }" @endif>
     @if ($step === 'services')
+        @if (! $preview && ($usual = $this->usual))
+            <div class="border-b border-(--site-border) bg-(--site-alt)">
+                <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+                    <span>Welcome back, {{ $this->myCustomer->firstName() }}. Your usual: <strong>{{ $usual->service->name }}</strong>{{ str_contains($usual->bookAgainUrl(), 'staff=') ? ' with '.$usual->staff->name : '' }}</span>
+                    <a href="{{ $usual->bookAgainUrl() }}" class="rounded-(--site-radius) bg-(--btn) px-4 py-2 font-semibold text-(--btn-fg) hover:opacity-90">Book your usual</a>
+                </div>
+            </div>
+        @endif
         {{-- The owner's sections, in the order they arranged them in the website builder. --}}
         @foreach ($this->site->visibleSections() as $section)
             @continue(! $this->site->hasContent($section))
@@ -918,7 +971,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
                                 <div class="text-sm text-(--site-muted)">Most availability</div>
                             </div>
                         </button>
-                        @foreach ($this->staffOptions as $member)
+                        @foreach ($this->staffOptions->sortByDesc(fn ($m) => $m->id === $this->favouriteStaffId) as $member)
                             <button type="button" wire:click="selectStaff({{ $member->id }})" wire:key="staff-{{ $member->id }}" class="flex items-center gap-3 rounded-(--site-radius) border border-(--site-border) bg-(--site-bg) p-4 text-left transition hover:border-(--brand)">
                                 @if ($member->avatarUrl())
                                     <img src="{{ $member->avatarUrl() }}" alt="" class="size-12 rounded-full object-cover" />
@@ -926,7 +979,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
                                     <div class="flex size-12 items-center justify-center rounded-full text-sm font-semibold text-white" style="background: {{ $member->color }}">{{ $member->initials() }}</div>
                                 @endif
                                 <div>
-                                    <div class="font-medium">{{ $member->name }}</div>
+                                    <div class="font-medium">{{ $member->name }} @if ($member->id === $this->favouriteStaffId)<span class="ml-1 inline-flex items-center gap-0.5 text-xs font-normal text-(--site-muted)"><flux:icon.heart variant="micro" class="text-(--brand)" /> Your favourite</span>@endif</div>
                                     @if ($member->title) <div class="text-sm text-(--site-muted)">{{ $member->title }}</div> @endif
                                 </div>
                             </button>
@@ -1087,6 +1140,9 @@ new #[Layout('components.layouts.shop')] class extends Component {
                             <flux:checkbox wire:model="textReminder" label="Text me a reminder the day before" />
                         @endif
                         <flux:textarea wire:model="notes" :label="'Notes for your '.$shop->staffNoun().' (optional)'" rows="3" :placeholder="match ($shop->business_type) { 'nail_salon' => 'e.g. almond shape, nude colour, short length', 'barber' => 'e.g. skin fade, keep length on top', default => 'e.g. anything we should know' }" />
+                        @foreach ($this->questions as $i => $q)
+                            <flux:input wire:model="answers.{{ $i }}" wire:key="q-{{ $i }}-{{ md5($q['question']) }}" :label="$q['question'].($q['required'] ? '' : ' (optional)')" maxlength="500" :required="$q['required']" />
+                        @endforeach
                         @if ($shop->booking_photos)
                             @include('partials.booking-photos-field')
                         @endif

@@ -25,7 +25,13 @@ trait DescribesBooking
         if ($booking->voucher_amount > 0) {
             $rows['Gift voucher'] = '−'.$shop->formatMoney($booking->voucher_amount);
         }
-        if ($booking->deposit_paid_at || $booking->voucher_amount > 0) {
+        if ($booking->package_amount > 0) {
+            $rows['Package'] = '−'.$shop->formatMoney($booking->package_amount);
+        }
+        if ($booking->membership_amount > 0) {
+            $rows['Membership'] = '−'.$shop->formatMoney($booking->membership_amount);
+        }
+        if ($booking->deposit_paid_at || $booking->voucher_amount > 0 || $booking->package_amount > 0 || $booking->membership_amount > 0) {
             if ($booking->deposit_paid_at) {
                 $rows['Deposit paid'] = $shop->formatMoney($booking->deposit_amount);
             }

@@ -29,12 +29,15 @@ if ($shopDomain = config('booking.shop_domain')) {
     Route::domain('{shop}.'.$shopDomain)->group(function () {
         Volt::route('/', 'public.shop')->name('shop.site');
         Route::get('llms.txt', [\App\Http\Controllers\LlmsController::class, 'shop'])->name('shop.llms');
+        Route::get('manifest.webmanifest', [\App\Http\Controllers\ShopAppController::class, 'manifest'])->name('shop.manifest');
+        Route::get('app-icon-{size}.png', [\App\Http\Controllers\ShopAppController::class, 'icon'])->whereNumber('size')->name('shop.app-icon');
         Volt::route('book/{serviceSlug}', 'public.shop')->name('shop.service');
         Volt::route('booking/{booking}', 'public.booking')->name('shop.booking');
         Volt::route('booking/{booking}/review', 'public.review')->name('shop.review');
         Volt::route('login', 'public.shop-login')->name('shop.login');
         Volt::route('my-bookings', 'public.shop-bookings')->name('shop.my-bookings');
         Volt::route('gift-vouchers', 'public.gift-vouchers')->name('shop.vouchers');
+        Volt::route('memberships', 'public.memberships')->name('shop.memberships');
     });
 }
 
@@ -132,12 +135,15 @@ Route::post('clients/{customer}/emails', function (Request $request, \App\Models
 })->middleware('signed')->name('client.unsubscribe.update');
 Route::get('booking/{booking}/pay', [BookingPaymentController::class, 'pay'])->name('booking.pay');
 Route::get('booking/{booking}/paid', [BookingPaymentController::class, 'paid'])->name('booking.paid');
+Route::get('membership/{membership}/joined', [\App\Http\Controllers\MembershipController::class, 'joined'])->name('membership.joined');
+Route::get('booking/{booking}/tipped', [BookingPaymentController::class, 'tipped'])->name('booking.tipped');
 
 Route::post('stripe/webhook', StripeWebhookController::class)->name('stripe.webhook');
 
 // Gift vouchers: buying one on a shop's site without subdomains, Stripe's return page, and the voucher itself.
 if (! $shopDomain) {
     Volt::route('gift-vouchers/{shop}', 'public.gift-vouchers')->name('shop.vouchers.main');
+    Volt::route('memberships/{shop}', 'public.memberships')->name('shop.memberships.main');
 }
 Route::get('gift-voucher/{voucher}/paid', [\App\Http\Controllers\GiftVoucherController::class, 'paid'])->name('voucher.paid');
 Route::get('gift-voucher/{voucher}', [\App\Http\Controllers\GiftVoucherController::class, 'show'])->name('voucher.show');
@@ -200,6 +206,7 @@ Route::middleware(['auth', 'shop', 'subscribed'])->prefix('dashboard')->group(fu
     Volt::route('customers', 'dashboard.customers')->name('dashboard.customers');
     Volt::route('customers/{customer}', 'dashboard.customer')->name('dashboard.customers.show');
     Route::get('bookings/{booking}/photos/{index}', \App\Http\Controllers\BookingPhotoController::class)->whereNumber('index')->name('dashboard.booking-photo');
+    Route::get('customers/{customer}/photos/{index}', [\App\Http\Controllers\BookingPhotoController::class, 'customer'])->whereNumber('index')->name('dashboard.customer-photo');
 
     Route::middleware('shop.manager')->group(function () {
         Volt::route('insights', 'dashboard.insights')->name('dashboard.insights');

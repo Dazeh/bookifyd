@@ -29,7 +29,7 @@ class SiteAnalytics
     /** ?ref= (or utm_source) values, e.g. from the "link for your Instagram bio". */
     public const REF_SOURCES = [
         'instagram' => 'Instagram', 'ig' => 'Instagram', 'facebook' => 'Facebook', 'fb' => 'Facebook',
-        'tiktok' => 'TikTok', 'google' => 'Google', 'whatsapp' => 'WhatsApp', 'email' => 'Email',
+        'tiktok' => 'TikTok', 'google' => 'Google', 'gbp' => 'Google listing', 'whatsapp' => 'WhatsApp', 'email' => 'Email',
         'qr' => 'QR code', 'x' => 'X', 'twitter' => 'X', 'snapchat' => 'Snapchat', 'youtube' => 'YouTube',
     ];
 

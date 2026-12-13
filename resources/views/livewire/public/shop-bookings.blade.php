@@ -25,7 +25,11 @@ new class extends Component {
 
         if (! Auth::check()) {
             $this->redirect($shop->loginUrl());
+
+            return;
         }
+
+        $this->favouriteStaffId = $this->customer()?->favourite_staff_id;
     }
 
     public function rendering($view): void
@@ -47,10 +51,30 @@ new class extends Component {
             .($booking->deposit_paid_at ? ' Your deposit will be refunded to your card within 5–10 working days.' : '');
     }
 
+    /** Their favourite team member here: shown first, and picked for them, when they book. */
+    public ?int $favouriteStaffId = null;
+
+    /** Their client record with this shop (one per shop), if they've booked before. */
+    private function customer(): ?\App\Models\Customer
+    {
+        return Auth::check() ? $this->shop->customers()->where('user_id', Auth::id())->first() : null;
+    }
+
+    public function saveFavourite(): void
+    {
+        $customer = $this->customer() ?? abort(404);
+        abort_unless($this->favouriteStaffId === null || $this->shop->staff()->bookable()->whereKey($this->favouriteStaffId)->exists(), 422);
+
+        $customer->update(['favourite_staff_id' => $this->favouriteStaffId]);
+        $this->message = $this->favouriteStaffId
+            ? $customer->fresh()->favouriteStaff->name.' is now your favourite. We\'ll pick them for you when you book.'
+            : 'Favourite cleared.';
+    }
+
     public function with(): array
     {
         if (! Auth::check()) {
-            return ['upcoming' => collect(), 'past' => collect(), 'elsewhere' => false];
+            return ['upcoming' => collect(), 'past' => collect(), 'elsewhere' => false, 'canFavourite' => false, 'team' => collect()];
         }
 
         $mine = fn () => Auth::user()->bookings()->where('shop_id', $this->shop->id)->with('shop', 'service', 'extras', 'staff');
@@ -60,6 +84,8 @@ new class extends Component {
             'upcoming' => $mine()->where('starts_at', '>=', now())->whereIn('status', $active)->orderBy('starts_at')->get(),
             'past' => $mine()->where(fn ($q) => $q->where('starts_at', '<', now())->orWhereNotIn('status', $active))->orderByDesc('starts_at')->limit(20)->get(),
             'elsewhere' => Auth::user()->bookings()->where('shop_id', '!=', $this->shop->id)->exists(),
+            'canFavourite' => $this->shop->allow_staff_selection && $this->customer() !== null,
+            'team' => $this->shop->staff()->bookable()->get(),
         ];
     }
 }; ?>
@@ -99,6 +125,12 @@ new class extends Component {
                             <flux:badge size="sm" :color="$booking->status->color()">{{ $booking->status->label() }}</flux:badge>
                         </a>
 
+                        @if ($heading !== 'Upcoming' && $loop->index < 5)
+                            <div class="flex justify-end border-t border-(--site-border) px-4 py-2.5 text-sm">
+                                <a href="{{ $booking->bookAgainUrl() }}" class="font-medium text-(--site-text) hover:underline">Book this again →</a>
+                            </div>
+                        @endif
+
                         @if ($heading === 'Upcoming')
                             <div class="flex flex-wrap items-center justify-end gap-3 border-t border-(--site-border) px-4 py-2.5 text-sm">
                                 @if (! $booking->customerCanCancel())
@@ -111,7 +143,10 @@ new class extends Component {
                                     <button type="button" wire:click="$set('confirming', null)" class="font-medium text-(--site-muted) hover:text-(--site-text)">Keep it</button>
                                     <button type="button" wire:click="cancel({{ $booking->id }})" wire:loading.attr="disabled" class="rounded-(--site-radius) bg-red-600 px-3 py-1.5 font-semibold text-white hover:bg-red-700">Yes, cancel</button>
                                 @else
-                                    <span class="mr-auto text-(--site-muted)">Free cancellation until {{ $booking->starts_at->copy()->subHours($shop->cancellation_notice_hours)->setTimezone($shop->timezone)->format('D j M, H:i') }}</span>
+                                    @if ($booking->canBeMovedBy(auth()->user()))
+                                        <a href="{{ $booking->manageUrl() }}" class="font-medium text-(--site-text) hover:underline">Change time</a>
+                                    @endif
+                                    <span class="mr-auto order-first text-(--site-muted)">Free cancellation until {{ $booking->starts_at->copy()->subHours($shop->cancellation_notice_hours)->setTimezone($shop->timezone)->format('D j M, H:i') }}</span>
                                     <button type="button" wire:click="$set('confirming', {{ $booking->id }})" class="font-medium text-(--site-muted) hover:text-red-600">Cancel booking</button>
                                 @endif
                             </div>
@@ -125,6 +160,29 @@ new class extends Component {
             </div>
         @endif
     @endforeach
+
+    @if ($shop->sellsMemberships())
+        <a href="{{ $shop->membershipsUrl() }}" class="mt-10 flex items-center justify-between gap-3 rounded-(--site-radius) border border-(--site-border) bg-(--site-surface) p-4 hover:border-(--brand)">
+            <span><span class="font-semibold">Memberships</span><br><span class="text-sm text-(--site-muted)">Join, or manage yours.</span></span>
+            <flux:icon.chevron-right class="size-5 text-(--site-muted)" />
+        </a>
+    @endif
+
+    @if ($canFavourite && $team->count() > 1)
+        <form wire:submit="saveFavourite" class="mt-10 rounded-(--site-radius) border border-(--site-border) bg-(--site-surface) p-4">
+            <label for="favourite" class="font-semibold">Your favourite {{ $shop->staffNoun() }}</label>
+            <p class="text-sm text-(--site-muted)">We'll pick them for you when you book, and show them first.</p>
+            <div class="mt-3 flex gap-2">
+                <select id="favourite" wire:model="favouriteStaffId" class="min-w-0 flex-1 rounded-(--site-radius) border border-(--site-border) bg-(--site-surface) px-3 py-2 text-sm">
+                    <option value="">No favourite</option>
+                    @foreach ($team as $member)
+                        <option value="{{ $member->id }}">{{ $member->name }}</option>
+                    @endforeach
+                </select>
+                <button type="submit" class="rounded-(--site-radius) bg-(--btn) px-4 py-2 text-sm font-semibold text-(--btn-fg) hover:opacity-90">Save</button>
+            </div>
+        </form>
+    @endif
 
     <div class="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-(--site-border) pt-6 text-sm text-(--site-muted)">
         <span>

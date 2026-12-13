@@ -19,6 +19,23 @@ class BookingPhotoController extends Controller
         abort_if($onlyStaff !== null && $booking->staff_id !== $onlyStaff, 404);
 
         $path = $booking->photos[$index] ?? null;
+
+        return $this->send($path);
+    }
+
+    /** The shop's own photos of a client (from the client's page). Staff limited to their own bookings: only their clients. */
+    public function customer(\App\Models\Customer $customer, int $index): Response
+    {
+        abort_unless($customer->shop_id === CurrentShop::get()?->id, 404);
+
+        $onlyStaff = CurrentShop::onlyStaffId();
+        abort_if($onlyStaff !== null && ! $customer->bookings()->where('staff_id', $onlyStaff)->exists(), 404);
+
+        return $this->send($customer->photos[$index]['path'] ?? null);
+    }
+
+    private function send(?string $path): Response
+    {
         abort_unless($path && Storage::disk(BookingPhotos::DISK)->exists($path), 404);
 
         return Storage::disk(BookingPhotos::DISK)->response($path, headers: [

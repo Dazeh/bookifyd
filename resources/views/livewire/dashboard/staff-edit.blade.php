@@ -20,6 +20,7 @@ new class extends Component {
     public string $role = 'staff';
     public bool $is_active = true;
     public bool $is_bookable = true;
+    public bool $daily_email = true;
     public array $serviceIds = [];
 
     public function mount(Staff $staff): void
@@ -35,6 +36,7 @@ new class extends Component {
         $this->role = $staff->role;
         $this->is_active = $staff->is_active;
         $this->is_bookable = $staff->is_bookable;
+        $this->daily_email = $staff->daily_email;
         $this->instagram = (string) $staff->instagram_url;
         $this->tiktok = (string) $staff->tiktok_url;
         $this->facebook = (string) $staff->facebook_url;
@@ -73,6 +75,7 @@ new class extends Component {
             'role' => $isOwner ? 'manager' : $this->role,
             'is_active' => $isOwner ? true : $this->is_active,
             'is_bookable' => $this->is_bookable,
+            'daily_email' => $this->daily_email,
             'user_id' => $isOwner
                 ? $this->staff->user_id
                 : ($email ? User::where('email', $email)->value('id') : null),
@@ -231,6 +234,9 @@ new class extends Component {
                     <div class="divide-y divide-zinc-200 rounded-lg border border-zinc-200 dark:divide-zinc-700 dark:border-zinc-700">
                         <div class="px-4 py-3">
                             <flux:switch wire:model="is_bookable" label="Clients can book online" description="Off: you can still add their appointments in the calendar." />
+                        </div>
+                        <div class="px-4 py-3">
+                            <flux:switch wire:model="daily_email" label="Morning email of the day's bookings" description="From 7am on days they have bookings, to their login email." />
                         </div>
                         @unless ($isOwner)
                             <div class="px-4 py-3">

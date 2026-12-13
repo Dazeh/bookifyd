@@ -52,8 +52,15 @@ class BookingService
         bool $textReminder = true,
         iterable $photos = [],
         ?\App\Models\GiftVoucher $voucher = null,
+        array $answers = [],
+        ?string $series = null,
     ): Booking {
         abort_unless($service->shop_id === $shop->id, 404);
+
+        // Clients the shop has stopped booking online are asked to get in touch instead.
+        if ($source === 'online' && $shop->customerByEmail($customerData['email'] ?? null)?->isBlocked()) {
+            throw new \App\Exceptions\ClientBlockedException;
+        }
         abort_if($staff && $staff->shop_id !== $shop->id, 404);
         abort_if($voucher && $voucher->shop_id !== $shop->id, 404);
 
@@ -65,7 +72,7 @@ class BookingService
         $localStart = $localStart->setTimezone($shop->timezone);
         $online = $source === 'online';
 
-        $booking = DB::transaction(function () use ($shop, $service, $staff, $localStart, $customerData, $user, $source, $force, $notes, $online, $extras, $textReminder, $voucher) {
+        $booking = DB::transaction(function () use ($shop, $service, $staff, $localStart, $customerData, $user, $source, $force, $notes, $online, $extras, $textReminder, $voucher, $answers, $series) {
             // Serialise concurrent bookings for this shop's diary.
             Shop::whereKey($shop->id)->lockForUpdate()->first();
 
@@ -84,10 +91,24 @@ class BookingService
             $customer = $this->resolveCustomer($shop, $customerData, $user);
             $price = $service->price + $extras->sum('price');
             $minutes = $service->duration_minutes + $extras->sum('duration_minutes');
+
+            // A package they've bought ("5 haircuts for £80") pays for the service; extras are paid as usual.
+            $package = $customer->packageFor($service);
+            if ($package) {
+                \App\Models\CustomerPackage::whereKey($package->id)->increment('used');
+            }
+            $covered = $package ? min($price, (int) $service->price) : 0;
+
+            // Otherwise a membership: pays for the services it covers (up to its visits a month), or takes its discount off.
+            $membership = $package ? null : $customer->activeMembership();
+            $benefit = $membership ? $membership->benefitFor($service, (int) $extras->sum('price'), $localStart) : ['amount' => 0, 'covered' => false];
+            $covered += min($price - $covered, $benefit['amount']);
+
             // Some shops only ask clients who've missed appointments before (see Shop::asksDepositFrom).
-            $deposit = $online && $shop->asksDepositFrom($customer) ? $shop->depositForPrice($price) : 0;
+            $deposit = $online && $shop->asksDepositFrom($customer) ? $shop->depositForPrice($price - $covered) : 0;
             // "Save card only": nothing taken, but the booking waits for a card, like a deposit (see BookingFees).
-            $card = $online && $shop->takesCards() && $shop->asksDepositFrom($customer);
+            // Not when a package or membership pays for all of it: there's nothing left to lose.
+            $card = $online && $shop->takesCards() && $shop->asksDepositFrom($customer) && $covered < $price;
             $waits = $deposit > 0 || $card;
             $startUtc = $localStart->utc();
 
@@ -108,11 +129,18 @@ class BookingService
                 'customer_notes' => $online ? $notes : null,
                 'internal_notes' => $online ? null : $notes,
                 'text_reminder' => $textReminder,
+                'answers' => $answers ?: null,
+                'series' => $series,
+                'customer_package_id' => $package?->id,
+                'package_amount' => $package ? $covered : 0,
+                'membership_id' => $benefit['amount'] > 0 ? $membership->id : null,
+                'membership_amount' => $package ? 0 : $covered,
+                'membership_covered' => $benefit['covered'],
             ]);
 
             // A gift voucher pays first; a deposit is only taken for what it doesn't cover.
-            if ($voucher) {
-                $paid = app(\App\Services\GiftVouchers::class)->spend($voucher, $price, $booking, note: 'Booking '.$booking->reference, field: 'voucherCode');
+            if ($voucher && $price - $covered > 0) {
+                $paid = app(\App\Services\GiftVouchers::class)->spend($voucher, $price - $covered, $booking, note: 'Booking '.$booking->reference, field: 'voucherCode');
                 $deposit = max(0, $deposit - $paid);
                 $booking->update([
                     'gift_voucher_id' => $voucher->id,
@@ -179,6 +207,73 @@ class BookingService
         }
 
         return $booking->refresh();
+    }
+
+    /**
+     * The client moving their own booking (same person, same service): only to a time they could
+     * book online now, and the shop hears about it, as it would a cancellation.
+     *
+     * @throws SlotUnavailableException
+     */
+    public function moveForClient(Booking $booking, CarbonImmutable $localStart): Booking
+    {
+        $shop = $booking->shop;
+        $localStart = $localStart->setTimezone($shop->timezone);
+        $was = CarbonImmutable::instance($booking->starts_at);
+
+        DB::transaction(function () use ($booking, $shop, $localStart) {
+            Shop::whereKey($shop->id)->lockForUpdate()->first();
+
+            $extraMinutes = (int) $booking->extras()->sum('duration_minutes');
+            if (! $this->availability->isAvailable($shop, $booking->service, $booking->staff, $localStart, $booking->id, enforceBookingWindow: true, extraMinutes: $extraMinutes)) {
+                throw new SlotUnavailableException;
+            }
+
+            $startUtc = $localStart->utc();
+            $booking->update([
+                'starts_at' => $startUtc,
+                'ends_at' => $startUtc->addMinutes($booking->service->duration_minutes + $extraMinutes),
+                'reminder_sent_at' => null,
+            ]);
+        });
+
+        $booking->refresh()->loadMissing('customer', 'shop', 'staff', 'service');
+
+        if ($was->setTimezone($shop->timezone)->format('Y-m-d') !== $localStart->format('Y-m-d')) {
+            $this->tellWaitlist($shop, $was);
+        }
+
+        if ($booking->customer->email) {
+            $booking->customer->notify(new \App\Notifications\BookingMoved($booking, $was));
+        }
+        $this->notifyShop($booking, new \App\Notifications\BookingMoved($booking, $was, forShop: true));
+        $this->alertShop($booking, 'Moved: '.$booking->customer->name, 'arrows-right-left');
+
+        return $booking;
+    }
+
+    /** A tip paid online (from the Stripe return page or webhook). Safe to call twice. */
+    public function recordOnlineTip(Booking $booking, int $amount, ?string $paymentIntentId): void
+    {
+        $recorded = DB::transaction(function () use ($booking, $amount, $paymentIntentId) {
+            $booking = Booking::whereKey($booking->id)->lockForUpdate()->first();
+            if ($booking->online_tip > 0 || $amount <= 0) {
+                return false;
+            }
+
+            $booking->update([
+                'online_tip' => $amount,
+                'tip_amount' => $booking->tip_amount + $amount,
+                'tip_payment_intent_id' => $paymentIntentId,
+            ]);
+
+            return true;
+        });
+
+        if ($recorded) {
+            $booking->refresh();
+            $this->alertShop($booking, $booking->shop->formatMoney($amount).' tip from '.$booking->customer->name, 'heart');
+        }
     }
 
     /** Mark a deposit as paid (from the Stripe return page or webhook). Safe to call twice. */
@@ -263,6 +358,12 @@ class BookingService
 
         // Whatever a gift voucher paid goes back on it.
         app(\App\Services\GiftVouchers::class)->restoreFor($booking);
+
+        // And a package session goes back in the package.
+        if ($booking->customer_package_id && $booking->package_amount > 0) {
+            \App\Models\CustomerPackage::whereKey($booking->customer_package_id)->where('used', '>', 0)->decrement('used');
+            $booking->update(['package_amount' => 0]);
+        }
 
         if ($refund && $booking->deposit_paid_at && $this->stripe->enabled()) {
             try {

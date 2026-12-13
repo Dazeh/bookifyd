@@ -59,6 +59,15 @@ class ShopSubdomainTest extends TestCase
         }
     }
 
+    public function test_each_shop_site_can_be_added_to_a_home_screen(): void
+    {
+        $this->get('http://sharp-fade.barber.test/manifest.webmanifest')->assertOk()
+            ->assertJsonPath('name', 'Sharp Fade Barbers')->assertJsonPath('start_url', '/?source=app')->assertJsonCount(2, 'icons');
+        $this->get('http://sharp-fade.barber.test/app-icon-192.png')->assertOk();
+        $this->get('http://sharp-fade.barber.test/app-icon-50.png')->assertNotFound();
+        $this->get('http://sharp-fade.barber.test/')->assertSee('manifest.webmanifest', false);
+    }
+
     public function test_booking_url_uses_the_shop_subdomain(): void
     {
         $this->assertSame('http://sharp-fade.barber.test', $this->shop->bookingUrl());

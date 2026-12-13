@@ -41,6 +41,10 @@ class ReviewRequest extends Notification implements ShouldQueueAfterCommit
             ->line(new HtmlString('<p style="text-align:center; margin: 8px 0 4px;">'.$stars.'</p><p style="text-align:center; font-size: 13px; color: #71717a; margin-top: 0;">Tap a star to rate. It takes ten seconds.</p>'))
             ->line("Your review helps {$shop->name}, and helps other people find a good ".$shop->staffNoun().'.');
 
+        if ($booking->canBeTipped()) {
+            $mail->line(new HtmlString('<p style="text-align:center; font-size: 13px;">Want to thank '.e($booking->staff->name).'? <a href="'.e($booking->manageUrl()).'">Leave a tip</a></p>'));
+        }
+
         return $this->withUnsubscribe($mail, $booking->customer);
     }
 }

@@ -235,6 +235,121 @@ class StripeService
         return $session;
     }
 
+    /** A tip after the visit, paid to the shop's own account (no platform fee is taken from tips). */
+    public function createTipCheckout(Booking $booking, int $amount): CheckoutSession
+    {
+        $booking->loadMissing('shop', 'staff', 'customer');
+        $shop = $booking->shop;
+        $options = $this->accountOptions($shop);
+        abort_unless($options, 409, "This business can't take card payments right now.");
+
+        $session = $this->client()->checkout->sessions->create([
+            'mode' => 'payment',
+            'customer_email' => $booking->customer->email ?: null,
+            'client_reference_id' => 'tip-'.$booking->id,
+            'line_items' => [[
+                'quantity' => 1,
+                'price_data' => [
+                    'currency' => $shop->currency,
+                    'unit_amount' => $amount,
+                    'product_data' => [
+                        'name' => "Tip for {$booking->staff->name}",
+                        'description' => "{$shop->name}, ".$booking->localStart()->format('j M Y'),
+                    ],
+                ],
+            ]],
+            'payment_intent_data' => [
+                'description' => "Tip {$booking->reference} for {$booking->staff->name}",
+                'metadata' => ['tip_booking_id' => $booking->id],
+            ],
+            'metadata' => ['tip_booking_id' => $booking->id],
+            'expires_at' => now()->addMinutes(30)->getTimestamp(),
+            'success_url' => route('booking.tipped', $booking).'?session_id={CHECKOUT_SESSION_ID}',
+            'cancel_url' => $booking->manageUrl(),
+        ], $options);
+
+        $booking->update(['tip_checkout_session_id' => $session->id]);
+
+        return $session;
+    }
+
+    /**
+     * Joining a membership: Checkout in subscription mode on the shop's own account, so the
+     * monthly payments are the shop's. The platform fee is taken as a percentage of each one.
+     */
+    public function createMembershipCheckout(\App\Models\Membership $membership): CheckoutSession
+    {
+        $membership->loadMissing('shop', 'customer');
+        $shop = $membership->shop;
+        $options = $this->accountOptions($shop);
+        abort_unless($options, 409, "This business can't take card payments right now.");
+
+        $subscriptionData = ['metadata' => ['membership_id' => $membership->id, 'shop_id' => $shop->id], 'description' => "{$membership->name} at {$shop->name}"];
+        $feePercent = (float) config('booking.platform_fee_percent');
+        if ($feePercent > 0) {
+            $subscriptionData['application_fee_percent'] = $feePercent;
+        }
+
+        $session = $this->client()->checkout->sessions->create([
+            'mode' => 'subscription',
+            'customer_email' => $membership->customer->email ?: null,
+            'client_reference_id' => 'membership-'.$membership->id,
+            'line_items' => [[
+                'quantity' => 1,
+                'price_data' => [
+                    'currency' => $shop->currency,
+                    'unit_amount' => $membership->price,
+                    'recurring' => ['interval' => 'month'],
+                    'product_data' => ['name' => "{$membership->name} – {$shop->name}"],
+                ],
+            ]],
+            'subscription_data' => $subscriptionData,
+            'metadata' => ['membership_id' => $membership->id],
+            'expires_at' => now()->addMinutes(30)->getTimestamp(),
+            'success_url' => route('membership.joined', $membership).'?session_id={CHECKOUT_SESSION_ID}',
+            'cancel_url' => $shop->membershipsUrl(),
+        ], $options);
+
+        $membership->update(['stripe_checkout_session_id' => $session->id]);
+
+        return $session;
+    }
+
+    public function retrieveSubscription(Shop $shop, string $subscriptionId): \Stripe\Subscription
+    {
+        return $this->client()->subscriptions->retrieve($subscriptionId, [], $this->accountOptions($shop) ?: null);
+    }
+
+    public function updateSubscription(Shop $shop, string $subscriptionId, array $changes): \Stripe\Subscription
+    {
+        return $this->client()->subscriptions->update($subscriptionId, $changes, $this->accountOptions($shop) ?: null);
+    }
+
+    /**
+     * Stripe's page for a member to change the card their membership is paid with, on the shop's
+     * account. Connected accounts don't start with a customer portal set up, so one is made (once).
+     */
+    public function membershipPortalUrl(\App\Models\Membership $membership, string $returnUrl): string
+    {
+        $shop = $membership->shop;
+        $options = $this->accountOptions($shop);
+        abort_unless($options && $membership->stripe_customer_id, 409);
+
+        $configuration = \Illuminate\Support\Facades\Cache::rememberForever('stripe-portal-config:'.$shop->stripe_account_id, fn () => $this->client()->billingPortal->configurations->create([
+            'business_profile' => ['headline' => "{$shop->name} membership"],
+            'features' => [
+                'payment_method_update' => ['enabled' => true],
+                'invoice_history' => ['enabled' => true],
+            ],
+        ], $options)->id);
+
+        return $this->client()->billingPortal->sessions->create([
+            'customer' => $membership->stripe_customer_id,
+            'configuration' => $configuration,
+            'return_url' => $returnUrl,
+        ], $options)->url;
+    }
+
     public function retrieveShopCheckout(Shop $shop, string $sessionId): CheckoutSession
     {
         return $this->client()->checkout->sessions->retrieve($sessionId, [], $this->accountOptions($shop) ?: null);

@@ -553,6 +553,10 @@ new #[Title('Services')] class extends Component {
         </form>
     </flux:modal>
 
+    <livewire:dashboard.packages />
+
+    <livewire:dashboard.membership-plans />
+
     {{-- Category form --}}
     <flux:modal wire:model.self="showCategory" class="w-full max-w-sm">
         <form wire:submit="saveCategory" class="space-y-4">

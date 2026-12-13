@@ -1214,9 +1214,14 @@ new #[Title('Website')] class extends Component {
                                                 <div class="space-y-3">
                                                     <flux:label>{{ $field['label'] }}</flux:label>
                                                     @foreach ($value as $n => $item)
-                                                        <div class="flex gap-1" wire:key="stat-{{ $section['id'] }}-{{ $n }}">
-                                                            <flux:input wire:model.live.debounce.600ms="{{ $model }}.{{ $n }}.value" placeholder="e.g. 10+" maxlength="12" class="w-24 shrink-0" aria-label="Figure" />
-                                                            <flux:input wire:model.live.debounce.600ms="{{ $model }}.{{ $n }}.label" placeholder="e.g. Years in business" maxlength="40" class="flex-1" aria-label="What it means" />
+                                                        <div class="flex min-w-0 items-start gap-1" wire:key="stat-{{ $section['id'] }}-{{ $n }}">
+                                                            {{-- Sized wrappers: a class on flux:input lands on the input, not on what the row lays out. --}}
+                                                            <div class="w-20 shrink-0">
+                                                                <flux:input wire:model.live.debounce.600ms="{{ $model }}.{{ $n }}.value" placeholder="10+" maxlength="12" aria-label="Figure" />
+                                                            </div>
+                                                            <div class="min-w-0 flex-1">
+                                                                <flux:input wire:model.live.debounce.600ms="{{ $model }}.{{ $n }}.label" placeholder="e.g. Years in business" maxlength="40" aria-label="What it means" />
+                                                            </div>
                                                             @include('partials.site-builder.item-buttons', ['id' => $section['id'], 'field' => $key, 'n' => $n, 'count' => count($value), 'what' => 'figure'])
                                                         </div>
                                                     @endforeach
@@ -1265,6 +1270,13 @@ new #[Title('Website')] class extends Component {
                                             @else
                                                 Amounts show in your currency, as little gift cards in your button colour.
                                             @endif
+                                        </flux:text>
+                                    @elseif ($section['type'] === 'memberships')
+                                        <flux:text class="text-sm">
+                                            Plans, prices and the join button come from <flux:link :href="route('dashboard.services')" wire:navigate>Services → Memberships</flux:link>.
+                                            @unless ($this->shop->sellsMemberships())
+                                                Hidden until you have one on sale and Stripe is connected.
+                                            @endunless
                                         </flux:text>
                                     @elseif ($section['type'] === 'visit')
                                         <flux:text class="text-sm">Address and contact details come from <flux:link :href="route('dashboard.settings')" wire:navigate>Settings</flux:link>, opening times from <flux:link :href="route('dashboard.hours')" wire:navigate>Opening hours</flux:link>.</flux:text>

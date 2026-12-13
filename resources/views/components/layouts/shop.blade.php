@@ -56,6 +56,15 @@
         @if ($preview || ! $indexed)
             <meta name="robots" content="noindex" />
         @endif
+        {{-- Add to Home Screen: the shop's own app, opening on its booking page. --}}
+        @if (! $preview && $shop->is_published && config('booking.shop_domain'))
+            <link rel="manifest" href="{{ route('shop.manifest', ['shop' => $shop->slug]) }}" />
+            <meta name="theme-color" content="{{ $site->brandColor }}" />
+            <meta name="apple-mobile-web-app-title" content="{{ mb_strimwidth($shop->name, 0, 14, '…') }}" />
+            @unless ($site->faviconUrl())
+                <link rel="apple-touch-icon" href="{{ route('shop.app-icon', ['shop' => $shop->slug, 'size' => 192]) }}" />
+            @endunless
+        @endif
     </head>
 
     {{-- The template and brand colour arrive as CSS variables; see App\Support\ShopSite::cssVariables(). --}}

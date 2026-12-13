@@ -48,6 +48,117 @@ new class extends Component {
         $this->booking->refresh();
         $this->confirmingCancel = false;
     }
+
+    /* ------------------------------------------------------------ moving it */
+
+    /** Choosing a new time: the day picked, and the time once chosen. */
+    public bool $moving = false;
+
+    public ?string $moveDate = null;
+
+    public ?string $moveTime = null;
+
+    public ?string $moved = null;
+
+    public function startMove(): void
+    {
+        abort_unless($this->booking->canBeMovedBy(Auth::user()), 403);
+
+        $this->moving = true;
+        $this->confirmingCancel = false;
+        $this->moveTime = null;
+        $this->moveDate = collect($this->moveDays)->firstWhere('free', '>', 0)['date'] ?? null;
+    }
+
+    /** The next fortnight (within the shop's booking window), with how many times each day has free. */
+    #[\Livewire\Attributes\Computed]
+    public function moveDays(): array
+    {
+        $shop = $this->booking->shop;
+        $today = \Carbon\CarbonImmutable::now($shop->timezone)->startOfDay();
+        $days = [];
+
+        foreach (range(0, min(13, $shop->max_advance_days)) as $i) {
+            $date = $today->addDays($i);
+            $days[] = ['date' => $date->format('Y-m-d'), 'label' => $date->format('D'), 'day' => $date->format('j'), 'month' => $date->format('M'), 'free' => count($this->freeOn($date->format('Y-m-d')))];
+        }
+
+        return $days;
+    }
+
+    /** @return string[] "H:i" times the same person is free for the same service and extras */
+    private function freeOn(string $date): array
+    {
+        $b = $this->booking;
+
+        return array_keys(app(\App\Services\AvailabilityService::class)->slots(
+            $b->shop, $b->service, $date, $b->staff,
+            ignoreBookingId: $b->id,
+            extraMinutes: (int) $b->extras->sum('duration_minutes'),
+        ));
+    }
+
+    #[\Livewire\Attributes\Computed]
+    public function moveTimes(): array
+    {
+        return $this->moveDate ? $this->freeOn($this->moveDate) : [];
+    }
+
+    public function pickMoveDate(string $date): void
+    {
+        abort_unless(collect($this->moveDays)->contains('date', $date), 404);
+        $this->moveDate = $date;
+        $this->moveTime = null;
+        unset($this->moveTimes);
+    }
+
+    public function move(BookingService $bookings): void
+    {
+        abort_unless($this->booking->canBeMovedBy(Auth::user()), 403);
+        abort_unless($this->moveDate && in_array($this->moveTime, $this->moveTimes, true), 422);
+
+        try {
+            $bookings->moveForClient($this->booking, \Carbon\CarbonImmutable::parse($this->moveDate.' '.$this->moveTime, $this->booking->shop->timezone));
+        } catch (\App\Exceptions\SlotUnavailableException $e) {
+            unset($this->moveDays, $this->moveTimes);
+            $this->moveTime = null;
+            $this->addError('moveTime', $e->getMessage());
+
+            return;
+        }
+
+        $this->booking->refresh();
+        $this->moving = false;
+        $this->moved = 'Moved to '.$this->booking->localStart()->format('l j F \a\t H:i').'. We\'ve emailed you the new time.';
+    }
+
+    /* ---------------------------------------------------------------- tips */
+
+    /** Suggested tips: 10, 15 and 20% of the price, rounded to the nearest 50p, at least £1. */
+    #[\Livewire\Attributes\Computed]
+    public function tipOptions(): array
+    {
+        $price = max((int) $this->booking->price, 1000);
+
+        return collect([10, 15, 20])->map(fn ($pc) => max(100, (int) (round($price * $pc / 100 / 50) * 50)))->unique()->values()->all();
+    }
+
+    public string $customTip = '';
+
+    public function tip(?int $amount = null): void
+    {
+        abort_unless($this->booking->canBeTipped(), 403);
+
+        if ($amount === null) {
+            $this->validate(['customTip' => ['required', 'numeric', 'min:1', 'max:500']], [], ['customTip' => 'tip']);
+            $amount = \App\Support\Money::toMinor($this->customTip);
+        } else {
+            abort_unless(in_array($amount, $this->tipOptions, true), 422);
+        }
+
+        $session = app(\App\Services\StripeService::class)->createTipCheckout($this->booking, $amount);
+        $this->redirect($session->url);
+    }
 }; ?>
 
 @php
@@ -62,6 +173,9 @@ new class extends Component {
 <div class="mx-auto max-w-xl px-4 py-12 sm:py-16">
     @if (session('error'))
         <flux:callout variant="danger" icon="x-circle" class="mb-6" :heading="session('error')" />
+    @endif
+    @if ($moved || session('status'))
+        <flux:callout variant="success" icon="check-circle" class="mb-6" :heading="$moved ?? session('status')" />
     @endif
 
     <div class="rounded-(--site-radius) border border-(--site-border) bg-(--site-surface) p-6 shadow-sm sm:p-8">
@@ -102,7 +216,13 @@ new class extends Component {
                     <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">{{ $fee->label() }}</dt><dd>{{ $fee->formattedAmount() }} {{ $fee->status === 'refunded' ? '(refunded)' : '(charged)' }}</dd></div>
                 @endforeach
             @endif
-            @if ($booking->deposit_paid_at || $booking->voucher_amount > 0)
+            @if ($booking->package_amount > 0)
+                <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">Package</dt><dd>−{{ $shop->formatMoney($booking->package_amount) }}</dd></div>
+            @endif
+            @if ($booking->membership_amount > 0)
+                <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">Membership</dt><dd>−{{ $shop->formatMoney($booking->membership_amount) }}</dd></div>
+            @endif
+            @if ($booking->deposit_paid_at || $booking->voucher_amount > 0 || $booking->package_amount > 0 || $booking->membership_amount > 0)
                 <div class="flex justify-between gap-4"><dt class="text-(--site-muted)">To pay in shop</dt><dd>{{ $shop->formatMoney($booking->balanceDue()) }}</dd></div>
             @endif
             @if ($shop->fullAddress())
@@ -130,14 +250,56 @@ new class extends Component {
             @if ($booking->customerCanCancel() && ! $booking->belongsToUser(auth()->user()))
                 <p class="text-center text-sm text-(--site-muted)">
                     @guest
-                        To cancel, <a href="{{ $shop->loginUrl(parse_url($booking->manageUrl(), PHP_URL_PATH)) }}" class="font-medium text-(--site-text) underline">log in or create an account</a> with {{ $booking->customer->email ?: 'the email you booked with' }}.
+                        To change or cancel, <a href="{{ $shop->loginUrl(parse_url($booking->manageUrl(), PHP_URL_PATH)) }}" class="font-medium text-(--site-text) underline">log in or create an account</a> with {{ $booking->customer->email ?: 'the email you booked with' }}.
                     @else
-                        This booking was made with a different email to your account, so it can't be cancelled from here.
+                        This booking was made with a different email to your account, so it can't be changed or cancelled from here.
                         @if ($shop->phone) Call <a href="tel:{{ $shop->phone }}" class="underline">{{ $shop->phone }}</a> to change it. @endif
                     @endguest
                 </p>
             @elseif ($booking->canBeCancelledBy(auth()->user()))
-                @if ($confirmingCancel)
+                @if ($moving)
+                    <div class="space-y-4 rounded-(--site-radius) border border-(--site-border) p-4">
+                        <div class="flex items-center justify-between gap-2">
+                            <h2 class="font-semibold">Choose a new time with {{ $booking->staff->name }}</h2>
+                            <button type="button" wire:click="$set('moving', false)" class="text-sm text-(--site-muted) hover:text-(--site-text)">Keep this time</button>
+                        </div>
+                        <div class="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+                            @foreach ($this->moveDays as $day)
+                                <button type="button" wire:click="pickMoveDate('{{ $day['date'] }}')" wire:key="md-{{ $day['date'] }}" @disabled($day['free'] === 0)
+                                    aria-pressed="{{ $moveDate === $day['date'] ? 'true' : 'false' }}"
+                                    class="flex w-14 shrink-0 flex-col items-center rounded-(--site-radius) border px-1 py-2 text-xs transition disabled:cursor-not-allowed disabled:opacity-40 {{ $moveDate === $day['date'] ? 'border-(--brand) bg-(--brand) text-(--brand-fg)' : 'border-(--site-border) hover:bg-(--site-alt)' }}">
+                                    <span>{{ $day['label'] }}</span>
+                                    <span class="text-base font-semibold">{{ $day['day'] }}</span>
+                                    <span>{{ $day['month'] }}</span>
+                                </button>
+                            @endforeach
+                        </div>
+                        @if ($moveDate)
+                            <div class="grid grid-cols-4 gap-1.5 sm:grid-cols-5">
+                                @forelse ($this->moveTimes as $t)
+                                    <button type="button" wire:click="$set('moveTime', '{{ $t }}')" wire:key="mt-{{ $t }}"
+                                        aria-pressed="{{ $moveTime === $t ? 'true' : 'false' }}"
+                                        class="rounded-(--site-radius) border px-2 py-2 text-sm tabular-nums transition {{ $moveTime === $t ? 'border-(--brand) bg-(--brand) text-(--brand-fg)' : 'border-(--site-border) hover:bg-(--site-alt)' }}">{{ $t }}</button>
+                                @empty
+                                    <p class="col-span-full text-sm text-(--site-muted)">No times free this day.</p>
+                                @endforelse
+                            </div>
+                        @else
+                            <p class="text-sm text-(--site-muted)">{{ $booking->staff->name }} has no times free in the next two weeks. @if ($shop->phone) Call <a href="tel:{{ $shop->phone }}" class="underline">{{ $shop->phone }}</a> to find another. @endif</p>
+                        @endif
+                        @error('moveTime') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
+                        @if ($moveTime)
+                            <button type="button" wire:click="move" wire:loading.attr="disabled" class="{{ $primary }}">
+                                Move to {{ \Carbon\Carbon::parse($moveDate)->format('D j M') }} at {{ $moveTime }}
+                            </button>
+                        @endif
+                    </div>
+                @elseif ($booking->canBeMovedBy(auth()->user()))
+                    <button type="button" wire:click="startMove" class="{{ $secondary }}"><flux:icon.arrows-right-left class="size-4" /> Change time</button>
+                @endif
+
+                @if ($moving)
+                @elseif ($confirmingCancel)
                     <div class="rounded-(--site-radius) border border-red-200 bg-red-50 p-4 text-sm text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
                         <p>Are you sure you want to cancel?{{ $booking->deposit_paid_at ? ' Your deposit will be refunded.' : '' }}</p>
                         <div class="mt-3 flex gap-2">
@@ -155,8 +317,28 @@ new class extends Component {
                 </p>
             @endif
 
-            @if (! $booking->isActive())
-                <a href="{{ $shop->bookingUrl() }}#services" class="{{ $primary }}">Book again</a>
+            @if ($booking->canBeTipped())
+                <div class="space-y-3 rounded-(--site-radius) border border-(--site-border) p-4 text-center">
+                    <p class="font-semibold">Leave {{ $booking->staff->name }} a tip?</p>
+                    <div class="grid grid-cols-3 gap-2">
+                        @foreach ($this->tipOptions as $amount)
+                            <button type="button" wire:click="tip({{ $amount }})" wire:loading.attr="disabled" class="{{ $secondary }}">{{ $shop->formatMoney($amount) }}</button>
+                        @endforeach
+                    </div>
+                    <form wire:submit="tip" class="flex gap-2">
+                        <input type="number" step="0.5" min="1" max="500" wire:model="customTip" placeholder="Other amount" aria-label="Other tip amount"
+                            class="min-w-0 flex-1 rounded-(--site-radius) border border-(--site-border) bg-(--site-surface) px-3 py-2 text-sm" />
+                        <button type="submit" class="rounded-(--site-radius) bg-(--brand) px-4 py-2 text-sm font-semibold text-(--brand-fg)">Tip</button>
+                    </form>
+                    @error('customTip') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
+                    <p class="text-xs text-(--site-muted)">Paid securely by card. It all goes to {{ $shop->name }}.</p>
+                </div>
+            @elseif ($booking->online_tip > 0)
+                <p class="text-center text-sm text-(--site-muted)">Thank you for your {{ $shop->formatMoney($booking->online_tip) }} tip.</p>
+            @endif
+
+            @if (! $booking->isActive() || $booking->starts_at->isPast())
+                <a href="{{ $booking->bookAgainUrl() }}" class="{{ $primary }}">Book {{ $booking->service?->name ?? 'again' }}{{ str_contains($booking->bookAgainUrl(), 'staff=') ? ' with '.$booking->staff->name : '' }} again</a>
             @endif
         </div>
     </div>

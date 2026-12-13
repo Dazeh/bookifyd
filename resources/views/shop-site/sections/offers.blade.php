@@ -9,7 +9,8 @@
         </div>
         <div class="mt-10 flex flex-wrap justify-center gap-5">
             @foreach ($site->offerServices($section) as ['service' => $service, 'badge' => $badge])
-                <div class="relative flex w-full max-w-sm flex-col rounded-(--site-radius) border border-(--site-border) bg-(--site-surface) p-6" wire:key="offer-{{ $service->id }}">
+                {{-- Three to a row on wide screens (two gaps of 1.25rem between them), still centred when there are fewer. --}}
+                <div class="relative flex w-full max-w-sm flex-col lg:w-[calc((100%-2.5rem)/3)] lg:max-w-none rounded-(--site-radius) border border-(--site-border) bg-(--site-surface) p-6" wire:key="offer-{{ $service->id }}">
                     @if ($badge)
                         <span class="absolute -top-3 left-6 rounded-full bg-(--btn) px-3 py-1 text-xs font-semibold text-(--btn-fg)">{{ $badge }}</span>
                     @endif

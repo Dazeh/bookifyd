@@ -37,6 +37,25 @@ class BookingPaymentController extends Controller
         }
     }
 
+    /** Back from tipping: check the payment rather than trusting the redirect. */
+    public function tipped(Request $request, Booking $booking, StripeService $stripe, BookingService $bookings): RedirectResponse
+    {
+        $sessionId = (string) $request->query('session_id');
+
+        if ($sessionId && $sessionId === $booking->tip_checkout_session_id && $booking->online_tip === 0) {
+            try {
+                $session = $stripe->retrieveShopCheckout($booking->shop, $sessionId);
+                if ($session->payment_status === 'paid') {
+                    $bookings->recordOnlineTip($booking, (int) $session->amount_total, $session->payment_intent);
+                }
+            } catch (Throwable $e) {
+                Log::warning('Could not verify tip checkout on return; webhook will confirm', ['booking' => $booking->id, 'error' => $e->getMessage()]);
+            }
+        }
+
+        return redirect()->away($booking->manageUrl())->with('status', 'Thank you! Your tip has been sent.');
+    }
+
     /** Customer returns from Stripe; verify the session rather than trusting the redirect. */
     public function paid(Request $request, Booking $booking, StripeService $stripe, BookingService $bookings): RedirectResponse
     {

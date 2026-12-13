@@ -31,6 +31,9 @@ class Booking extends Model
             'card_required' => 'boolean',
             'card_saved_at' => 'datetime',
             'photos' => 'array',
+            'answers' => 'array',
+            'membership_covered' => 'boolean',
+            'paid_at' => 'datetime',
             'status' => BookingStatus::class,
         ];
     }
@@ -170,7 +173,53 @@ class Booking extends Model
     /** What's left to pay in the shop: the price, less any gift voucher used and deposit paid. */
     public function balanceDue(): int
     {
-        return max(0, $this->price - $this->voucher_amount - ($this->deposit_paid_at ? $this->deposit_amount : 0));
+        return max(0, $this->price - $this->voucher_amount - $this->package_amount - $this->membership_amount - ($this->deposit_paid_at ? $this->deposit_amount : 0));
+    }
+
+    public function membership(): BelongsTo
+    {
+        return $this->belongsTo(Membership::class);
+    }
+
+    /** The package a session was used from ("5 haircuts for £80"). */
+    public function customerPackage(): BelongsTo
+    {
+        return $this->belongsTo(CustomerPackage::class);
+    }
+
+    /** Clients move it themselves: signed in as themselves, and within the shop's notice period, like cancelling. */
+    public function canBeMovedBy(?User $user): bool
+    {
+        return $this->canBeCancelledBy($user) && $this->service?->is_active && $this->staff?->isBookableNow();
+    }
+
+    /** Taken in the shop, through "Take payment" in the calendar. */
+    public function isPaid(): bool
+    {
+        return $this->paid_at !== null;
+    }
+
+    /** A tip can be left online: the visit happened in the last fortnight, and none has been paid yet. */
+    public function canBeTipped(): bool
+    {
+        return $this->shop->takesTips()
+            && in_array($this->status, [BookingStatus::Confirmed, BookingStatus::Completed], true)
+            && $this->starts_at->isPast()
+            && $this->starts_at->gt(now()->subDays(14))
+            && $this->online_tip === 0;
+    }
+
+    /** "Book my usual": the same service with the same person, if both can still be booked. */
+    public function bookAgainUrl(): string
+    {
+        $shop = $this->shop;
+        if (! $this->service?->is_active || $this->service->is_add_on_only) {
+            return $shop->bookingUrl().'#services';
+        }
+
+        $staff = $this->staff?->isBookableNow() ? $this->staff : null;
+
+        return $shop->serviceUrl($this->service).($staff ? '?staff='.$staff->id : '');
     }
 
     /** Fees charged to the card the client saved (no-show, late cancellation, late arrival). */

@@ -52,6 +52,8 @@ class Staff extends Model
             'calendar_feed_url' => 'encrypted',
             'calendar_synced_at' => 'datetime',
             'invited_at' => 'datetime',
+            'daily_email' => 'boolean',
+            'daily_email_sent_on' => 'date',
         ];
     }
 

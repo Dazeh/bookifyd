@@ -23,6 +23,11 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->web(append: [\App\Http\Middleware\KeepShopSubdomainsOnShopSite::class]);
     })
+    ->withSchedule(function (\Illuminate\Console\Scheduling\Schedule $schedule) {
+        // Each runs often but sends once a day per person, at the right local time for each shop.
+        $schedule->command('staff:send-daily-schedule')->everyFifteenMinutes()->withoutOverlapping();
+        $schedule->command('clients:send-birthday-messages')->hourly()->withoutOverlapping();
+    })
     ->withExceptions(function (Exceptions $exceptions) {
         // Keep a record of errors and email the admins (admin → System → Errors). They're still logged as usual.
         $exceptions->report(fn (\Throwable $e) => \App\Support\ErrorMonitor::record($e));

@@ -23,7 +23,8 @@ use UnexpectedValueException;
  *             checkout.session.expired, customer.subscription.created/updated/deleted/
  *             paused/resumed, invoice.paid
  *   Connect:  account.updated, plus the three checkout.session events (deposits are
- *             taken on the shop's own account, so their events arrive here)
+ *             taken on the shop's own account, so their events arrive here), and
+ *             customer.subscription.updated/deleted for clients' memberships
  */
 class StripeWebhookController extends Controller
 {
@@ -56,6 +57,14 @@ class StripeWebhookController extends Controller
         switch ($event->type) {
             case 'checkout.session.completed':
             case 'checkout.session.async_payment_succeeded':
+                // A client joining a shop's membership (a subscription on the shop's own account).
+                if ($membership = $this->membershipFor($object)) {
+                    if ($object->status === 'complete' && $object->subscription) {
+                        app(\App\Services\Memberships::class)->activate($membership, is_string($object->subscription) ? $object->subscription : $object->subscription->id);
+                    }
+                    break;
+                }
+
                 // A shop starting its subscription (deposits are mode=payment).
                 if ($object->mode === 'subscription') {
                     if ($object->subscription) {
@@ -68,6 +77,15 @@ class StripeWebhookController extends Controller
                 if ($voucher = $this->voucherFor($object)) {
                     if ($object->payment_status === 'paid') {
                         app(GiftVouchers::class)->activate($voucher, $object->payment_intent);
+                    }
+                    break;
+                }
+
+                // A tip left after a visit.
+                $tipped = Booking::find($object->metadata->tip_booking_id ?? null);
+                if ($tipped && $tipped->tip_checkout_session_id === $object->id) {
+                    if ($object->payment_status === 'paid') {
+                        $bookings->recordOnlineTip($tipped, (int) $object->amount_total, $object->payment_intent);
                     }
                     break;
                 }
@@ -104,6 +122,11 @@ class StripeWebhookController extends Controller
             case 'customer.subscription.deleted':
             case 'customer.subscription.paused':
             case 'customer.subscription.resumed':
+                // A membership renewing, failing or ending (from a shop's account), or a shop's own plan.
+                if (($object->metadata->membership_id ?? null) && ($membership = \App\Services\Memberships::forSubscription($object->id))) {
+                    app(\App\Services\Memberships::class)->sync($membership, $object);
+                    break;
+                }
                 $billing->syncSubscription($object);
                 break;
 
@@ -119,6 +142,14 @@ class StripeWebhookController extends Controller
         }
 
         return response('ok');
+    }
+
+    private function membershipFor(object $session): ?\App\Models\Membership
+    {
+        $membership = \App\Models\Membership::find($session->metadata->membership_id ?? null);
+
+        // Only trust the event if it matches the checkout we created for this membership.
+        return $membership && $membership->stripe_checkout_session_id === $session->id ? $membership : null;
     }
 
     private function voucherFor(object $session): ?GiftVoucher
