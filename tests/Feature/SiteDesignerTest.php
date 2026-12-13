@@ -60,7 +60,7 @@ class SiteDesignerTest extends TestCase
             $draft = ShopSite::fromArray(SiteDesigner::design($this->shop, $current), $this->shop)->toArray();
             $types = array_column($draft['sections'], 'type');
 
-            $this->assertContains($draft['template'], ['blush', 'modern', 'minimal', 'luxe', 'classic']);
+            $this->assertContains($draft['template'], SiteDesigner::templatesFor($this->shop));
             $this->assertSame('announcement', $types[0]);
             $this->assertContains('text', $types);
             $this->assertSame([['question' => 'Do you do walk-ins?', 'answer' => 'Sometimes!']], collect($draft['sections'])->firstWhere('type', 'faq')['settings']['items']);
@@ -97,6 +97,7 @@ class SiteDesignerTest extends TestCase
         foreach ($looks as $sector => $set) {
             $this->assertGreaterThanOrEqual(10, count($set), $sector);
             $this->assertSame(count($set), count(array_unique(array_map(fn ($l) => $l[0].$l[1], $set))), "$sector has a repeated look");
+            array_walk_recursive($copy[$sector], fn ($text) => $this->assertStringNotContainsString(chr(92), $text, "$sector: stray backslash in: $text"));
             $this->assertEqualsCanonicalizing(['tagline', 'button', 'about_heading', 'about', 'services', 'team', 'gallery', 'reviews', 'cta', 'faq'], array_keys($copy[$sector]));
 
             foreach ($set as [$template, $brand, $heading, $body, $hero, $sections]) {

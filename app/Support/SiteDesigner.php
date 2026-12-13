@@ -107,12 +107,8 @@ class SiteDesigner
             'about' => [
                 "{name} is a barbershop{in_town} built on sharp cuts and good chat. Whether it's a skin fade, a classic short back and sides or a beard tidy, our {staffs} take their time to get it right.\n\nBook online in seconds and skip the queue.",
                 "At {name} we keep it simple: great haircuts, honest prices and a chair that's ready when you arrive.\n\nFrom tight fades to full beard sculpts, our {staffs} know their craft. Pick a time that suits you and we'll take care of the rest.",
-                "Good haircuts never go out of style. At {name}{in_town} our {staffs} blend classic barbering with modern technique, so whether you want the same cut you\'ve had for years or something completely new, you\'re in safe hands.
-
-Book online, turn up and relax.",
-                "{name} is the kind of barbershop you\'ll keep coming back to: friendly faces, a relaxed atmosphere and cuts done right the first time.
-
-Fades, crops, beard work and hot-towel shaves. Pick your service and grab a time that suits you.",
+                "Good haircuts never go out of style. At {name}{in_town} our {staffs} blend classic barbering with modern technique, so whether you want the same cut you've had for years or something completely new, you're in safe hands.\n\nBook online, turn up and relax.",
+                "{name} is the kind of barbershop you'll keep coming back to: friendly faces, a relaxed atmosphere and cuts done right the first time.\n\nFades, crops, beard work and hot-towel shaves. Pick your service and grab a time that suits you.",
             ],
             'services' => [['Cuts & prices', 'Pick a service to see free times.'], ['The menu', 'Choose your cut and grab a time.'], ['Services & prices', 'Choose a service to see available times.'], ['Price list', 'Simple prices, no surprises. Pick a service to book.']],
             'team' => [['Your barbers', 'Pick your favourite or take the first free chair.'], ['Meet the barbers', 'The hands behind the fades.'], ['The team', 'Skilled, friendly and always on time.'], ['In the chair', 'Book with your regular or try someone new.']],
@@ -141,12 +137,8 @@ Fades, crops, beard work and hot-towel shaves. Pick your service and grab a time
             'about' => [
                 "{name} is a hair salon{in_town} where every appointment starts with a proper chat about what you want. Cuts, colour, blow-dries or a complete change, our {staffs} will take care of you.\n\nBook online any time and pick the {staff} you love.",
                 "At {name} we believe great hair should feel effortless. Our {staffs} keep up with the latest techniques so you can relax and enjoy the result.\n\nChoose a service, pick a time and we'll see you soon.",
-                "We opened {name} to create a salon where everyone feels welcome and every appointment feels like a treat. Our {staffs} take the time to listen, advise and create a look that suits your hair and your lifestyle.
-
-Book online any time.",
-                "From balayage and highlights to precision cuts and occasion styling, {name}{in_town} covers it all.
-
-We use quality products, keep up with the latest trends and never rush. Pick your service and choose a time.",
+                "We opened {name} to create a salon where everyone feels welcome and every appointment feels like a treat. Our {staffs} take the time to listen, advise and create a look that suits your hair and your lifestyle.\n\nBook online any time.",
+                "From balayage and highlights to precision cuts and occasion styling, {name}{in_town} covers it all.\n\nWe use quality products, keep up with the latest trends and never rush. Pick your service and choose a time.",
             ],
             'services' => [['Services & prices', 'Choose a service to see available times.'], ['Our menu', 'Cuts, colour and styling. Pick one to see free times.'], ['Treatments & prices', 'Find what you need and book in seconds.'], ['Cuts, colour & styling', 'Pick a service to see available times.']],
             'team' => [['Meet the stylists', 'Talented, friendly and passionate about hair.'], ['Our team', 'Find the {staff} that\'s right for you.'], ['The team', 'The people behind the chair.'], ['Your stylists', 'Book with your favourite stylist.']],
@@ -175,12 +167,8 @@ We use quality products, keep up with the latest trends and never rush. Pick you
             'about' => [
                 "{name} is a nail salon{in_town} where every set is done with care. Whether it's a quick polish, a fresh set of extensions or a design you've been saving, our {staffs} will bring it to life.\n\nBook online any time and come in for some well-earned you time.",
                 "At {name} we love nails as much as you do. Gels, acrylics, BIAB and nail art, all done in a relaxed, friendly space.\n\nPick your treatment, choose a time and we'll take care of the rest.",
-                "{name}{in_town} is all about beautiful, long-lasting nails and a relaxing visit. We take care of your natural nails as much as the finish, so they look great now and stay healthy.
-
-Book online whenever suits you.",
-                "Whether you\'re after a subtle nude, a bold colour or a set covered in detail, our {staffs} love a challenge.
-
-Bring your inspiration, pick a time and leave the rest to us.",
+                "{name}{in_town} is all about beautiful, long-lasting nails and a relaxing visit. We take care of your natural nails as much as the finish, so they look great now and stay healthy.\n\nBook online whenever suits you.",
+                "Whether you're after a subtle nude, a bold colour or a set covered in detail, our {staffs} love a challenge.\n\nBring your inspiration, pick a time and leave the rest to us.",
             ],
             'services' => [['Treatments & prices', 'Choose a treatment to see available times.'], ['The menu', 'Pick your treatment and grab a time.'], ['Services & prices', 'Choose a service to see available times.'], ['Nail menu', 'Pick a treatment to see free times.']],
             'team' => [['Meet the team', 'The talent behind every set.'], ['Our nail technicians', 'Pick your favourite when you book.'], ['The team', 'Friendly, skilled and detail-obsessed.'], ['Your nail techs', 'Book with your favourite.']],
@@ -204,17 +192,13 @@ Bring your inspiration, pick a time and leave the rest to us.",
                 'Feel good, look great. Book your treatment online.',
                 'Expert treatments in a calm, friendly space.',
             ],
-            'button' => ['Book a treatment', 'Book an appointment', 'Book now', 'Book now'],
+            'button' => ['Book a treatment', 'Book an appointment', 'Book now', 'Book your visit'],
             'about_heading' => ['About us', 'Welcome to {name}', 'Your time to relax', 'Our story', 'Feel your best'],
             'about' => [
                 "{name} is a calm, friendly space{in_town} for treatments that leave you looking and feeling your best. Our {staffs} take the time to understand what you're after.\n\nBook online whenever suits you.",
                 "At {name} every treatment is tailored to you. Whether you're popping in for a quick tidy-up or settling in for something more indulgent, you're in good hands.\n\nChoose your treatment and pick a time.",
-                "{name}{in_town} was created as a place to slow down and feel looked after. Every treatment starts with a chat, so we know exactly what you want before we begin.
-
-Choose your treatment and pick a time.",
-                "From brows and lashes to facials and waxing, our {staffs} are trained, experienced and genuinely care about the results.
-
-Book online any time, day or night.",
+                "{name}{in_town} was created as a place to slow down and feel looked after. Every treatment starts with a chat, so we know exactly what you want before we begin.\n\nChoose your treatment and pick a time.",
+                "From brows and lashes to facials and waxing, our {staffs} are trained, experienced and genuinely care about the results.\n\nBook online any time, day or night.",
             ],
             'services' => [['Treatments & prices', 'Choose a treatment to see available times.'], ['Our treatments', 'Find what you\'re looking for and book in seconds.'], ['Services & prices', 'Choose a service to see available times.'], ['Treatment menu', 'Pick a treatment to see free times.']],
             'team' => [['Meet the team', 'Experienced, caring and here for you.'], ['Our therapists', 'Pick your favourite when you book.'], ['The team', 'The people who\'ll look after you.'], ['Your therapists', 'Experienced hands, friendly faces.']],
@@ -241,9 +225,7 @@ Book online any time, day or night.",
             'about' => [
                 "{name}{in_town} is all about great service and a warm welcome. Our {staffs} take pride in their work and in making every visit easy.\n\nBook online any time.",
                 "At {name} we keep things simple: skilled {staffs}, fair prices and booking that takes seconds.\n\nChoose a service and pick a time that suits you.",
-                "Welcome to {name}. Our {staffs} take pride in doing great work and making every visit easy, from booking to leaving.
-
-Pick a service and choose a time.",
+                "Welcome to {name}. Our {staffs} take pride in doing great work and making every visit easy, from booking to leaving.\n\nPick a service and choose a time.",
             ],
             'services' => [['Services & prices', 'Choose a service to see available times.'], ['What we offer', 'Pick a service to see free times.'], ['Prices', 'Pick a service to book.']],
             'team' => [['Meet the team', 'The people behind the chair.'], ['Our team', 'Friendly, skilled and here for you.'], ['The people', 'Friendly faces, skilled hands.']],
