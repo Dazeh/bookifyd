@@ -85,6 +85,21 @@ class MembershipsTest extends TestCase
         $this->assertFalse($this->shop->fresh()->site()->hasContent(ShopSite::newSection('memberships', $this->shop)));
     }
 
+    public function test_a_new_client_can_start_joining(): void
+    {
+        $plan = $this->shop->membershipPlans()->create(['name' => 'Two cuts', 'price' => 3500, 'service_ids' => [$this->haircut->id], 'visits' => 2]);
+        $this->mock(\App\Services\StripeService::class)->shouldReceive('createMembershipCheckout')->once()
+            ->andReturn(\Stripe\Checkout\Session::constructFrom(['id' => 'cs_1', 'url' => 'https://checkout.stripe.test/cs_1']));
+
+        $user = User::factory()->create(['name' => 'New Person', 'email' => 'New@Example.com']);
+        $this->actingAs($user);
+        Volt::test('public.memberships', ['shop' => $this->shop])->call('join', $plan->id)->assertRedirect('https://checkout.stripe.test/cs_1');
+
+        $customer = Customer::sole();
+        $this->assertSame([$this->shop->id, 'new@example.com', $user->id], [$customer->shop_id, $customer->email, $customer->user_id]);
+        $this->assertSame(Membership::PENDING, $customer->memberships()->sole()->status);
+    }
+
     public function test_a_membership_pays_for_covered_visits_then_takes_its_discount(): void
     {
         $membership = $this->member();

@@ -25,8 +25,9 @@ class Memberships
         $shop = $plan->shop;
         abort_unless($plan->is_active && $shop->canTakePayments(), 409, 'This membership isn\'t on sale right now.');
 
-        $customer = Customer::firstOrCreate(
-            ['shop_id' => $shop->id, 'email' => strtolower($user->email)],
+        // Through the relation: shop_id is guarded, so firstOrCreate on the model would drop it.
+        $customer = $shop->customers()->firstOrCreate(
+            ['email' => strtolower($user->email)],
             ['name' => $user->name, 'phone' => $user->phone],
         );
         $customer->user_id ??= $user->id;
