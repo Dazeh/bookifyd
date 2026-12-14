@@ -58,6 +58,15 @@ new #[Title('Website')] class extends Component {
 
     public $faviconUpload;
 
+    // The shop's tagline and social links: shown on the site, saved straight to the shop (not the draft).
+    public string $tagline = '';
+
+    public string $instagram_url = '';
+
+    public string $facebook_url = '';
+
+    public string $tiktok_url = '';
+
     #[Computed]
     public function shop(): Shop
     {
@@ -66,6 +75,9 @@ new #[Title('Website')] class extends Component {
 
     public function mount(): void
     {
+        foreach (['tagline', 'instagram_url', 'facebook_url', 'tiktok_url'] as $field) {
+            $this->{$field} = (string) $this->shop->{$field};
+        }
         $this->site = $this->shop->site(draft: true)->toArray();
 
         // Back from connecting Instagram.
@@ -576,6 +588,30 @@ new #[Title('Website')] class extends Component {
 
     /* ------------------------------------------------------------ publishing */
 
+    /** Make the site public, or hide it again (it stays open to the team). */
+    public function togglePublished(): void
+    {
+        $this->shop->update(['is_published' => ! $this->shop->is_published]);
+        unset($this->shop);
+
+        Flux::toast(variant: 'success', text: $this->shop->is_published ? 'Your website is live!' : 'Website hidden. Only you and your team can see it.');
+    }
+
+    public function saveWebsite(): void
+    {
+        $data = $this->validate([
+            'tagline' => ['nullable', 'string', 'max:120'],
+            'instagram_url' => ['nullable', 'url:https', 'max:255'],
+            'facebook_url' => ['nullable', 'url:https', 'max:255'],
+            'tiktok_url' => ['nullable', 'url:https', 'max:255'],
+        ], [
+            '*.url' => 'Enter the full link, starting with https://',
+        ]);
+
+        $this->shop->update(array_map(fn ($v) => $v === '' ? null : $v, $data));
+        Flux::toast(variant: 'success', text: 'Saved.');
+    }
+
     public function publish(): void
     {
         $shop = $this->shop;
@@ -590,7 +626,7 @@ new #[Title('Website')] class extends Component {
         SiteVersion::record($shop, $site, auth()->user());
         unset($this->shop, $this->versions);
 
-        Flux::toast(variant: 'success', text: $this->shop->is_published ? 'Your changes are live!' : 'Saved. Your site goes live when you publish it in Settings.');
+        Flux::toast(variant: 'success', text: $this->shop->is_published ? 'Your changes are live!' : 'Saved. Press "Make it live" when you\'re ready for visitors to see it.');
     }
 
     public function discard(): void
@@ -787,9 +823,12 @@ new #[Title('Website')] class extends Component {
                 @if (! $this->shop->is_published)
                     <span class="text-amber-600 dark:text-amber-400">Not live yet</span>, only you and your team can see your site.
                 @elseif ($this->hasChanges)
-                    <span class="text-amber-600 dark:text-amber-400">Unpublished changes</span>, visitors still see the last published version.
+                    <span class="text-green-600 dark:text-green-400">Live</span> · <span class="text-amber-600 dark:text-amber-400">unpublished changes</span>, visitors still see the last published version.
                 @else
-                    Everything is published.
+                    <span class="text-green-600 dark:text-green-400">Live</span> · everything is published.
+                @endif
+                @if ($this->shop->is_published)
+                    <button type="button" wire:click="togglePublished" wire:confirm="Hide your website from the public? You and your team can still see it, and clients can't book online until it's live again." class="ml-1 underline hover:text-zinc-800 dark:hover:text-zinc-200">Hide site</button>
                 @endif
             </flux:text>
         </div>
@@ -810,7 +849,7 @@ new #[Title('Website')] class extends Component {
         @else
             {{-- Hidden sites open for the team only, showing the last published version. --}}
             <flux:button size="sm" variant="ghost" icon="eye" :href="$this->shop->bookingUrl()" target="_blank"
-                title="Only you and your team can see it until you make it live in Settings">View site (not live yet)</flux:button>
+                title="Only you and your team can see it until you make it live">View site (not live yet)</flux:button>
         @endif
         @if ($this->hasChanges)
             <flux:button size="sm" variant="ghost" wire:click="discard" wire:confirm="Throw away your unpublished changes?">Discard</flux:button>
@@ -820,7 +859,10 @@ new #[Title('Website')] class extends Component {
 
     @unless ($this->shop->is_published)
         <flux:callout icon="eye-slash" class="m-6 mb-0" variant="warning">
-            <flux:callout.text>Your website is hidden from the public. When you're happy with it, switch it on in <flux:link :href="route('dashboard.settings')" wire:navigate>Settings</flux:link>.</flux:callout.text>
+            <flux:callout.text>Your website is hidden from the public, and clients can't book online yet. When you're happy with it, make it live.</flux:callout.text>
+            <x-slot name="actions">
+                <flux:button size="sm" variant="primary" icon="rocket-launch" wire:click="togglePublished">Make it live</flux:button>
+            </x-slot>
         </flux:callout>
     @endunless
 
@@ -1480,6 +1522,27 @@ new #[Title('Website')] class extends Component {
             @else
                 {{-- Search & sharing --}}
                 @php($host = parse_url($this->shop->bookingUrl(), PHP_URL_HOST))
+                <form wire:submit="saveWebsite" class="rounded-xl p-4 bg-zinc-100 dark:bg-white/5 space-y-4">
+                    <div>
+                        <flux:heading size="lg">Tagline &amp; social links</flux:heading>
+                        <flux:text class="text-sm">Shown on your site and when your link is shared.</flux:text>
+                    </div>
+                    <flux:input wire:model="tagline" label="Tagline" placeholder="e.g. Classic cuts and hot towel shaves since 2015" description="One line shown under your name at the top of your site." />
+                    <flux:input wire:model="instagram_url" label="Instagram" placeholder="https://instagram.com/yourshop" />
+                    <flux:input wire:model="facebook_url" label="Facebook" placeholder="https://facebook.com/yourshop" />
+                    <flux:input wire:model="tiktok_url" label="TikTok" placeholder="https://tiktok.com/@yourshop" />
+                    <div class="flex justify-end">
+                        <flux:button type="submit" size="sm" variant="primary">Save</flux:button>
+                    </div>
+                </form>
+
+                <div class="rounded-xl p-4 bg-zinc-100 dark:bg-white/5 space-y-3">
+                    <div>
+                        <flux:heading size="lg">Get booked from Google</flux:heading>
+                        <flux:text class="text-sm">Add a "Book online" button to your listing on Google Search and Maps. It's free and takes two minutes.</flux:text>
+                    </div>
+                    <x-google-booking-guide :shop="$this->shop" />
+                </div>
                 <div class="rounded-xl p-4 bg-zinc-100 dark:bg-white/5 space-y-3">
                     <div>
                         <flux:heading size="lg">Tracked links</flux:heading>

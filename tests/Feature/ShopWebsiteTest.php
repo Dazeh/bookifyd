@@ -87,7 +87,7 @@ class ShopWebsiteTest extends TestCase
     {
         $this->actingAs($this->owner);
 
-        Volt::test('dashboard.settings')
+        Volt::test('dashboard.website')
             ->set('tagline', 'Sharp cuts, sharper chat')
             ->set('facebook_url', 'https://facebook.com/sharpfade')
             ->call('saveWebsite')
@@ -119,7 +119,7 @@ class ShopWebsiteTest extends TestCase
     {
         $this->actingAs($this->owner);
 
-        Volt::test('dashboard.settings')
+        Volt::test('dashboard.website')
             ->set('instagram_url', 'instagram.com/sharpfade')
             ->set('tiktok_url', 'javascript:alert(1)')
             ->call('saveWebsite')

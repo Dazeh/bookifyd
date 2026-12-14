@@ -265,7 +265,7 @@ class ClientRetentionTest extends TestCase
     public function test_follow_up_settings_are_saved(): void
     {
         $this->actingAs($this->owner);
-        $this->get(route('dashboard.settings'))->assertSee('Client follow-ups')->assertSee('Time to book again', false);
+        $this->get(route('dashboard.settings'))->assertSee('Client messages')->assertSee('Time to book again', false);
 
         Volt::test('dashboard.settings')->set('review_requests', false)->set('rebook_reminder_weeks', 6)->set('waitlist_enabled', false)
             ->call('saveFollowUps')->assertHasNoErrors();

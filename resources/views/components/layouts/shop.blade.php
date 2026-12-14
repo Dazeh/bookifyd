@@ -73,7 +73,7 @@
 
         @unless ($shop->is_published || $preview)
             <div class="bg-amber-100 px-4 py-2 text-center text-sm text-amber-900">
-                Preview – this site isn't public yet. Publish it from <a class="underline" href="{{ \App\Support\MainSite::route('dashboard.settings') }}">Settings</a>.
+                Preview – this site isn't public yet. Make it live from the <a class="underline" href="{{ \App\Support\MainSite::route('dashboard.website') }}">website builder</a>.
             </div>
         @endunless
 

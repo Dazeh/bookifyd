@@ -86,7 +86,7 @@ new #[Title('Overview')] class extends Component {
                 ['Set opening hours', $shop->openingHours()->exists(), route('dashboard.hours')],
                 // Only needed to take deposits, so it doesn't hold the checklist open; ticked only once Stripe really is connected.
                 ['Connect Stripe to take deposits', (bool) $shop->stripe_charges_enabled, route('dashboard.settings').'#payments', 'optional' => true],
-                ['Publish your website', $shop->is_published, route('dashboard.settings')],
+                ['Make your website live', $shop->is_published, route('dashboard.website')],
             ] : [],
         ];
     }
@@ -131,6 +131,26 @@ new #[Title('Overview')] class extends Component {
                     </li>
                 @endforeach
             </ul>
+        </div>
+    @endif
+
+    {{-- A one-off tip, once the site is live: a "Book online" button on their Google listing. Hidden for good once dismissed (in this browser). --}}
+    @if ($shop->is_published && CurrentShop::canManage())
+        <div x-data="{ hidden: localStorage.getItem('google-tip-{{ $shop->id }}') === '1' }" x-show="! hidden" x-cloak
+            class="rounded-xl border border-zinc-200 p-5 dark:border-zinc-700">
+            <div class="flex items-start gap-3">
+                <flux:icon.map-pin class="mt-0.5 size-5 shrink-0 text-violet-500" />
+                <div class="min-w-0 flex-1">
+                    <h2 class="font-semibold">Get booked from Google</h2>
+                    <flux:text class="text-sm">Add a free "Book online" button to your listing on Google Search and Maps. It takes two minutes.</flux:text>
+                    <details class="group mt-3">
+                        <summary class="cursor-pointer list-none text-sm font-medium text-violet-600 hover:underline dark:text-violet-400">Show me how</summary>
+                        <x-google-booking-guide :shop="$shop" class="mt-3" />
+                    </details>
+                </div>
+                <flux:button size="sm" variant="ghost" icon="x-mark" aria-label="Dismiss" title="Done, or not for me"
+                    x-on:click="hidden = true; localStorage.setItem('google-tip-{{ $shop->id }}', '1')" />
+            </div>
         </div>
     @endif
 

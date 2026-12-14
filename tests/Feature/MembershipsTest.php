@@ -174,7 +174,12 @@ class MembershipsTest extends TestCase
     public function test_settings_explain_how_to_get_a_book_button_on_google(): void
     {
         $this->actingAs($this->owner);
-        Volt::test('dashboard.settings')->assertSee('Get booked from Google')->assertSee($this->shop->bookingUrl(['ref' => 'gbp']));
+        $link = $this->shop->bookingUrl(['ref' => 'gbp']);
+        Volt::test('dashboard.website')->set('tab', 'sharing')->assertSee('Get booked from Google')->assertSee($link);
+
+        // A one-off tip on the dashboard home, once the site is live.
+        $this->shop->update(['is_published' => true]);
+        $this->get(route('dashboard'))->assertSee('Get booked from Google')->assertSee($link);
 
         $this->assertSame('Google listing', app(\App\Services\SiteAnalytics::class)->source(\Illuminate\Http\Request::create('/?ref=gbp')));
     }
