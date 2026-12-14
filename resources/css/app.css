@@ -52,7 +52,9 @@
     }
 }
 
-/* Charts (Insights). Validated: series clears 3:1 on both surfaces; heat ramps are one hue, light→dark, ends clear 2:1. */
+/* Charts (Insights). Validated: series clears 3:1 on both surfaces; heat ramps are one hue, light→dark, ends clear 2:1.
+   Topic hues: money/bookings violet, website orange (checked as a pair for colour-blind and normal vision in both modes;
+   light orange is under 3:1, so its charts always show values on the bars or in "View as table"). */
 @layer base {
     :root {
         --viz-series: #257de0;
@@ -63,6 +65,8 @@
         --viz-heat-2: #519ced;
         --viz-heat-3: #2370cd;
         --viz-heat-4: #0f4a96;
+        --viz-money: #6a4ce2;
+        --viz-web: #f47230;
     }
     .dark {
         --viz-series: #338ced;
@@ -73,6 +77,8 @@
         --viz-heat-2: #257de0;
         --viz-heat-3: #6aabf1;
         --viz-heat-4: #b6d5f8;
+        --viz-money: #9887ef;
+        --viz-web: #e76624;
     }
 }
 

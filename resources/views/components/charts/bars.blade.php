@@ -1,8 +1,9 @@
 {{--
     Ranked horizontal bars, one series. Rows: [name, value, display, detail?], largest first.
     The value sits at the tip of each bar; the share is in the tooltip and the table.
+    $color is the bar colour (a CSS value); $colors gives some rows their own, by name (e.g. each team member's calendar colour).
 --}}
-@props(['rows' => [], 'title' => 'Chart', 'empty' => 'Nothing to show yet.'])
+@props(['rows' => [], 'title' => 'Chart', 'empty' => 'Nothing to show yet.', 'color' => 'var(--viz-series)', 'colors' => []])
 
 @php($max = max(1, collect($rows)->max('value') ?? 0))
 
@@ -16,7 +17,7 @@
                     aria-label="{{ $row['name'] }}: {{ $row['display'] }}{{ ! empty($row['detail']) ? ', '.$row['detail'] : '' }}">
                     <span class="truncate text-zinc-600 dark:text-zinc-300" title="{{ $row['name'] }}">{{ $row['name'] }}</span>
                     <span class="flex min-w-0 items-center gap-2">
-                        <span class="h-4 shrink-0 rounded-r-[4px] bg-(--viz-series)" style="width: max(3px, calc((100% - 5.5rem) * {{ round($row['value'] / $max, 4) }}))"></span>
+                        <span class="h-4 shrink-0 rounded-r-[4px]" style="background: {{ $colors[$row['name']] ?? $color }}; width: max(3px, calc((100% - 5.5rem) * {{ round($row['value'] / $max, 4) }}))"></span>
                         <span class="whitespace-nowrap font-medium tabular-nums">{{ $row['display'] }}</span>
                     </span>
                     @if (! empty($row['detail']))

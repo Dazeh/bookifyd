@@ -3,7 +3,7 @@
     $format turns an axis value into text (e.g. compact money). Hover or focus a column for its tooltip;
     "View as table" gives every value without hovering.
 --}}
-@props(['points' => [], 'format' => null, 'title' => 'Chart', 'minStep' => 1])
+@props(['points' => [], 'format' => null, 'title' => 'Chart', 'minStep' => 1, 'color' => 'var(--viz-series)'])
 
 @php
     $format ??= fn ($v) => number_format($v);
@@ -42,7 +42,7 @@
                     @php($pct = $point['value'] / $top * 100)
                     <div tabindex="0" class="group relative flex h-full min-w-0 flex-1 items-end justify-center px-px outline-none"
                         aria-label="{{ $point['label'] }}: {{ $point['display'] }}{{ ! empty($point['detail']) ? ', '.$point['detail'] : '' }}">
-                        <div class="w-full max-w-6 rounded-t-[4px] bg-(--viz-series) transition-opacity group-hover:opacity-70 group-focus-visible:opacity-70" style="height: {{ $pct }}%"></div>
+                        <div class="w-full max-w-6 rounded-t-[4px] transition-opacity group-hover:opacity-70 group-focus-visible:opacity-70" style="background: {{ $color }}; height: {{ $pct }}%"></div>
                         <div @class([
                                 'pointer-events-none absolute z-20 mb-1.5 hidden whitespace-nowrap rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs shadow-sm group-hover:block group-focus-visible:block dark:border-zinc-700 dark:bg-zinc-900',
                                 'left-0' => $i < $count / 3,
