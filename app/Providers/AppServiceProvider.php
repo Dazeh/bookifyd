@@ -48,6 +48,9 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(NotificationSent::class, [LogEmails::class, 'sent']);
         Event::listen(JobFailed::class, [LogEmails::class, 'failed']);
 
+        // Demo shops send no emails or texts.
+        Event::listen(\Illuminate\Notifications\Events\NotificationSending::class, [\App\Listeners\SkipDemoShopMessages::class, 'sending']);
+
         // When each scheduled task last ran, for admin → System.
         Event::listen(ScheduledTaskFinished::class, fn ($e) => Health::taskRan($e->task, $e->task->exitCode === null || $e->task->exitCode === 0));
         Event::listen(ScheduledBackgroundTaskFinished::class, fn ($e) => Health::taskRan($e->task, true));
