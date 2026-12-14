@@ -8,6 +8,7 @@ use App\Support\TextMessages;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
+use App\Support\Presence;
 use Livewire\Volt\Component;
 use Livewire\WithPagination;
 
@@ -41,6 +42,10 @@ new #[Layout('components.layouts.admin'), Title('Shops')] class extends Componen
                     ->orWhere('city', 'like', "%{$term}%")
                     ->orWhereHas('owner', fn ($o) => $o->where('name', 'like', "%{$term}%")->orWhere('email', 'like', "%{$term}%"))))
                 ->when(array_key_exists($this->state, Shop::BILLING_STATES), fn ($q) => $q->inBillingState($this->state))
+                // Someone at the shop has the app open (App\Support\Presence).
+                ->when($this->state === 'online', fn ($q) => $q->where(fn ($w) => $w
+                    ->whereHas('owner', fn ($o) => $o->where('last_seen_at', '>', Presence::cutoff()))
+                    ->orWhereHas('staff', fn ($t) => $t->where('is_active', true)->whereHas('user', fn ($u) => $u->where('last_seen_at', '>', Presence::cutoff())))))
                 ->latest();
     }
 
@@ -65,14 +70,18 @@ new #[Layout('components.layouts.admin'), Title('Shops')] class extends Componen
 
     public function with(): array
     {
+        $shops = $this->query()->paginate(25);
+
         return [
-            'shops' => $this->query()->paginate(25),
+            'shops' => $shops,
+            'lastSeen' => Presence::lastSeenForShops($shops->pluck('id')),
             'textsOn' => TextMessages::mode() !== 'off',
         ];
     }
 }; ?>
 
-<div class="space-y-6">
+{{-- Re-checks every minute so the online dots stay current. --}}
+<div class="space-y-6" wire:poll.60s>
     <div class="flex flex-wrap items-end justify-between gap-4">
         <flux:heading size="xl">Shops</flux:heading>
         <div class="flex gap-2">
@@ -92,6 +101,7 @@ new #[Layout('components.layouts.admin'), Title('Shops')] class extends Componen
         <div class="w-full sm:w-56">
             <flux:select wire:model.live="state">
                 <flux:select.option value="">All shops</flux:select.option>
+                <flux:select.option value="online">Online now</flux:select.option>
                 @foreach (\App\Models\Shop::BILLING_STATES as $value => [$label])
                     <flux:select.option :value="$value">{{ $label }}</flux:select.option>
                 @endforeach
@@ -116,7 +126,10 @@ new #[Layout('components.layouts.admin'), Title('Shops')] class extends Componen
                 @forelse ($shops as $shop)
                     <tr wire:key="shop-{{ $shop->id }}">
                         <td class="px-4 py-3">
-                            <a href="{{ route('admin.shops.show', $shop->id) }}" class="font-medium hover:underline" wire:navigate>{{ $shop->name }}</a>
+                            <div class="flex items-center gap-2">
+                                <a href="{{ route('admin.shops.show', $shop->id) }}" class="font-medium hover:underline" wire:navigate>{{ $shop->name }}</a>
+                                <x-presence :at="$lastSeen[$shop->id] ?? null" short />
+                            </div>
                             <div class="text-xs text-zinc-500">{{ $shop->slug }}{{ $shop->city ? ' · '.$shop->city : '' }}</div>
                         </td>
                         <td class="px-4 py-3">

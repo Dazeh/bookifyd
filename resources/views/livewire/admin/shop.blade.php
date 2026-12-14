@@ -44,6 +44,10 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
     public bool $newOwnerWelcome = true;
     public bool $passTeamPlace = true;
 
+    // "Message": start a conversation with the shop (it lands in their Help & support).
+    public string $chatSubject = '';
+    public string $chatBody = '';
+
     public function mount(Shop $shop): void
     {
         $this->shop = $shop;
@@ -53,6 +57,19 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
     private function ownerOnly(): void
     {
         abort_unless(auth()->user()->isAdminOwner(), 403, 'Only owner admins can do this.');
+    }
+
+    public function startChat(): void
+    {
+        $this->validate([
+            'chatSubject' => ['required', 'string', 'max:150'],
+            'chatBody' => ['required', 'string', 'max:10000'],
+        ], [], ['chatSubject' => 'subject', 'chatBody' => 'message']);
+
+        $ticket = \App\Models\SupportTicket::startWithShop(auth()->user(), $this->shop, trim($this->chatSubject), trim($this->chatBody));
+        ActivityLog::record('ticket.started', 'Started '.$ticket->label().' with '.$this->shop->name.': '.$ticket->subject, $this->shop, $this->shop->owner);
+
+        $this->redirectRoute('admin.tickets.show', $ticket, navigate: true);
     }
 
     public function togglePublished(): void
@@ -345,6 +362,7 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
             'stripe' => $stripe,
             'currencySymbol' => ['gbp' => '£', 'eur' => '€', 'usd' => '$'][$prices['currency'] ?? 'gbp'] ?? strtoupper($prices['currency']),
             'team' => $shop->staff()->with('user')->get(),
+            'people' => \App\Support\Presence::shopPeople($shop),
             'isOwnerAdmin' => auth()->user()->isAdminOwner(),
             'otherShops' => auth()->user()->isAdminOwner() ? Shop::whereKeyNot($shop->id)->orderBy('name')->get(['id', 'name', 'is_demo']) : collect(),
             'hasDemoData' => app(\App\Services\DemoData::class)->hasDemoData($shop),
@@ -378,6 +396,7 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
                 @unless ($shop->is_published)
                     <flux:badge size="sm" color="zinc">Unpublished</flux:badge>
                 @endunless
+                <x-presence :at="$people->max('last_seen_at')" />
             </div>
             <flux:subheading>
                 {{ $shop->typeName() }}{{ $shop->city ? ' in '.$shop->city : '' }} · joined {{ $shop->created_at->format('j F Y') }}
@@ -385,6 +404,9 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
         </div>
 
         <div class="flex flex-wrap gap-2">
+            <flux:modal.trigger name="start-chat">
+                <flux:button icon="chat-bubble-left-right">Message</flux:button>
+            </flux:modal.trigger>
             <flux:button icon="arrow-top-right-on-square" :href="$shop->bookingUrl()" target="_blank">View website</flux:button>
             <flux:button icon="envelope" :href="route('admin.emails', ['shop' => $shop->id])" wire:navigate>Emails</flux:button>
             @if (\App\Support\Impersonation::canImpersonate(auth()->user(), $shop->owner))
@@ -750,6 +772,30 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
             @endforelse
         </div>
     </section>
+
+    <flux:modal name="start-chat" class="w-full max-w-lg">
+        <form wire:submit="startChat" class="space-y-5">
+            <div>
+                <flux:heading size="lg">Message {{ $shop->name }}</flux:heading>
+                <flux:text class="mt-1">It opens a conversation in their Help &amp; support, and you carry on from the ticket.</flux:text>
+            </div>
+            <div class="space-y-2 rounded-lg bg-zinc-50 p-3 dark:bg-zinc-800/60">
+                @foreach ($people as $person)
+                    <div class="flex items-center justify-between gap-3 text-sm">
+                        <span class="truncate">{{ $person->name }}{{ $person->id === $shop->owner_id ? ' (owner)' : '' }}</span>
+                        <x-presence :at="$person->last_seen_at" />
+                    </div>
+                @endforeach
+            </div>
+            <flux:input wire:model="chatSubject" label="Subject" maxlength="150" />
+            <flux:textarea wire:model="chatBody" label="Message" rows="5" />
+            <flux:text class="text-xs">{{ $shop->owner->isOnline() ? 'The owner is online, so they\'ll see it pop up straight away.' : 'The owner isn\'t online, so they\'ll get it by email too.' }}</flux:text>
+            <div class="flex justify-end gap-2">
+                <flux:modal.close><flux:button variant="ghost">Cancel</flux:button></flux:modal.close>
+                <flux:button type="submit" variant="primary" icon="paper-airplane">Send</flux:button>
+            </div>
+        </form>
+    </flux:modal>
 
     <flux:modal name="extend-trial" class="w-full max-w-md">
         <form wire:submit="extendTrial" class="space-y-6">

@@ -21,7 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->validateCsrfTokens(except: ['stripe/webhook', 'twilio/status', 'instagram/deauthorize', 'instagram/deletion']);
 
-        $middleware->web(append: [\App\Http\Middleware\KeepShopSubdomainsOnShopSite::class]);
+        $middleware->web(append: [\App\Http\Middleware\KeepShopSubdomainsOnShopSite::class, \App\Http\Middleware\TrackLastSeen::class]);
     })
     ->withSchedule(function (\Illuminate\Console\Scheduling\Schedule $schedule) {
         // Each runs often but sends once a day per person, at the right local time for each shop.

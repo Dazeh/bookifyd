@@ -40,6 +40,7 @@ new #[Layout('components.layouts.admin'), Title('Ticket')] class extends Compone
 
         return [
             'messages' => $this->ticket->messages()->with('author')->get(),
+            'people' => $this->ticket->shop ? \App\Support\Presence::shopPeople($this->ticket->shop) : collect([$this->ticket->user])->filter(),
             'others' => SupportTicket::where('id', '!=', $this->ticket->id)
                 ->where(fn ($q) => $q->where('user_id', $this->ticket->user_id)->when($this->ticket->shop_id, fn ($q) => $q->orWhere('shop_id', $this->ticket->shop_id)))
                 ->latest('last_message_at')->limit(5)->get(),
@@ -47,7 +48,8 @@ new #[Layout('components.layouts.admin'), Title('Ticket')] class extends Compone
     }
 }; ?>
 
-<div class="grid gap-8 lg:grid-cols-[1fr_280px]">
+{{-- Checks for new messages every 5 seconds, so it works as a live chat. --}}
+<div class="grid gap-8 lg:grid-cols-[1fr_280px]" wire:poll.5s>
     <div class="min-w-0 space-y-6">
         <div>
             <flux:link :href="route('admin.tickets')" wire:navigate class="text-sm">&larr; Tickets</flux:link>
@@ -84,7 +86,7 @@ new #[Layout('components.layouts.admin'), Title('Ticket')] class extends Compone
         </div>
 
         <form wire:submit="reply" class="space-y-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-700">
-            <flux:textarea wire:model="body" placeholder="Write a reply. They'll get it by email and in their notifications." rows="5" />
+            <flux:textarea wire:model="body" :placeholder="$ticket->user?->isOnline() ? 'Write a reply. They\'re online, so it\'ll pop up for them straight away.' : 'Write a reply. They\'ll get it by email and in their notifications.'" rows="5" />
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <flux:checkbox wire:model="closeAfter" label="Close the ticket after sending" />
                 <flux:button type="submit" variant="primary" icon="paper-airplane">Send reply</flux:button>
@@ -97,7 +99,10 @@ new #[Layout('components.layouts.admin'), Title('Ticket')] class extends Compone
             <div>
                 <div class="text-xs uppercase tracking-wide text-zinc-500">From</div>
                 @if ($ticket->user)
-                    <a href="{{ route('admin.users.show', $ticket->user) }}" wire:navigate class="font-medium hover:underline">{{ $ticket->user->name }}</a>
+                    <div class="flex items-center justify-between gap-2">
+                        <a href="{{ route('admin.users.show', $ticket->user) }}" wire:navigate class="font-medium hover:underline">{{ $ticket->user->name }}</a>
+                        <x-presence :at="$ticket->user->last_seen_at" />
+                    </div>
                     <div class="break-all text-zinc-500">{{ $ticket->user->email }}</div>
                 @endif
             </div>
@@ -109,6 +114,17 @@ new #[Layout('components.layouts.admin'), Title('Ticket')] class extends Compone
                 </div>
             @endif
         </div>
+
+        @if ($ticket->shop && $people->count() > 1)
+            <div class="rounded-xl border border-zinc-200 p-4 text-sm dark:border-zinc-700">
+                <div class="mb-2 text-xs uppercase tracking-wide text-zinc-500">Their team</div>
+                <ul class="space-y-2">
+                    @foreach ($people->where('id', '!=', $ticket->user_id) as $person)
+                        <li class="flex items-center justify-between gap-2"><span class="truncate">{{ $person->name }}</span><x-presence :at="$person->last_seen_at" /></li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
 
         @if ($others->isNotEmpty())
             <div class="rounded-xl border border-zinc-200 p-4 text-sm dark:border-zinc-700">

@@ -80,6 +80,11 @@
 
         <flux:toast />
 
+        {{-- Kept alive across pages, so it keeps checking for messages from shops. --}}
+        @persist('admin-live-messages')
+            <livewire:admin.live-messages />
+        @endpersist
+
         @fluxScripts
     </body>
 </html>

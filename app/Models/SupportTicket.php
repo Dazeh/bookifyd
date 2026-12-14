@@ -63,8 +63,23 @@ class SupportTicket extends Model
         return $ticket;
     }
 
+    /** We start the conversation with a shop: it goes to the owner, and it's their turn. */
+    public static function startWithShop(User $admin, Shop $shop, string $subject, string $body): self
+    {
+        $ticket = static::create([
+            'shop_id' => $shop->id,
+            'user_id' => $shop->owner_id,
+            'subject' => $subject,
+            'category' => 'question',
+            'status' => 'answered',
+        ]);
+        $ticket->addMessage($admin, $body, fromAdmin: true);
+
+        return $ticket;
+    }
+
     /**
-     * Add to the conversation. Our replies go to whoever opened it (email and the bell);
+     * Add to the conversation. Our replies go to whoever opened it (the bell, and email unless they're online);
      * theirs go to the support inbox.
      */
     public function addMessage(User $author, string $body, bool $fromAdmin): SupportTicketMessage
@@ -82,7 +97,10 @@ class SupportTicket extends Model
                 'lifebuoy',
                 ['ticket_id' => $this->id],
             ));
-            $this->user->notify(new TicketReplied($this, $message));
+            // While they have the app open the popup and the bell are enough: no email per chat message.
+            if (! $this->user->isOnline()) {
+                $this->user->notify(new TicketReplied($this, $message));
+            }
         } else {
             self::tellSupport(new TicketReceived($this, $message));
         }

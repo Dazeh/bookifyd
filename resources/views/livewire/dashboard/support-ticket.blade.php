@@ -26,6 +26,13 @@ new #[Title('Support ticket')] class extends Component {
         $this->reset('body');
     }
 
+    /** Every few seconds while they're looking: new replies show, and they count as read. */
+    public function refreshMessages(): void
+    {
+        $this->authorizeTicket($this->ticket);
+        $this->markRead();
+    }
+
     public function close(): void
     {
         $this->authorizeTicket($this->ticket);
@@ -49,11 +56,14 @@ new #[Title('Support ticket')] class extends Component {
 
     public function with(): array
     {
-        return ['messages' => $this->ticket->messages()->with('author')->get()];
+        return [
+            'messages' => $this->ticket->messages()->with('author')->get(),
+            'supportOnline' => \App\Support\Presence::supportOnline(),
+        ];
     }
 }; ?>
 
-<div class="mx-auto max-w-3xl space-y-6">
+<div class="mx-auto max-w-3xl space-y-6" wire:poll.5s="refreshMessages">
     <div>
         <flux:link :href="route('dashboard.support')" wire:navigate class="text-sm">&larr; Help & support</flux:link>
         <div class="mt-2 flex flex-wrap items-start justify-between gap-3">
@@ -61,7 +71,12 @@ new #[Title('Support ticket')] class extends Component {
                 <flux:heading size="xl" class="break-words">{{ $ticket->subject }}</flux:heading>
                 <flux:text class="mt-1">{{ $ticket->label() }} · {{ \App\Models\SupportTicket::CATEGORIES[$ticket->category] ?? $ticket->category }} · opened {{ $ticket->created_at->format('j M Y') }}</flux:text>
             </div>
+            <div class="flex items-center gap-3">
+                @if ($supportOnline)
+                    <span class="inline-flex items-center gap-1.5 text-xs text-green-700 dark:text-green-400"><span class="size-2 rounded-full bg-green-500"></span>Support is online</span>
+                @endif
             <flux:badge :color="$ticket->statusColor()">{{ $ticket->status === 'open' ? 'Waiting for us' : ($ticket->status === 'answered' ? 'Replied' : 'Closed') }}</flux:badge>
+            </div>
         </div>
     </div>
 

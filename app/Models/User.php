@@ -54,6 +54,7 @@ class User extends Authenticatable // implements MustVerifyEmail
             'two_factor_secret' => 'encrypted',
             'two_factor_recovery_codes' => 'encrypted:array',
             'two_factor_confirmed_at' => 'datetime',
+            'last_seen_at' => 'datetime',
         ];
     }
 
@@ -130,6 +131,12 @@ class User extends Authenticatable // implements MustVerifyEmail
     public function adminRoleLabel(): ?string
     {
         return $this->is_admin ? ($this->admin_role === 'support' ? 'Support admin' : 'Owner admin') : null;
+    }
+
+    /** Has the app open right now (App\Support\Presence). */
+    public function isOnline(): bool
+    {
+        return \App\Support\Presence::isOnline($this->last_seen_at);
     }
 
     public function ownedShops(): HasMany
