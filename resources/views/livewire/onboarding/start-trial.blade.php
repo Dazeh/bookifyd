@@ -81,6 +81,9 @@ new #[Layout('components.layouts.onboarding'), Title('Start your free trial')] c
                     Then <span class="font-semibold">{{ $monthly }} a month</span>, including {{ $included }} {{ Str::plural('team member', $included) }}. No contract.
                 </p>
             @endif
+            <div class="mt-4">
+                <livewire:billing.signup-code />
+            </div>
         </div>
 
         <div class="mt-8">

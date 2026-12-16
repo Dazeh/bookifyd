@@ -35,6 +35,7 @@ new #[Title('Billing')] class extends Component {
             'referrals' => $billing->referralsEnabled(),
             'invitedBy' => $billing->referralsEnabled() ? $shop->referredBy?->referrer : null,
             'priceChange' => \App\Models\PriceChange::pendingFor($shop),
+            'offer' => $billing->offerFor($shop),
         ];
     }
 }; ?>
@@ -79,16 +80,27 @@ new #[Title('Billing')] class extends Component {
                         @endif
                     </flux:callout.text>
                 </flux:callout>
+                <livewire:billing.signup-code />
                 @break
             @case('trialing')
                 <flux:callout icon="clock" variant="secondary" heading="Free trial: {{ (int) now()->diffInDays($this->shop->trial_ends_at, absolute: true) }} days left">
-                    <flux:callout.text>Your first payment is taken on {{ $this->shop->trial_ends_at->format('j F Y') }}. Cancel before then and you won't be charged.</flux:callout.text>
+                    <flux:callout.text>
+                        Your first payment is taken on {{ $this->shop->trial_ends_at->format('j F Y') }}. Cancel before then and you won't be charged.
+                        @if ($offer)
+                            Your sign-up offer, {{ lcfirst($offer) }}, starts with that payment.
+                        @endif
+                    </flux:callout.text>
                 </flux:callout>
                 @break
             @case('active')
                 <flux:callout icon="check-circle" variant="success" heading="Your subscription is active">
                     @if ($this->shop->subscription_renews_at)
                         <flux:callout.text>Next payment on {{ $this->shop->subscription_renews_at->format('j F Y') }}.</flux:callout.text>
+                    @endif
+                    @if ($this->shop->discount_label)
+                        <flux:callout.text>
+                            Discount: {{ $this->shop->discount_label }}{{ $this->shop->discount_ends_at ? ', until '.$this->shop->discount_ends_at->format('j F Y') : '' }}.
+                        </flux:callout.text>
                     @endif
                 </flux:callout>
                 @break

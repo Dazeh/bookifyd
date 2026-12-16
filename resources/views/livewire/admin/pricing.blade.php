@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\PriceChange;
+use App\Models\SignupCode;
 use App\Services\BillingService;
 use App\Services\StripeService;
 use App\Support\Money;
@@ -21,6 +22,14 @@ new #[Layout('components.layouts.admin'), Title('Plans & pricing')] class extend
 
     public int $trialDays = 14;
     public int $graceDays = 14;
+
+    // A new sign-up code, e.g. LAUNCH20: 20% off the first 3 months.
+    public string $newCode = '';
+    public string $newPercent = '20';
+    public int $newMonths = 3;
+    public string $newExpires = '';
+    public string $newMaxUses = '';
+    public string $newNote = '';
 
     public function mount(): void
     {
@@ -109,9 +118,55 @@ new #[Layout('components.layouts.admin'), Title('Plans & pricing')] class extend
         Flux::toast('Saved.', variant: 'success');
     }
 
+    public function createCode(): void
+    {
+        $this->newCode = SignupCode::normalise($this->newCode);
+        $this->validate([
+            'newCode' => ['required', 'string', 'min:3', 'max:40', 'regex:/^[A-Z0-9_-]+$/', 'unique:signup_codes,code'],
+            'newPercent' => ['required', 'integer', 'min:1', 'max:100'],
+            'newMonths' => ['required', 'integer', 'min:1', 'max:24'],
+            'newExpires' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'newMaxUses' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            'newNote' => ['nullable', 'string', 'max:160'],
+        ], ['newCode.regex' => 'Use letters, numbers, - and _ only.', 'newCode.unique' => 'There is already a code called that.'],
+            ['newCode' => 'code', 'newPercent' => 'percentage off', 'newMonths' => 'months', 'newExpires' => 'end date', 'newMaxUses' => 'limit']);
+
+        $code = SignupCode::create([
+            'code' => $this->newCode,
+            'percent_off' => (int) $this->newPercent,
+            'months' => $this->newMonths,
+            'expires_on' => $this->newExpires ?: null,
+            'max_uses' => $this->newMaxUses !== '' ? (int) $this->newMaxUses : null,
+            'note' => $this->newNote ?: null,
+        ]);
+
+        Log::info('Admin: created a sign-up code', ['admin_id' => auth()->id(), 'code' => $code->code]);
+        $this->reset('newCode', 'newExpires', 'newMaxUses', 'newNote');
+        Flux::toast("{$code->code} is ready: {$code->label()}.", variant: 'success');
+    }
+
+    public function toggleCode(int $id): void
+    {
+        $code = SignupCode::findOrFail($id);
+        $code->update(['is_active' => ! $code->is_active]);
+        Log::info('Admin: '.($code->is_active ? 'switched on' : 'switched off').' a sign-up code', ['admin_id' => auth()->id(), 'code' => $code->code]);
+    }
+
+    public function deleteCode(int $id): void
+    {
+        $code = SignupCode::withCount('shops')->findOrFail($id);
+        abort_if($code->shops_count > 0, 422, 'Someone has used it: switch it off instead.');
+        $code->delete();
+    }
+
     public function with(StripeService $stripe): array
     {
         return [
+            'codes' => SignupCode::withCount([
+                'shops',
+                'shops as subscribed_count' => fn ($q) => $q->whereNotNull('subscription_id'),
+                'shops as applied_count' => fn ($q) => $q->whereNotNull('signup_offer_applied_at'),
+            ])->latest()->get(),
             'stripeReady' => $stripe->enabled(),
             'money' => fn (?int $minor) => $minor === null ? '—' : Money::format($minor, $this->currency),
             'included' => config('billing.included_barbers'),
@@ -196,6 +251,82 @@ new #[Layout('components.layouts.admin'), Title('Plans & pricing')] class extend
         </div>
         <flux:button type="submit">Save settings</flux:button>
     </form>
+
+    {{-- Sign-up codes --}}
+    <section class="space-y-5 rounded-xl border border-zinc-200 p-5 dark:border-zinc-700">
+        <div>
+            <flux:heading size="lg">Sign-up codes</flux:heading>
+            <flux:text class="mt-1">
+                A discount a business gets by entering a code when it subscribes (on the last step of signing up, or on Billing).
+                It starts with their first payment after the free trial. You can also share a link that fills the code in:
+                <code class="text-xs">{{ route('onboarding.trial') }}?code=YOURCODE</code>
+            </flux:text>
+        </div>
+
+        @if ($codes->isNotEmpty())
+            <div class="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-700">
+                <table class="min-w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-700">
+                    <thead class="bg-zinc-50 text-left text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-800">
+                        <tr>
+                            <th class="px-4 py-2.5">Code</th>
+                            <th class="px-4 py-2.5">Offer</th>
+                            <th class="px-4 py-2.5">Used</th>
+                            <th class="px-4 py-2.5">Ends</th>
+                            <th class="px-4 py-2.5"><span class="sr-only">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-zinc-200 dark:divide-zinc-700">
+                        @foreach ($codes as $code)
+                            @php $problem = $code->problem(); @endphp
+                            <tr wire:key="code-{{ $code->id }}" @class(['text-zinc-400' => $problem])>
+                                <td class="whitespace-nowrap px-4 py-3">
+                                    <span class="font-mono font-semibold">{{ $code->code }}</span>
+                                    @if ($problem)
+                                        <flux:badge size="sm" color="zinc" class="ml-1">{{ ! $code->is_active ? 'Off' : 'Ended' }}</flux:badge>
+                                    @endif
+                                    @if ($code->note)
+                                        <div class="text-xs text-zinc-500">{{ $code->note }}</div>
+                                    @endif
+                                </td>
+                                <td class="px-4 py-3">{{ $code->label() }}</td>
+                                <td class="whitespace-nowrap px-4 py-3">
+                                    {{ $code->shops_count }}{{ $code->max_uses ? ' of '.$code->max_uses : '' }}
+                                    @if ($code->shops_count)
+                                        <div class="text-xs text-zinc-500">{{ $code->subscribed_count }} subscribed · {{ $code->applied_count }} discounted</div>
+                                    @endif
+                                </td>
+                                <td class="whitespace-nowrap px-4 py-3">{{ $code->expires_on?->format('j M Y') ?? 'Never' }}</td>
+                                <td class="whitespace-nowrap px-4 py-3 text-right">
+                                    <flux:button size="sm" variant="ghost" wire:click="toggleCode({{ $code->id }})">{{ $code->is_active ? 'Switch off' : 'Switch on' }}</flux:button>
+                                    @if (! $code->shops_count)
+                                        <flux:button size="sm" variant="ghost" icon="trash" wire:click="deleteCode({{ $code->id }})" wire:confirm="Delete {{ $code->code }}?" aria-label="Delete {{ $code->code }}" />
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+            <flux:text class="text-xs">Switching a code off stops new businesses using it. Businesses that already entered it keep their discount.</flux:text>
+        @endif
+
+        <form wire:submit="createCode" class="space-y-4 rounded-lg bg-zinc-50 p-4 dark:bg-zinc-800/50">
+            <flux:heading>New code</flux:heading>
+            <div class="grid gap-4 sm:grid-cols-3">
+                <flux:input wire:model="newCode" label="Code" placeholder="LAUNCH20" class:input="uppercase font-mono" />
+                <flux:input type="number" min="1" max="100" wire:model="newPercent" label="Percentage off" suffix="%" description="100 makes those months free." />
+                <flux:select wire:model="newMonths" label="For their first">
+                    @foreach ([1, 2, 3, 4, 6, 12] as $m)
+                        <flux:select.option :value="$m">{{ $m }} {{ Str::plural('month', $m) }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+                <flux:input type="date" wire:model="newExpires" label="Last day to use it" description="Optional." />
+                <flux:input type="number" min="1" wire:model="newMaxUses" label="Limit" placeholder="No limit" description="Optional: how many businesses can use it." />
+                <flux:input wire:model="newNote" label="Note" placeholder="e.g. Barber expo flyers" description="Only admins see this." />
+            </div>
+            <flux:button type="submit" variant="primary">Create code</flux:button>
+        </form>
+    </section>
 
     {{-- History --}}
     @if ($history->isNotEmpty())

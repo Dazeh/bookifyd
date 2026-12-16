@@ -4,11 +4,13 @@ namespace App\Services;
 
 use App\Models\PriceChange;
 use App\Models\Shop;
+use App\Models\SignupCode;
 use App\Models\Referral;
 use App\Models\SubscriptionPayment;
 use App\Models\User;
 use App\Notifications\ReferralRewarded;
 use App\Notifications\SubscriptionPriceChanging;
+use App\Support\Money;
 use App\Support\PlatformSettings;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -116,11 +118,12 @@ class BillingService
 
         $subscriptionData = ['metadata' => ['shop_id' => $shop->id]];
         // One free trial per shop: not again after cancelling and coming back.
-        if (! $shop->trial_ends_at && ($days = $this->trialDaysFor($shop)) > 0) {
+        $trial = ! $shop->trial_ends_at && ($days = $this->trialDaysFor($shop)) > 0;
+        if ($trial) {
             $subscriptionData['trial_period_days'] = $days;
         }
 
-        return $this->client()->checkout->sessions->create([
+        $session = [
             'mode' => 'subscription',
             'customer' => $this->customerId($shop),
             'client_reference_id' => (string) $shop->id,
@@ -130,7 +133,190 @@ class BillingService
             'metadata' => ['shop_id' => $shop->id, 'purpose' => 'subscription'],
             'success_url' => route('dashboard.billing.return').'?session_id={CHECKOUT_SESSION_ID}',
             'cancel_url' => route($shop->needsFirstSubscription() ? 'onboarding.trial' : 'dashboard.billing'),
-        ])->url;
+        ];
+
+        // With a trial, the offer goes on just before it ends (applySignupOffer): a coupon's months
+        // count from when it's added, so adding it now would spend some of them on the free trial.
+        // Without one, the first payment is today, so it goes on now.
+        if (! $trial && $this->hasPendingSignupOffer($shop)) {
+            $session['discounts'] = [['coupon' => $this->signupOfferCoupon($shop)]];
+        }
+
+        // Checkout can't show a discount that isn't attached yet, so say it in words instead.
+        if ($trial && $this->hasPendingSignupOffer($shop)) {
+            $session['custom_text'] = ['submit' => ['message' => $this->trialOfferMessage($shop, now()->addDays($days))]];
+        }
+
+        return $this->client()->checkout->sessions->create($session)->url;
+    }
+
+    /**
+     * Shown above Checkout's button during a trial, e.g. "Code LAUNCH20 applied: 20% off your
+     * first 3 months. Your first payment on 30 December 2026 will be £23.20 instead of £29.00."
+     */
+    private function trialOfferMessage(Shop $shop, Carbon $firstPayment): string
+    {
+        $offer = self::shopOfferLabel($shop);
+        $message = ($shop->signupCode ? "Code {$shop->signupCode->code} applied: " : 'Sign-up offer: ').$offer.'.';
+
+        $full = $this->monthlyTotal($shop);
+        $currency = $this->pricesFor($shop)['currency'] ?? 'gbp';
+        $discounted = $full === null ? null : (int) round($full * (100 - min(100, $shop->signup_offer_percent)) / 100);
+
+        $message .= $full === null
+            ? ' It starts with your first payment on '.$firstPayment->format('j F Y').'.'
+            : ' Your first payment on '.$firstPayment->format('j F Y').' will be '.Money::format($discounted, $currency)
+                .' instead of '.Money::format($full, $currency).'.';
+
+        return $message.' The discount appears on your invoices from then on.';
+    }
+
+    /* ---------------------------------------------------------------- sign-up offer */
+
+    /** "20% off your first 3 months", "Your first month free". */
+    public static function offerLabel(int $percent, int $months): string
+    {
+        $period = $months === 1 ? 'first month' : "first $months months";
+
+        return $percent >= 100 ? "Your $period free" : "$percent% off your $period";
+    }
+
+    /** Whether this shop has an offer it joined under that isn't on its subscription yet. */
+    public function hasPendingSignupOffer(Shop $shop): bool
+    {
+        return $shop->signup_offer_percent > 0 && $shop->signup_offer_months > 0 && ! $shop->signup_offer_applied_at;
+    }
+
+    /** The offer still to come on a shop's subscription, e.g. "20% off your first 3 months". */
+    public function offerFor(Shop $shop): ?string
+    {
+        return $this->hasPendingSignupOffer($shop) ? self::shopOfferLabel($shop) : null;
+    }
+
+    /** Whether this shop can still enter a sign-up code: before its first subscription only. */
+    public function canUseSignupCode(Shop $shop): bool
+    {
+        return $this->enabled() && ! $shop->billing_exempt && ! $shop->subscription_id && ! $shop->trial_ends_at;
+    }
+
+    /**
+     * Use a sign-up code for this shop, replacing any it entered before. The offer is copied onto
+     * the shop, so it keeps it even if the code is changed or switched off before its trial ends.
+     *
+     * @return string|null  why it can't be used, or null when it worked
+     */
+    public function redeemSignupCode(Shop $shop, string $code): ?string
+    {
+        if (! $this->canUseSignupCode($shop)) {
+            return 'Codes are only for new subscriptions.';
+        }
+
+        $signupCode = SignupCode::findByCode($code);
+        if (! $signupCode) {
+            return "We don't recognise that code.";
+        }
+        if ($signupCode->id !== $shop->signup_code_id && ($problem = $signupCode->problem())) {
+            return $problem;
+        }
+
+        $shop->forceFill([
+            'signup_code_id' => $signupCode->id,
+            'signup_offer_percent' => min(100, $signupCode->percent_off),
+            'signup_offer_months' => $signupCode->months,
+        ])->save();
+
+        return null;
+    }
+
+    public function removeSignupCode(Shop $shop): void
+    {
+        if ($this->canUseSignupCode($shop)) {
+            $shop->forceFill(['signup_code_id' => null, 'signup_offer_percent' => null, 'signup_offer_months' => null])->save();
+        }
+    }
+
+    /** The offer they'll get (or have had), for their billing page. */
+    public static function shopOfferLabel(Shop $shop): ?string
+    {
+        return $shop->signup_offer_percent > 0 && $shop->signup_offer_months > 0
+            ? self::offerLabel($shop->signup_offer_percent, $shop->signup_offer_months)
+            : null;
+    }
+
+    /**
+     * Keep today's offer for a shop subscribing for the first time, so it still gets it if the offer
+     * changes or ends before its trial does. Only once: never for coming back after cancelling.
+     */
+    public function claimSignupOffer(Shop $shop): void
+    {
+        if ($shop->signup_offer_percent !== null || $shop->subscription_id || $shop->trial_ends_at || $shop->billing_exempt) {
+            return;
+        }
+
+        if ($offer = $this->signupOffer()) {
+            $shop->forceFill(['signup_offer_percent' => $offer['percent'], 'signup_offer_months' => $offer['months']])->save();
+        }
+    }
+
+    private function signupOfferCoupon(Shop $shop): string
+    {
+        return $this->client()->coupons->create([
+            'percent_off' => $shop->signup_offer_percent,
+            'duration' => 'repeating',
+            'duration_in_months' => $shop->signup_offer_months,
+            'name' => 'Sign-up offer: '.self::discountLabel($shop->signup_offer_percent, null, 'gbp', $shop->signup_offer_months),
+            'metadata' => ['shop_id' => $shop->id, 'purpose' => 'signup_offer'],
+        ])->id;
+    }
+
+    /**
+     * Put a shop's sign-up offer on its subscription. Called hourly for trials ending in the next
+     * two days (billing:apply-signup-offers), so the discounted months start with the first payment.
+     * A discount an admin already gave them is left alone.
+     */
+    public function applySignupOffer(Shop $shop): bool
+    {
+        if (! $this->hasPendingSignupOffer($shop) || ! $shop->subscription_id
+            || ! in_array($shop->subscription_status, ['trialing', 'active', 'past_due'], true)) {
+            return false;
+        }
+
+        // Claim it first, so two runs can't both add it.
+        $claimed = Shop::whereKey($shop->id)->whereNull('signup_offer_applied_at')->update(['signup_offer_applied_at' => now()]);
+        if (! $claimed) {
+            return false;
+        }
+        $shop->signup_offer_applied_at = now();
+
+        if ($shop->discount_label) {
+            Log::info('Sign-up offer skipped: they already have a discount', ['shop_id' => $shop->id, 'discount' => $shop->discount_label]);
+
+            return false;
+        }
+
+        try {
+            $subscription = $this->client()->subscriptions->update($shop->subscription_id, [
+                'discounts' => [['coupon' => $this->signupOfferCoupon($shop)]],
+                'expand' => ['discounts.source.coupon'],
+            ]);
+        } catch (\Throwable $e) {
+            Shop::whereKey($shop->id)->update(['signup_offer_applied_at' => null]);   // try again next hour
+            $shop->signup_offer_applied_at = null;
+            throw $e;
+        }
+
+        $this->syncSubscription($subscription);
+
+        return true;
+    }
+
+    /** Shops whose offer should go on now: the trial ends within two days, or it has already ended. */
+    public function shopsDueSignupOffer()
+    {
+        return Shop::whereNotNull('signup_offer_percent')->where('signup_offer_percent', '>', 0)
+            ->whereNull('signup_offer_applied_at')->whereNotNull('subscription_id')
+            ->where(fn ($q) => $q->whereIn('subscription_status', ['active', 'past_due'])
+                ->orWhere(fn ($q) => $q->where('subscription_status', 'trialing')->where('trial_ends_at', '<=', now()->addDays(2))));
     }
 
     /** Free days before the first payment: longer for a business another one invited. */
@@ -384,6 +570,20 @@ class BillingService
         ];
     }
 
+    /** Note when the sign-up offer's coupon is on the subscription (it went on at checkout). */
+    private function signupOfferOn(Subscription $subscription, Shop $shop): array
+    {
+        if ($shop->signup_offer_applied_at) {
+            return [];
+        }
+
+        $coupon = collect($subscription->discounts ?? [])->filter(fn ($d) => is_object($d))
+            ->map(fn ($d) => $d->source->coupon ?? $d->coupon ?? null)
+            ->first(fn ($c) => is_object($c) && ($c->metadata->purpose ?? null) === 'signup_offer');
+
+        return $coupon ? ['signup_offer_applied_at' => now()] : [];
+    }
+
     /** Mirror a Stripe subscription onto its shop (checkout return and webhooks). */
     public function syncSubscription(Subscription|string $subscription): ?Shop
     {
@@ -423,7 +623,7 @@ class BillingService
             'canceled_at' => ($subscription->canceled_at ?? null) ? Carbon::createFromTimestamp($subscription->canceled_at) : null,
             'cancel_reason' => ($subscription->canceled_at ?? null) ? ($subscription->cancellation_details->feedback ?? null) : null,
             'cancel_comment' => ($subscription->canceled_at ?? null) ? mb_substr((string) ($subscription->cancellation_details->comment ?? ''), 0, 500) ?: null : null,
-        ] + $this->discountOn($subscription))->save();
+        ] + $this->discountOn($subscription) + $this->signupOfferOn($subscription, $shop))->save();
 
         // The team may have changed while they were in Checkout.
         $this->syncBarbers($shop);

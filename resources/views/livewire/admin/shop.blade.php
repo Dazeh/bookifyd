@@ -516,6 +516,9 @@ new #[Layout('components.layouts.admin'), Title('Shop')] class extends Component
                     'Extra team members billed' => $shop->subscription_id ? $shop->billed_extra_barbers : null,
                     'Monthly price' => $monthly,
                     'Discount' => $shop->discount_label ? $shop->discount_label.($shop->discount_ends_at ? ' (ends '.$shop->discount_ends_at->format('j M Y').')' : '') : null,
+                    'Sign-up code' => ($offerLabel = \App\Services\BillingService::shopOfferLabel($shop))
+                        ? ($shop->signupCode ? $shop->signupCode->code.': ' : '').$offerLabel.($shop->signup_offer_applied_at ? ' (added '.$shop->signup_offer_applied_at->format('j M Y').')' : ' (added when the trial ends)')
+                        : null,
                     'Invited by' => $shop->referredBy?->referrer?->name,
                     'Came from' => $shop->campaignPage ? $shop->campaignPage->area.' campaign page' : null,
                     'Businesses invited' => ($invited = $shop->referrals()->count()) ? $invited.' ('.$shop->referrals()->where('status', 'rewarded')->count().' paying)' : null,
