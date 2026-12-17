@@ -327,6 +327,7 @@ new #[Title('Website')] class extends Component {
             'reels' => ['url' => '', 'cover' => null, 'media' => null],
             'stats' => ['value' => '', 'label' => ''],
             'awards' => ['text' => ''],
+            'jobs' => ['title' => '', 'kind' => '', 'details' => ''],
             default => abort(404),
         };
 
@@ -399,12 +400,13 @@ new #[Title('Website')] class extends Component {
         $this->validate(['galleryUploads.*' => ['image', 'max:'.self::MAX_UPLOAD_KB]], $this->photoMessages('galleryUploads.*'));
 
         $i = $this->indexOf($this->editing);
-        $max = ShopSite::SECTIONS['gallery']['fields']['images']['max'];
+        // The Gallery's photos, or Brands we use's logos.
+        $max = ShopSite::SECTIONS[$this->site['sections'][$i]['type']]['fields']['images']['max'] ?? abort(404);
         $images = $this->site['sections'][$i]['settings']['images'];
 
         foreach ($this->galleryUploads as $upload) {
             if (count($images) >= $max) {
-                Flux::toast(variant: 'warning', text: "The gallery holds up to $max photos.");
+                Flux::toast(variant: 'warning', text: "This section holds up to $max pictures.");
                 break;
             }
             $images[] = ['path' => ImageUpload::store($upload, ShopSite::uploadFolder($this->shop)), 'caption' => ''];
@@ -1253,6 +1255,43 @@ new #[Title('Website')] class extends Component {
                                                 </div>
                                                 @break
 
+                                            @case('service')
+                                                <flux:select wire:model.live="{{ $model }}" :label="$field['label']" :description="$field['description'] ?? null">
+                                                    <flux:select.option value="">Your most popular service{{ ($auto = $draft->freeTimesService(['settings' => ['service' => null]] + $section)) ? ' ('.$auto->name.')' : '' }}</flux:select.option>
+                                                    @foreach ($this->shop->services()->active()->bookableAlone()->orderBy('sort_order')->orderBy('name')->get() as $option)
+                                                        <flux:select.option :value="$option->id">{{ $option->name }}</flux:select.option>
+                                                    @endforeach
+                                                </flux:select>
+                                                @break
+
+                                            @case('phone')
+                                                <div>
+                                                    <flux:input type="tel" wire:model.live.debounce.600ms="{{ $model }}" :label="$field['label']" :placeholder="$this->shop->phone ?: '07700 900123'" maxlength="24" :description="$field['description'] ?? null" />
+                                                    @if (filled($value) && ! ShopSite::whatsappLink($value, $this->shop->country ?: 'GB'))
+                                                        <flux:text class="mt-1 text-xs text-amber-600 dark:text-amber-400">Add the country code, like +44 7700 900123, so WhatsApp can find it.</flux:text>
+                                                    @endif
+                                                </div>
+                                                @break
+
+                                            @case('jobs')
+                                                <div class="space-y-3">
+                                                    <flux:label>{{ $field['label'] }}</flux:label>
+                                                    @foreach ($value as $n => $item)
+                                                        <div class="space-y-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-700" wire:key="job-{{ $section['id'] }}-{{ $n }}">
+                                                            <div class="flex gap-1">
+                                                                <flux:input wire:model.live.debounce.600ms="{{ $model }}.{{ $n }}.title" placeholder="e.g. Experienced barber" maxlength="80" class="flex-1" aria-label="Role" />
+                                                                @include('partials.site-builder.item-buttons', ['id' => $section['id'], 'field' => $key, 'n' => $n, 'count' => count($value), 'what' => 'role'])
+                                                            </div>
+                                                            <flux:input wire:model.live.debounce.600ms="{{ $model }}.{{ $n }}.kind" placeholder="e.g. Full-time, Part-time, Chair to rent" maxlength="40" aria-label="Type of role" />
+                                                            <flux:textarea wire:model.live.debounce.600ms="{{ $model }}.{{ $n }}.details" placeholder="What the role involves, the pay or rent, and who you're looking for" rows="3" maxlength="600" aria-label="Details" />
+                                                        </div>
+                                                    @endforeach
+                                                    @if (count($value) < $field['max'])
+                                                        <flux:button size="sm" icon="plus" wire:click="addItem('{{ $section['id'] }}', '{{ $key }}')">Add a role</flux:button>
+                                                    @endif
+                                                </div>
+                                                @break
+
                                             @case('stats')
                                                 <div class="space-y-3">
                                                     <flux:label>{{ $field['label'] }}</flux:label>
@@ -1302,6 +1341,52 @@ new #[Title('Website')] class extends Component {
                                             @else
                                                 Add an email address in <flux:link :href="route('dashboard.settings')" wire:navigate>Settings</flux:link> so enquiries have somewhere to go. Until then this section is hidden.
                                             @endif
+                                        </flux:text>
+                                    @elseif ($section['type'] === 'freetimes')
+                                        <flux:text class="text-sm">
+                                            Times come from your opening hours, team and bookings, and update by themselves.
+                                            @unless ($draft->hasContent($section))
+                                                Hidden while there's nothing free in the next two weeks.
+                                            @endunless
+                                        </flux:text>
+                                    @elseif ($section['type'] === 'instagram')
+                                        @if ($this->instagram)
+                                            <flux:text class="text-sm">
+                                                Showing the latest posts from <strong>{{ '@'.$this->instagram->username }}</strong>. New posts appear within the hour.
+                                                @unless ($draft->hasContent($section))
+                                                    Instagram isn't sending any posts right now, so this section is hidden.
+                                                @endunless
+                                            </flux:text>
+                                        @elseif (\App\Services\Instagram::availableTo($this->shop))
+                                            <flux:text class="text-sm">Connect your Instagram (a Business or Creator account) and your latest posts appear here by themselves.</flux:text>
+                                            <flux:button size="sm" variant="primary" :href="route('dashboard.instagram.connect')">Connect Instagram</flux:button>
+                                        @else
+                                            <flux:text class="text-sm">Connecting Instagram isn't open to every shop yet, so this section stays hidden for now. Until then, a Reels section can show posts you paste in.</flux:text>
+                                        @endif
+                                    @elseif ($section['type'] === 'brands')
+                                        <flux:text class="text-sm">Logos with see-through or white backgrounds look best. Put each brand's name in its caption.</flux:text>
+                                    @elseif ($section['type'] === 'contact')
+                                        <flux:text class="text-sm">
+                                            Instagram, Facebook and your phone number come from <flux:link :href="route('dashboard.settings')" wire:navigate>Settings</flux:link>.
+                                            @unless ($draft->hasContent($section))
+                                                Add at least one way to reach you for this section to show.
+                                            @endunless
+                                        </flux:text>
+                                    @elseif ($section['type'] === 'waitlist')
+                                        <flux:text class="text-sm">
+                                            @if ($this->shop->waitlist_enabled)
+                                                When a booking is cancelled, everyone waiting for that day is emailed. If the day they pick has free times, they're sent to book instead.
+                                            @else
+                                                Waitlists are switched off, so this section is hidden. Turn them on in <flux:link :href="route('dashboard.settings')" wire:navigate>Settings</flux:link>.
+                                            @endif
+                                        </flux:text>
+                                    @elseif ($section['type'] === 'jobs')
+                                        @php($jobsTo = $this->shop->email ?: $this->shop->owner?->email)
+                                        <flux:text class="text-sm">
+                                            @if ($jobsTo) Applications are emailed to {{ $jobsTo }}. @endif
+                                            @unless ($draft->hasContent($section))
+                                                Add a role for this section to show.
+                                            @endunless
                                         </flux:text>
                                     @elseif ($section['type'] === 'vouchers')
                                         <flux:text class="text-sm">

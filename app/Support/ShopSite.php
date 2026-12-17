@@ -172,6 +172,17 @@ class ShopSite
                 'next_free' => ['type' => 'toggle', 'label' => 'Show the next free time for each service', 'description' => 'Like "Next free: tomorrow, 10:30" under each service, so clients can see before they book. Kept up to date for you.'],
             ],
         ],
+        'freetimes' => [
+            'label' => 'Next free times', 'icon' => 'clock', 'multiple' => false, 'required' => false,
+            'backgrounds' => ['plain', 'tinted', 'brand'], 'menu' => null,
+            'description' => 'Your next free appointments, like "Today 14:30". Tapping one goes straight to booking it. Kept up to date for you.',
+            'fields' => [
+                'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'Next free times'],
+                'intro' => ['type' => 'text', 'label' => 'Intro', 'max' => 200, 'default' => 'Tap a time to book it, or choose another below.'],
+                'service' => ['type' => 'service', 'label' => 'Times for', 'description' => 'Leave it on your most popular service, or pick one.'],
+                'count' => ['type' => 'select', 'label' => 'How many times', 'options' => ['6' => '6', '4' => '4', '8' => '8', '12' => '12']],
+            ],
+        ],
         'offers' => [
             'label' => 'Featured services', 'icon' => 'tag', 'multiple' => false, 'required' => false,
             'backgrounds' => ['plain', 'tinted'], 'menu' => null,
@@ -228,6 +239,16 @@ class ShopSite
 https://www.tiktok.com/@you/video/…"],
             ],
         ],
+        'instagram' => [
+            'label' => 'Instagram feed', 'icon' => 'camera', 'multiple' => false, 'required' => false,
+            'backgrounds' => ['plain', 'tinted'], 'menu' => null,
+            'description' => 'Your latest Instagram posts, pulled in for you: post on Instagram and your website keeps up.',
+            'fields' => [
+                'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'Follow us on Instagram'],
+                'count' => ['type' => 'select', 'label' => 'How many posts', 'options' => ['8' => '8', '4' => '4', '6' => '6', '12' => '12']],
+                'button' => ['type' => 'toggle', 'label' => 'Show a "Follow us" button', 'default' => true],
+            ],
+        ],
         'reviews' => [
             'label' => 'Reviews', 'icon' => 'chat-bubble-left-right', 'multiple' => false, 'required' => false,
             'backgrounds' => ['plain', 'tinted'], 'menu' => 'Reviews',
@@ -277,6 +298,18 @@ https://www.tiktok.com/@you/video/…"],
                 'note' => ['type' => 'text', 'label' => 'Small print', 'max' => 160, 'placeholder' => 'e.g. Valid for 12 months.'],
             ],
         ],
+        'loyalty' => [
+            'label' => 'Loyalty card', 'icon' => 'star', 'multiple' => false, 'required' => false,
+            'backgrounds' => ['plain', 'tinted', 'brand'], 'menu' => null,
+            'description' => 'Show off your loyalty scheme, like "every 6th cut free", as a stamp card.',
+            'fields' => [
+                'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'Loyalty card'],
+                'visits' => ['type' => 'select', 'label' => 'The reward comes on visit', 'options' => ['6' => '6th', '3' => '3rd', '4' => '4th', '5' => '5th', '7' => '7th', '8' => '8th', '9' => '9th', '10' => '10th', '11' => '11th', '12' => '12th']],
+                'reward' => ['type' => 'text', 'label' => 'The reward', 'max' => 60, 'default' => 'Free haircut'],
+                'intro' => ['type' => 'text', 'label' => 'Intro', 'max' => 200, 'default' => 'Every visit earns a stamp. Fill the card and your next one is on us.'],
+                'note' => ['type' => 'text', 'label' => 'Small print', 'max' => 160, 'placeholder' => 'e.g. Ask for your card at your next visit. Stamps last 12 months.'],
+            ],
+        ],
         'memberships' => [
             'label' => 'Memberships', 'icon' => 'arrow-path-rounded-square', 'multiple' => false, 'required' => false,
             'backgrounds' => ['plain', 'tinted', 'brand'], 'menu' => 'Memberships',
@@ -313,6 +346,53 @@ https://www.tiktok.com/@you/video/…"],
             'fields' => [
                 'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'Latest news'],
                 'intro' => ['type' => 'text', 'label' => 'Intro', 'max' => 200, 'placeholder' => 'e.g. Offers, tips and what we have been up to.'],
+            ],
+        ],
+        'brands' => [
+            'label' => 'Brands we use', 'icon' => 'sparkles', 'multiple' => false, 'required' => false,
+            'backgrounds' => ['plain', 'tinted'], 'menu' => null,
+            'description' => 'A strip of logos from the products and brands you use.',
+            'fields' => [
+                'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'Brands we use'],
+                'images' => ['type' => 'gallery', 'label' => 'Logos', 'max' => 12],
+                'mono' => ['type' => 'toggle', 'label' => 'Show the logos in grey', 'default' => true, 'description' => 'Mixed logos look tidier in one colour. They show in full colour when pointed at.'],
+            ],
+        ],
+        'contact' => [
+            'label' => 'Message us', 'icon' => 'chat-bubble-oval-left-ellipsis', 'multiple' => false, 'required' => false,
+            'backgrounds' => ['plain', 'tinted', 'brand'], 'menu' => null,   // the Enquiry form is "Contact"
+            'description' => 'Buttons to message or call you: WhatsApp, Instagram, Facebook, phone and email.',
+            'fields' => [
+                'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'Message us'],
+                'intro' => ['type' => 'text', 'label' => 'Intro', 'max' => 200, 'default' => 'Questions before you book? We usually reply within a few hours.'],
+                'whatsapp' => ['type' => 'phone', 'label' => 'WhatsApp number', 'description' => 'Leave it empty to not show WhatsApp.'],
+                'whatsapp_text' => ['type' => 'text', 'label' => 'Message it starts with', 'max' => 120, 'default' => 'Hi! I have a question about booking.'],
+                'instagram' => ['type' => 'toggle', 'label' => 'Instagram message button', 'default' => true, 'description' => 'Uses the Instagram link in your business details.'],
+                'facebook' => ['type' => 'toggle', 'label' => 'Facebook Messenger button', 'default' => true, 'description' => 'Uses the Facebook link in your business details.'],
+                'call' => ['type' => 'toggle', 'label' => 'Call button', 'default' => true],
+                'email' => ['type' => 'toggle', 'label' => 'Email button', 'default' => false],
+            ],
+        ],
+        'waitlist' => [
+            'label' => 'Join the waitlist', 'icon' => 'bell-alert', 'multiple' => false, 'required' => false,
+            'backgrounds' => ['plain', 'tinted', 'brand'], 'menu' => null,
+            'description' => 'For busy days: clients pick a day and we email them if a time opens up.',
+            'fields' => [
+                'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'Fully booked? Join the waitlist'],
+                'intro' => ['type' => 'text', 'label' => 'Intro', 'max' => 200, 'default' => 'Tell us the day you want and we\'ll email you the moment a time opens up. First to book gets it.'],
+                'button' => ['type' => 'text', 'label' => 'Button text', 'max' => 30, 'default' => 'Join the waitlist'],
+            ],
+        ],
+        'jobs' => [
+            'label' => 'We\'re hiring', 'icon' => 'briefcase', 'multiple' => false, 'required' => false,
+            'backgrounds' => ['plain', 'tinted', 'brand'], 'menu' => 'Careers',
+            'description' => 'Jobs and chairs to rent, with a form to apply. Applications are emailed to you.',
+            'fields' => [
+                'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'Join the team'],
+                'intro' => ['type' => 'text', 'label' => 'Intro', 'max' => 240, 'default' => 'We\'re growing and looking for great people to join us.'],
+                'roles' => ['type' => 'jobs', 'label' => 'Roles', 'max' => 6],
+                'apply' => ['type' => 'toggle', 'label' => 'Show a form to apply', 'default' => true, 'description' => 'Applications are emailed to you. Without it, people are asked to get in touch.'],
+                'button' => ['type' => 'text', 'label' => 'Button text', 'max' => 30, 'default' => 'Send application'],
             ],
         ],
         'enquiry' => [
@@ -672,8 +752,162 @@ https://www.tiktok.com/@you/video/…"],
             'packages' => $this->packagesForSale()->isNotEmpty(),
             'news' => config('booking.news_enabled') && $this->latestPosts()->isNotEmpty(),
             'products' => $this->productsForSale()->isNotEmpty(),
+            'freetimes' => $this->freeTimes($section) !== [],
+            'instagram' => $this->instagramPosts($section) !== [],
+            'loyalty' => filled($this->setting($section, 'reward')),
+            'brands' => ! empty($s['images']),
+            'contact' => $this->contactButtons($section) !== [],
+            'waitlist' => (bool) $this->shop->waitlist_enabled,
+            'jobs' => $this->jobRoles($section) !== [],
             default => true,
         };
+    }
+
+    /* ---------------------------------------------------------------- newer sections */
+
+    /** The service the Next free times section shows: the owner's pick, else the most booked lately, else the first. */
+    public function freeTimesService(array $section): ?\App\Models\Service
+    {
+        $services = $this->shop->services()->active()->bookableAlone();
+        $picked = $section['settings']['service'] ?? null;
+
+        if ($picked && ($service = (clone $services)->whereKey($picked)->first())) {
+            return $service;
+        }
+
+        return $this->popularService ??= (function () use ($services) {
+            $popular = \App\Models\Booking::where('shop_id', $this->shop->id)->where('starts_at', '>=', now()->subDays(90))
+                ->selectRaw('service_id, count(*) as c')->groupBy('service_id')->orderByDesc('c')->pluck('service_id');
+
+            return (clone $services)->whereIn('id', $popular)->get()->sortBy(fn ($s) => $popular->search($s->id))->first()
+                ?? (clone $services)->orderBy('sort_order')->orderBy('id')->first();
+        })();
+    }
+
+    private ?\App\Models\Service $popularService = null;
+
+    /**
+     * The next free times for the Next free times section, each with a link that opens the booking
+     * steps on that time: [['date' => '2027-01-06', 'time' => '14:30', 'label' => 'Today', 'url' => …], …]
+     */
+    public function freeTimes(array $section): array
+    {
+        $service = $this->freeTimesService($section);
+        if (! $service) {
+            return [];
+        }
+
+        $count = (int) ($section['settings']['count'] ?? 6);
+        $today = \Carbon\CarbonImmutable::now($this->shop->timezone)->startOfDay();
+
+        return array_map(function ($slot) use ($service, $today) {
+            $day = \Carbon\CarbonImmutable::parse($slot['date'], $this->shop->timezone);
+
+            return $slot + [
+                'label' => match (true) {
+                    $day->isSameDay($today) => 'Today',
+                    $day->isSameDay($today->addDay()) => 'Tomorrow',
+                    default => $day->format('D j M'),
+                },
+                'url' => $this->shop->serviceUrl($service).'?'.http_build_query(['date' => $slot['date'], 'time' => $slot['time']]),
+            ];
+        }, app(\App\Services\AvailabilityService::class)->nextFreeTimes($this->shop, $service, $count));
+    }
+
+    /** The newest posts from the shop's connected Instagram, for the Instagram feed section. */
+    public function instagramPosts(array $section): array
+    {
+        return array_slice(\App\Services\Instagram::feed($this->shop), 0, (int) ($section['settings']['count'] ?? 8));
+    }
+
+    /** The shop's Instagram profile link, for "Follow us": from its business details, else its connected account. */
+    public function instagramProfileUrl(): ?string
+    {
+        $username = static::instagramUsername($this->shop->instagram_url) ?? $this->shop->instagramAccount?->username;
+
+        return $username ? 'https://www.instagram.com/'.$username.'/' : null;
+    }
+
+    /** "joes.barbers" from a link like instagram.com/joes.barbers or a typed "@joes.barbers". */
+    public static function instagramUsername(?string $link): ?string
+    {
+        $link = trim((string) $link);
+        if (preg_match('~^@?([A-Za-z0-9._]{1,30})$~', $link, $m)
+            || preg_match('~instagram\.com/([A-Za-z0-9._]{1,30})/?(?:[?#].*)?$~i', $link, $m)) {
+            return in_array(strtolower($m[1]), ['p', 'reel', 'reels', 'explore', 'stories'], true) ? null : $m[1];
+        }
+
+        return null;
+    }
+
+    /** "joesbarbers" (or a page id) from a facebook.com link, for a Messenger link. */
+    public static function facebookPage(?string $link): ?string
+    {
+        if (preg_match('~facebook\.com/(?:profile\.php\?id=(\d+)|([A-Za-z0-9.\-]{2,80}))/?(?:[?#].*)?$~i', trim((string) $link), $m)) {
+            return ($m[1] ?? '') !== '' ? $m[1] : $m[2];
+        }
+
+        return null;
+    }
+
+    /** A WhatsApp chat link for a number typed the local way ("07700 900123") or with its code. */
+    public static function whatsappLink(?string $number, string $country, string $text = ''): ?string
+    {
+        // "+44 (0)7700 900123": the bracketed 0 is only dialled from inside the country.
+        $number = str_replace('(0)', '', (string) $number);
+        $digits = preg_replace('/\D/', '', $number);
+        if ($digits === '') {
+            return null;
+        }
+
+        if (str_starts_with(trim($number), '+') || str_starts_with($digits, '00')) {
+            $digits = ltrim($digits, '0');
+        } elseif (str_starts_with($digits, '0')) {
+            $code = ['GB' => '44', 'IE' => '353', 'US' => '1', 'CA' => '1', 'AU' => '61', 'NZ' => '64'][$country] ?? null;
+            if (! $code) {
+                return null;   // can't tell which country: they'll need to add the code themselves
+            }
+            $digits = $code.substr($digits, 1);
+        }
+
+        return strlen($digits) >= 8 && strlen($digits) <= 15
+            ? 'https://wa.me/'.$digits.($text !== '' ? '?text='.rawurlencode($text) : '')
+            : null;
+    }
+
+    /**
+     * The Message us section's buttons, in order: [['key' => 'whatsapp', 'label' => 'WhatsApp', 'url' => …], …].
+     * Each needs its detail filled in somewhere (a number, a link) to show.
+     */
+    public function contactButtons(array $section): array
+    {
+        $s = $section['settings'];
+        $shop = $this->shop;
+        $buttons = [];
+
+        if ($url = static::whatsappLink($s['whatsapp'] ?? null, $shop->country ?: 'GB', (string) $this->setting($section, 'whatsapp_text'))) {
+            $buttons[] = ['key' => 'whatsapp', 'label' => 'WhatsApp', 'url' => $url];
+        }
+        if (($s['instagram'] ?? true) && ($username = static::instagramUsername($shop->instagram_url))) {
+            $buttons[] = ['key' => 'instagram', 'label' => 'Instagram', 'url' => 'https://ig.me/m/'.$username];
+        }
+        if (($s['facebook'] ?? true) && ($page = static::facebookPage($shop->facebook_url))) {
+            $buttons[] = ['key' => 'facebook', 'label' => 'Messenger', 'url' => 'https://m.me/'.$page];
+        }
+        if (($s['call'] ?? true) && ($tel = preg_replace('/[^0-9+]/', '', (string) $shop->phone))) {
+            $buttons[] = ['key' => 'call', 'label' => 'Call us', 'url' => 'tel:'.$tel];
+        }
+        if (($s['email'] ?? false) && ($email = $this->enquiryEmail())) {
+            $buttons[] = ['key' => 'email', 'label' => 'Email us', 'url' => 'mailto:'.$email];
+        }
+
+        return $buttons;
+    }
+
+    /** The We're hiring section's roles that have a title. */
+    public function jobRoles(array $section): array
+    {
+        return array_values(array_filter($section['settings']['roles'] ?? [], fn ($r) => filled($r['title'] ?? null)));
     }
 
     /** Packages on sale for a service that's still offered, cheapest first. */
@@ -1141,6 +1375,14 @@ https://www.tiktok.com/@you/video/…"],
                     'label' => static::cleanText($s['label'] ?? null, 40),
                 ], $items), 0, $field['max']),
                 'awards' => array_slice(array_map(fn ($a) => ['text' => static::cleanText($a['text'] ?? null, 80)], $items), 0, $field['max']),
+                // One of this shop's services; null means "work it out" (see freeTimesService()).
+                'service' => is_numeric($value) && $shop->services()->whereKey((int) $value)->exists() ? (int) $value : null,
+                'phone' => static::cleanText(preg_replace('/[^0-9+() -]/', '', (string) (is_scalar($value) ? $value : '')), 24),
+                'jobs' => array_slice(array_map(fn ($j) => [
+                    'title' => static::cleanText($j['title'] ?? null, 80),
+                    'kind' => static::cleanText($j['kind'] ?? null, 40),
+                    'details' => static::cleanText($j['details'] ?? null, 600),
+                ], $items), 0, $field['max']),
                 'pairs' => array_slice(array_map(fn ($pair) => [
                     'before' => static::cleanImagePath($pair['before'] ?? null, $shop),
                     'after' => static::cleanImagePath($pair['after'] ?? null, $shop),

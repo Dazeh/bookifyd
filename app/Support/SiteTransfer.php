@@ -195,6 +195,9 @@ class SiteTransfer
                 // Made for (or about) the other shop.
                 'reviews', 'stats', 'awards', 'offers' => [],
                 'pin' => null,
+                // Their service and their WhatsApp number.
+                'service' => null,
+                'phone' => '',
                 'reels' => array_map(fn ($reel) => ['media' => null] + $reel, $section['settings'][$key] ?? []),
                 default => $section['settings'][$key] ?? null,
             };

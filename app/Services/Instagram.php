@@ -121,6 +121,42 @@ class Instagram
      */
     public static function media(Shop $shop): array
     {
+        return collect(static::recent($shop))
+            ->filter(fn ($m) => ($m['media_type'] ?? null) === 'VIDEO' && ! empty($m['permalink']))
+            ->mapWithKeys(fn ($m) => [(string) $m['id'] => [
+                'id' => (string) $m['id'],
+                'caption' => Str::limit((string) ($m['caption'] ?? ''), 140),
+                // Missing for reels with licensed music: those fall back to the embed.
+                'video' => $m['media_url'] ?? null,
+                'poster' => $m['thumbnail_url'] ?? null,
+                'permalink' => $m['permalink'],
+                'reel' => str_contains($m['permalink'], '/reel/'),
+                'timestamp' => $m['timestamp'] ?? null,
+            ]])->all();
+    }
+
+    /**
+     * The shop's recent posts of every kind, newest first, for the website's Instagram feed:
+     * [['id', 'image', 'caption', 'permalink', 'video' => bool], …]. A video shows its cover.
+     * Empty if not connected or Instagram fails.
+     */
+    public static function feed(Shop $shop): array
+    {
+        return collect(static::recent($shop))
+            ->map(fn ($m) => [
+                'id' => (string) $m['id'],
+                'image' => ($m['media_type'] ?? null) === 'VIDEO' ? ($m['thumbnail_url'] ?? null) : ($m['media_url'] ?? null),
+                'caption' => Str::limit((string) ($m['caption'] ?? ''), 140),
+                'permalink' => $m['permalink'] ?? null,
+                'video' => ($m['media_type'] ?? null) === 'VIDEO',
+            ])
+            ->filter(fn ($m) => $m['image'] && $m['permalink'])
+            ->values()->all();
+    }
+
+    /** Everything Instagram returns for the shop's recent media, cached (its CDN URLs expire). */
+    private static function recent(Shop $shop): array
+    {
         $account = $shop->instagramAccount;
         if (! $account || $account->isExpired() || ! static::configured()) {
             return [];
@@ -143,18 +179,7 @@ class Instagram
                 $account->update(['error' => null]);
             }
 
-            return collect($items)
-                ->filter(fn ($m) => ($m['media_type'] ?? null) === 'VIDEO' && ! empty($m['permalink']))
-                ->mapWithKeys(fn ($m) => [(string) $m['id'] => [
-                    'id' => (string) $m['id'],
-                    'caption' => Str::limit((string) ($m['caption'] ?? ''), 140),
-                    // Missing for reels with licensed music: those fall back to the embed.
-                    'video' => $m['media_url'] ?? null,
-                    'poster' => $m['thumbnail_url'] ?? null,
-                    'permalink' => $m['permalink'],
-                    'reel' => str_contains($m['permalink'], '/reel/'),
-                    'timestamp' => $m['timestamp'] ?? null,
-                ]])->all();
+            return array_values(array_filter((array) $items, fn ($m) => is_array($m) && isset($m['id'])));
         });
     }
 
@@ -189,7 +214,7 @@ class Instagram
 
     private static function cacheKey(Shop $shop): string
     {
-        return 'instagram-media:'.$shop->id;
+        return 'instagram-recent:'.$shop->id;
     }
 
     private static function describe(\Throwable $e): string

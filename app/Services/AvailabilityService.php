@@ -282,6 +282,32 @@ class AvailabilityService
         });
     }
 
+    /**
+     * The next $count free times for a service with anyone, soonest first, in the next fortnight:
+     * [['date' => '2027-01-06', 'time' => '14:30'], …]. Worked out at most every five minutes.
+     *
+     * @return array<int, array{date: string, time: string}>
+     */
+    public function nextFreeTimes(Shop $shop, Service $service, int $count = 6, int $days = 14): array
+    {
+        return \Illuminate\Support\Facades\Cache::remember("next-free-times:{$service->id}:$count", now()->addMinutes(5), function () use ($shop, $service, $count, $days) {
+            $today = CarbonImmutable::now($shop->timezone)->startOfDay();
+            $times = [];
+
+            for ($i = 0; $i < min($days, $shop->max_advance_days + 1) && count($times) < $count; $i++) {
+                $day = $today->addDays($i);
+                foreach (array_keys($this->slots($shop, $service, $day)) as $time) {
+                    $times[] = ['date' => $day->format('Y-m-d'), 'time' => $time];
+                    if (count($times) >= $count) {
+                        break;
+                    }
+                }
+            }
+
+            return $times;
+        });
+    }
+
     /** "today, 14:30", "tomorrow, 09:00" or "Thu 9 Jan, 11:15"; null if nothing's free soon. */
     public function nextFreeLabel(Shop $shop, ?Service $service = null): ?string
     {

@@ -370,6 +370,104 @@
             </div>
             @break
 
+        @case('freetimes')
+            <div class="flex flex-1 flex-col items-center justify-center gap-1.5 px-3 text-center">
+                <div class="{{ $h }} text-[13px]">Next free times</div>
+                <div class="text-[6.5px] {{ $muted }}">{{ $mini['services'][0][0] }} · {{ $mini['services'][0][1] }}</div>
+                <div class="grid grid-cols-3 gap-1">
+                    @foreach ([['Today', '14:30'], ['Today', '16:15'], ['Tomorrow', '10:00'], ['Tomorrow', '11:45'], ['Thu', '09:30'], ['Thu', '13:00']] as [$day, $time])
+                        <div class="{{ $card }} flex w-12 flex-col items-center px-1 py-0.5">
+                            <span class="text-[5.5px] font-semibold uppercase {{ $muted }}">{{ $day }}</span>
+                            <span class="text-[9px] font-bold">{{ $time }}</span>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+            @break
+
+        @case('instagram')
+            <div class="flex flex-1 flex-col items-center justify-center gap-1.5 px-3 text-center">
+                <div class="{{ $h }} text-[13px]">Follow us on Instagram</div>
+                <div class="grid grid-cols-4 gap-0.5">
+                    @foreach (range(0, 7) as $n)
+                        @if ($photo = $mini['photos'][$n] ?? null)
+                            <img src="{{ $photo }}" alt="" class="size-9 rounded-[2px] object-cover" />
+                        @else
+                            <span class="size-9 rounded-[2px] {{ $placeholder }}" style="opacity: {{ 0.35 + ($n % 4) * 0.15 }}"></span>
+                        @endif
+                    @endforeach
+                </div>
+                <span class="{{ $r }} bg-(--btn) px-1.5 py-[3px] text-[7.5px] font-semibold text-(--btn-fg)">Follow us</span>
+            </div>
+            @break
+
+        @case('loyalty')
+            <div class="flex flex-1 flex-col items-center justify-center gap-1.5 px-3 text-center">
+                <div class="{{ $h }} text-[13px]">Loyalty card</div>
+                <div class="{{ $card }} flex w-40 flex-col gap-1 p-1.5">
+                    <div class="flex justify-between text-[6px] font-semibold"><span class="truncate">{{ $mini['name'] }}</span><span class="{{ $muted }}">LOYALTY</span></div>
+                    <div class="grid grid-cols-6 gap-1">
+                        @foreach (range(1, 6) as $n)
+                            <span @class(['flex aspect-square items-center justify-center rounded-full text-[6px] font-semibold', 'border border-dashed border-(--site-border) '.$muted => $n < 6, 'bg-(--btn) text-(--btn-fg)' => $n === 6])>{{ $n < 6 ? $n : '★' }}</span>
+                        @endforeach
+                    </div>
+                    <div class="text-[7.5px] font-semibold">Visit 6: Free haircut</div>
+                </div>
+            </div>
+            @break
+
+        @case('brands')
+            <div class="flex flex-1 flex-col items-center justify-center gap-2 px-3 text-center">
+                <div class="{{ $h }} text-[13px]">Brands we use</div>
+                <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 opacity-60">
+                    @foreach (['REUZEL', 'Wahl', 'LAYRITE', 'Babyliss', 'uppercut'] as $n => $brand)
+                        <span @class(['text-[9px] font-black tracking-wide', 'font-serif italic' => $n % 2 === 1])>{{ $brand }}</span>
+                    @endforeach
+                </div>
+            </div>
+            @break
+
+        @case('contact')
+            <div class="flex flex-1 flex-col items-center justify-center gap-1.5 px-3 text-center">
+                <div class="{{ $h }} text-[13px]">Message us</div>
+                <p class="{{ $muted }}">Questions before you book? We usually reply within a few hours.</p>
+                <div class="flex flex-wrap justify-center gap-1">
+                    <span class="{{ $r }} bg-(--btn) px-1.5 py-[3px] text-[7.5px] font-semibold text-(--btn-fg)">WhatsApp</span>
+                    @foreach (['Instagram', 'Call us'] as $label)
+                        <span class="{{ $card }} px-1.5 py-[3px] text-[7.5px] font-semibold">{{ $label }}</span>
+                    @endforeach
+                </div>
+            </div>
+            @break
+
+        @case('waitlist')
+            <div class="flex flex-1 flex-col justify-center gap-1 px-5">
+                <div class="{{ $h }} text-center text-[12px]">Fully booked? Join the waitlist</div>
+                <div class="grid grid-cols-2 gap-1">
+                    @foreach (['Service', 'Day'] as $label)
+                        <div><div class="text-[6.5px] font-medium">{{ $label }}</div><div class="{{ $card }} h-3"></div></div>
+                    @endforeach
+                    @foreach (['Your name', 'Email'] as $label)
+                        <div><div class="text-[6.5px] font-medium">{{ $label }}</div><div class="{{ $card }} h-3"></div></div>
+                    @endforeach
+                </div>
+                <span class="w-fit {{ $r }} bg-(--btn) px-1.5 py-[3px] text-[7.5px] font-semibold text-(--btn-fg)">Join the waitlist</span>
+            </div>
+            @break
+
+        @case('jobs')
+            <div class="flex flex-1 flex-col justify-center gap-1 px-4">
+                <div class="{{ $h }} text-center text-[13px]">Join the team</div>
+                @foreach ([['Experienced barber', 'Full-time'], ['Chair to rent', 'Self-employed']] as [$role, $kind])
+                    <div class="{{ $card }} flex items-center justify-between px-1.5 py-1">
+                        <span class="text-[8px] font-semibold">{{ $role }}</span>
+                        <span class="rounded-full border border-(--site-border) px-1 text-[5.5px] {{ $muted }}">{{ $kind }}</span>
+                    </div>
+                @endforeach
+                <span class="mx-auto w-fit {{ $r }} bg-(--btn) px-1.5 py-[3px] text-[7.5px] font-semibold text-(--btn-fg)">Send application</span>
+            </div>
+            @break
+
         @case('text')
             <div class="flex flex-1 flex-col justify-center gap-1 px-4">
                 <div class="{{ $h }} text-[13px]">A note from us</div>
