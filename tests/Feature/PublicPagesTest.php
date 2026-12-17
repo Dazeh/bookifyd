@@ -73,7 +73,8 @@ class PublicPagesTest extends TestCase
             ->assertHeader('Content-Type', 'application/xml; charset=UTF-8')
             ->assertSee(route('explore'), false)
             ->assertSee($shop->bookingUrl(), false)
-            ->assertSee($shop->serviceUrl($shop->services()->where('name', 'Skin fade')->first()), false)
+            // Each service's own page (its booking link points search engines there).
+            ->assertSee($shop->servicePageUrl($shop->services()->where('name', 'Skin fade')->first()), false)
             ->assertDontSee('old-cut')
             ->assertDontSee('hidden-cuts');
     }
@@ -118,6 +119,7 @@ class PublicPagesTest extends TestCase
         $this->get($shop->serviceUrl($service))->assertOk()
             ->assertSee('<title>Gel manicure – Polished Nails</title>', false)
             ->assertSee('Book Gel manicure at Polished Nails in Newry online. 45min, £30.', false)
-            ->assertSee('<link rel="canonical" href="'.$shop->serviceUrl($service).'"', false);
+            // The booking link points search engines at the service's own page.
+            ->assertSee('<link rel="canonical" href="'.$shop->servicePageUrl($service).'"', false);
     }
 }

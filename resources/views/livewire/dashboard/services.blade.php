@@ -7,6 +7,7 @@ use App\Support\Money;
 use Flux\Flux;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Volt\Component;
 use Livewire\WithFileUploads;
 use App\Support\ImageUpload;
@@ -14,6 +15,43 @@ use Illuminate\Support\Facades\Storage;
 
 new #[Title('Services')] class extends Component {
     use WithFileUploads;
+
+    /** The page's tabs: key => [label, icon]. */
+    public const TABS = [
+        'services' => ['Services', 'scissors'],
+        'packages' => ['Packages', 'ticket'],
+        'products' => ['Products', 'shopping-bag'],
+        'memberships' => ['Memberships', 'arrow-path-rounded-square'],
+    ];
+
+    #[Url]
+    public string $tab = 'services';
+
+    /** How many of each the tabs show. */
+    #[Computed]
+    public function counts(): array
+    {
+        return [
+            'services' => $this->shop->services()->count(),
+            'packages' => $this->shop->packages()->count(),
+            'products' => $this->shop->products()->count(),
+            'memberships' => $this->shop->membershipPlans()->count(),
+        ];
+    }
+
+    /** Something was added on another tab: refresh the counts. */
+    #[\Livewire\Attributes\On('services-changed')]
+    public function refreshCounts(): void
+    {
+        unset($this->counts);
+    }
+
+    public function updatedTab(): void
+    {
+        if (! array_key_exists($this->tab, self::TABS)) {
+            $this->tab = 'services';
+        }
+    }
 
     /** Example photos of the service being edited (public-disk paths, in order). */
     public array $photos = [];
@@ -38,6 +76,11 @@ new #[Title('Services')] class extends Component {
     public array $staffIds = [];
     /** Services suggested as extras when this one is booked. */
     public array $addOnIds = [];
+
+    /** For the service's own page on the website: a longer write-up, what's included (one a line) and questions. */
+    public string $details = '';
+    public string $included = '';
+    public array $faq = [];
     public bool $addOnOnly = false;
 
     public bool $showCategory = false;
@@ -112,13 +155,28 @@ new #[Title('Services')] class extends Component {
     {
         $this->resetErrorBag();
         $this->discardFreshPhotos();
-        $this->reset('editingId', 'name', 'description', 'buffer', 'price', 'priceShow', 'addOnIds', 'addOnOnly', 'photos');
+        $this->reset('editingId', 'name', 'description', 'buffer', 'price', 'priceShow', 'addOnIds', 'addOnOnly', 'photos', 'details', 'included', 'faq');
         unset($this->addOnChoices, $this->addOnGroups);
         $this->duration = 30;
         $this->active = true;
         $this->categoryId = $categoryId;
         $this->staffIds = $this->staff->pluck('id')->map(fn ($id) => (string) $id)->all();
         $this->showForm = true;
+    }
+
+    /** Most questions a service's page can have. */
+    public const MAX_FAQ = 8;
+
+    public function addQuestion(): void
+    {
+        if (count($this->faq) < self::MAX_FAQ) {
+            $this->faq[] = ['question' => '', 'answer' => ''];
+        }
+    }
+
+    public function removeQuestion(int $index): void
+    {
+        array_splice($this->faq, $index, 1);
     }
 
     public function edit(int $id): void
@@ -130,6 +188,9 @@ new #[Title('Services')] class extends Component {
         $this->editingId = $service->id;
         $this->name = $service->name;
         $this->description = (string) $service->description;
+        $this->details = (string) $service->details;
+        $this->included = implode("\n", $service->includedItems());
+        $this->faq = $service->faqItems();
         $this->categoryId = $service->service_category_id;
         $this->duration = $service->duration_minutes;
         $this->buffer = $service->buffer_minutes;
@@ -155,6 +216,11 @@ new #[Title('Services')] class extends Component {
             'price' => [$this->priceShow === 'tbc' ? 'nullable' : 'required', 'regex:/^\d+(\.\d{1,2})?$/'],
             'staffIds' => ['array'],
             'addOnIds' => ['array'],
+            'details' => ['nullable', 'string', 'max:3000'],
+            'included' => ['nullable', 'string', 'max:1500'],
+            'faq' => ['array', 'max:'.self::MAX_FAQ],
+            'faq.*.question' => ['nullable', 'string', 'max:200'],
+            'faq.*.answer' => ['nullable', 'string', 'max:1000'],
         ], ['price.regex' => 'Enter a price like 15 or 15.50.']);
 
         $categoryId = $this->categoryId && $this->categories->contains('id', $this->categoryId) ? $this->categoryId : null;
@@ -176,6 +242,10 @@ new #[Title('Services')] class extends Component {
             'is_active' => $this->active,
             'is_add_on_only' => $this->addOnOnly,
             'photos' => $photos ?: null,
+            'details' => trim($this->details) ?: null,
+            'included' => collect(preg_split('/\R/', $this->included))->map(fn ($l) => trim(ltrim(trim($l), '-•*')))->filter()->take(12)->values()->all() ?: null,
+            'faq' => collect($this->faq)->map(fn ($f) => ['question' => trim($f['question'] ?? ''), 'answer' => trim($f['answer'] ?? '')])
+                ->filter(fn ($f) => $f['question'] !== '' && $f['answer'] !== '')->values()->all() ?: null,
         ];
 
         $service = $this->editingId
@@ -336,12 +406,45 @@ new #[Title('Services')] class extends Component {
     }
 }; ?>
 
-<div class="space-y-8">
+@php
+    $tab = array_key_exists($tab, $this::TABS) ? $tab : 'services';
+@endphp
+<div class="space-y-6">
+    <div>
+        <flux:heading size="xl">Services</flux:heading>
+        <flux:subheading>What clients can book and buy, and what it costs.</flux:subheading>
+    </div>
+
+    <div class="-mx-1 flex gap-1 overflow-x-auto border-b border-zinc-200 px-1 dark:border-zinc-700" role="tablist" aria-label="Services">
+        @foreach ($this::TABS as $key => [$label, $icon])
+            <button type="button" role="tab" wire:click="$set('tab', '{{ $key }}')" aria-selected="{{ $tab === $key ? 'true' : 'false' }}"
+                @class(['-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium transition',
+                    'border-violet-600 text-zinc-900 dark:text-white' => $tab === $key,
+                    'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200' => $tab !== $key])>
+                <flux:icon :icon="$icon" variant="mini" class="opacity-70" />
+                {{ $label }}
+                @if ($this->counts[$key])
+                    <span class="rounded-full bg-zinc-100 px-1.5 text-xs tabular-nums text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{{ $this->counts[$key] }}</span>
+                @endif
+            </button>
+        @endforeach
+    </div>
+
+    @if ($tab === 'packages')
+        <livewire:dashboard.packages />
+    @elseif ($tab === 'products')
+        <livewire:dashboard.products />
+    @elseif ($tab === 'memberships')
+        <livewire:dashboard.membership-plans />
+    @else
     <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-            <flux:heading size="xl">Services</flux:heading>
-            <flux:subheading>What clients can book, how long it takes and what it costs.</flux:subheading>
-        </div>
+        <flux:text>
+            @if ($this->counts['services'])
+                {{ $this->counts['services'] }} {{ Str::plural('service', $this->counts['services']) }}{{ $this->categories->count() ? ' in '.$this->categories->count().' '.Str::plural('category', $this->categories->count()) : '' }}. Drag <span aria-hidden="true">⠿</span> to reorder; clients see them in this order.
+            @else
+                What clients can book, how long it takes and what it costs.
+            @endif
+        </flux:text>
         <div class="flex gap-2">
             <flux:button icon="folder-plus" wire:click="editCategory">Add category</flux:button>
             <flux:button variant="primary" icon="plus" wire:click="create">Add service</flux:button>
@@ -365,6 +468,7 @@ new #[Title('Services')] class extends Component {
                     <span data-category-handle class="-ml-1 cursor-grab touch-none rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600 active:cursor-grabbing dark:hover:bg-zinc-800" title="Drag to reorder" aria-label="Drag to reorder {{ $group['name'] }}"><svg class="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.25"/><circle cx="10.5" cy="3.5" r="1.25"/><circle cx="5.5" cy="8" r="1.25"/><circle cx="10.5" cy="8" r="1.25"/><circle cx="5.5" cy="12.5" r="1.25"/><circle cx="10.5" cy="12.5" r="1.25"/></svg></span>
                 @endif
                 <h2 class="font-semibold">{{ $group['name'] }}</h2>
+                <span class="text-sm text-zinc-400">{{ $group['services']->count() }}</span>
                 @if ($group['id'])
                     <flux:button size="xs" variant="ghost" icon="pencil-square" wire:click="editCategory({{ $group['id'] }})" aria-label="Rename category" />
                     <flux:button size="xs" variant="ghost" icon="plus" wire:click="create({{ $group['id'] }})">Add</flux:button>
@@ -377,10 +481,18 @@ new #[Title('Services')] class extends Component {
                     @if ($serviceCount > 1)
                         <span data-service-handle class="flex cursor-grab touch-none items-center px-2 text-zinc-400 hover:text-zinc-600 active:cursor-grabbing" title="Drag to reorder" aria-label="Drag to reorder {{ $service->name }}"><svg class="size-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.25"/><circle cx="10.5" cy="3.5" r="1.25"/><circle cx="5.5" cy="8" r="1.25"/><circle cx="10.5" cy="8" r="1.25"/><circle cx="5.5" cy="12.5" r="1.25"/><circle cx="10.5" cy="12.5" r="1.25"/></svg></span>
                     @endif
-                    <button type="button" wire:click="edit({{ $service->id }})" class="flex min-w-0 flex-1 items-center gap-4 p-4 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                    <button type="button" wire:click="edit({{ $service->id }})" @class(['flex min-w-0 flex-1 items-center gap-4 p-3 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800/50', 'pl-4' => $serviceCount <= 1])>
+                        @if ($thumb = $service->photoUrls()[0] ?? null)
+                            <img src="{{ $thumb }}" alt="" class="size-11 shrink-0 rounded-lg object-cover {{ $service->is_active ? '' : 'opacity-50' }}" />
+                        @else
+                            <span class="flex size-11 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-sm font-semibold text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">{{ Str::upper(Str::substr($service->name, 0, 1)) }}</span>
+                        @endif
                         <div class="min-w-0 flex-1">
                             <div class="font-medium {{ $service->is_active ? '' : 'text-zinc-400 line-through' }}">{{ $service->name }}</div>
-                            <div class="text-sm text-zinc-500">
+                            @if ($service->description)
+                                <div class="truncate text-sm text-zinc-500">{{ $service->description }}</div>
+                            @endif
+                            <div class="text-xs text-zinc-500">
                                 {{ $service->formattedDuration() }}{{ $service->buffer_minutes ? ' + '.$service->buffer_minutes.'min buffer' : '' }}
                                 · {{ $service->staff_count }} {{ Str::plural('team member', $service->staff_count) }}
                                 @if ($service->add_ons_count) · suggests {{ $service->add_ons_count }} {{ Str::plural('extra', $service->add_ons_count) }} @endif
@@ -395,6 +507,11 @@ new #[Title('Services')] class extends Component {
                         @endif
                         <div class="font-semibold tabular-nums">{{ $service->formattedPrice() }}</div>
                     </button>
+                    @if ($service->is_active && ! $service->is_add_on_only)
+                        <a href="{{ $this->shop->servicePageUrl($service) }}" target="_blank" class="flex items-center px-3 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200" title="See its page on your website" aria-label="See the {{ $service->name }} page on your website">
+                            <flux:icon.arrow-top-right-on-square variant="mini" />
+                        </a>
+                    @endif
                     </div>
                 @empty
                     <div class="p-4 text-sm text-zinc-500">No services in this category.</div>
@@ -403,11 +520,13 @@ new #[Title('Services')] class extends Component {
         </section>
     @empty
         <div class="rounded-xl border border-dashed border-zinc-300 p-10 text-center dark:border-zinc-700">
-            <p class="text-zinc-500">No services yet.</p>
+            <flux:icon.scissors class="mx-auto size-8 text-zinc-400" />
+            <p class="mt-3 text-zinc-500">No services yet. Add what you offer, or <flux:link :href="route('dashboard.import')" wire:navigate>import them</flux:link>.</p>
             <flux:button class="mt-4" variant="primary" wire:click="create">Add your first service</flux:button>
         </div>
     @endforelse
     </div>
+    @endif
 
     {{-- Service form --}}
     <flux:modal wire:model.self="showForm" class="w-full max-w-xl">
@@ -460,6 +579,42 @@ new #[Title('Services')] class extends Component {
                 <flux:error name="photoUploads" />
                 <flux:error name="photoUploads.*" />
             </flux:field>
+
+            {{-- Its own page on the website --}}
+            <details class="group rounded-xl border border-zinc-200 dark:border-zinc-700" @if ($details || $included || $faq) open @endif wire:ignore.self>
+                <summary class="flex cursor-pointer list-none items-center justify-between gap-3 p-4">
+                    <span>
+                        <span class="block text-sm font-medium">Service page <flux:badge size="sm" class="ml-1">Optional</flux:badge></span>
+                        <span class="mt-0.5 block text-sm text-zinc-500 dark:text-zinc-400">Each service has its own page on your website, which Google can show for searches like "{{ Str::lower($name ?: 'skin fade') }} near me". Add more here to make it stand out.</span>
+                    </span>
+                    <flux:icon.chevron-down class="size-5 shrink-0 text-zinc-400 transition group-open:rotate-180" />
+                </summary>
+                <div class="space-y-4 border-t border-zinc-200 p-4 dark:border-zinc-700">
+                    <flux:textarea wire:model="details" label="More about it" rows="4" placeholder="What happens, how long it lasts, who it suits, aftercare…" description="Shown on its page in place of the short description. Leave a blank line between paragraphs." />
+                    <flux:textarea wire:model="included" label="What's included" rows="4" placeholder="Consultation&#10;Clipper fade down to the skin&#10;Hot towel and styling" description="One a line. Shown as a ticked list." />
+                    <flux:field>
+                        <flux:label>Questions</flux:label>
+                        <flux:description>Things people ask about this service. Google can show these under your page.</flux:description>
+                        <div class="mt-2 space-y-3">
+                            @foreach ($faq as $i => $item)
+                                <div class="space-y-2 rounded-lg bg-zinc-50 p-3 dark:bg-zinc-800/50" wire:key="faq-{{ $i }}">
+                                    <div class="flex gap-2">
+                                        <flux:input wire:model="faq.{{ $i }}.question" placeholder="e.g. How often should I come back?" aria-label="Question {{ $i + 1 }}" class="flex-1" />
+                                        <flux:button size="sm" variant="ghost" icon="x-mark" wire:click="removeQuestion({{ $i }})" aria-label="Remove question" />
+                                    </div>
+                                    <flux:textarea wire:model="faq.{{ $i }}.answer" rows="2" placeholder="The answer" aria-label="Answer {{ $i + 1 }}" />
+                                </div>
+                            @endforeach
+                            @if (count($faq) < $this::MAX_FAQ)
+                                <flux:button size="sm" icon="plus" wire:click="addQuestion">Add a question</flux:button>
+                            @endif
+                        </div>
+                    </flux:field>
+                    @if ($editingId && ($editing = $this->shop->services()->find($editingId)) && $editing->is_active && ! $editing->is_add_on_only)
+                        <flux:text class="text-sm"><flux:link :href="$this->shop->servicePageUrl($editing)" target="_blank">See its page</flux:link></flux:text>
+                    @endif
+                </div>
+            </details>
 
             {{-- Price and time --}}
             <div class="rounded-xl bg-zinc-50 p-4 dark:bg-zinc-800/50">
@@ -552,10 +707,6 @@ new #[Title('Services')] class extends Component {
             </div>
         </form>
     </flux:modal>
-
-    <livewire:dashboard.packages />
-
-    <livewire:dashboard.membership-plans />
 
     {{-- Category form --}}
     <flux:modal wire:model.self="showCategory" class="w-full max-w-sm">

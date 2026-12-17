@@ -32,6 +32,10 @@ if ($shopDomain = config('booking.shop_domain')) {
         Route::get('manifest.webmanifest', [\App\Http\Controllers\ShopAppController::class, 'manifest'])->name('shop.manifest');
         Route::get('app-icon-{size}.png', [\App\Http\Controllers\ShopAppController::class, 'icon'])->whereNumber('size')->name('shop.app-icon');
         Volt::route('book/{serviceSlug}', 'public.shop')->name('shop.service');
+        Volt::route('services/{serviceSlug}', 'public.service')->name('shop.service-page');
+        Volt::route('news', 'public.news')->name('shop.news')->middleware(\App\Http\Middleware\EnsureNewsEnabled::class);
+        Volt::route('news/{postSlug}', 'public.post')->name('shop.post')->middleware(\App\Http\Middleware\EnsureNewsEnabled::class);
+        Route::get('sitemap.xml', [\App\Http\Controllers\SitemapController::class, 'shop'])->name('shop.sitemap');
         Volt::route('booking/{booking}', 'public.booking')->name('shop.booking');
         Volt::route('booking/{booking}/review', 'public.review')->name('shop.review');
         Volt::route('login', 'public.shop-login')->name('shop.login');
@@ -107,7 +111,11 @@ if ($shopDomain) {
     Route::get('book/{shop}/{serviceSlug}', fn (Shop $shop, string $serviceSlug) => redirect()->away(Shop::urlForSlug($shop->slug).'/book/'.$serviceSlug, 301));
 } else {
     Volt::route('book/{shop}', 'public.shop')->name('shop.show');
+    // Before book/{shop}/{serviceSlug}, which would take "news" for a service.
+    Volt::route('book/{shop}/news', 'public.news')->name('shop.news.main')->middleware(\App\Http\Middleware\EnsureNewsEnabled::class);
     Volt::route('book/{shop}/{serviceSlug}', 'public.shop')->name('shop.show.service');
+    Volt::route('book/{shop}/services/{serviceSlug}', 'public.service')->name('shop.service-page.main');
+    Volt::route('book/{shop}/news/{postSlug}', 'public.post')->name('shop.post.main')->middleware(\App\Http\Middleware\EnsureNewsEnabled::class);
 }
 
 // Guests manage their booking via the unguessable UUID link emailed to them. It lives on the
@@ -219,6 +227,7 @@ Route::middleware(['auth', 'shop', 'subscribed'])->prefix('dashboard')->group(fu
         Volt::route('hours', 'dashboard.hours')->name('dashboard.hours');
         Volt::route('settings', 'dashboard.settings')->name('dashboard.settings');
         Volt::route('website', 'dashboard.website')->name('dashboard.website');
+        Volt::route('news', 'dashboard.posts')->name('dashboard.posts')->middleware(\App\Http\Middleware\EnsureNewsEnabled::class);
         Volt::route('vouchers', 'dashboard.vouchers')->name('dashboard.vouchers');
 
         Route::middleware('not-impersonating')->group(function () {

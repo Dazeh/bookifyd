@@ -60,6 +60,13 @@ return [
     // Instagram API with Unified Login: shops connect their Business or Creator account so their
     // reels play on their website in our own player. The Meta app's App ID and App secret (App settings →
     // Basic) and the configuration ID from Instagram → API setup with Unified login. See App\Services\Instagram.
+    // Cloudflare for SaaS: adds each shop's own domain as a custom hostname, so it gets a certificate.
+    // The token needs Zone → SSL and Certificates → Edit on the zone. Without them, domains are checked by DNS only.
+    'cloudflare' => [
+        'zone_id' => env('CLOUDFLARE_ZONE_ID'),
+        'token' => env('CLOUDFLARE_API_TOKEN'),
+    ],
+
     'instagram' => [
         'client_id' => env('INSTAGRAM_CLIENT_ID'),
         'client_secret' => env('INSTAGRAM_CLIENT_SECRET'),

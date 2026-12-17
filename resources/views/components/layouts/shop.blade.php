@@ -1,6 +1,7 @@
 {{-- indexed: the shop's website itself (its home and service pages), for search engines. Its other pages
      (a client's booking, logging in, leaving a review) are kept out of search. --}}
-@props(['shop', 'site', 'preview' => false, 'title' => null, 'service' => null, 'indexed' => false])
+{{-- canonical, description and structured (extra JSON-LD items) let a page of its own (a service, a post) describe itself. --}}
+@props(['shop', 'site', 'preview' => false, 'title' => null, 'service' => null, 'indexed' => false, 'canonical' => null, 'description' => null, 'structured' => []])
 
 @php
     /** @var \App\Models\Shop $shop */
@@ -13,12 +14,13 @@
     $shopImage = $site->shareImageUrl();
     // Without a picture of their own, links to the shop still show a preview: the platform's.
     $shareImage = $shopImage ?? \App\Support\MainSite::url('images/share.png');
-    $description = $service
+    $description = $description ?? ($service
         ? ($service->description ?: 'Book '.$service->name.' at '.$shop->name.($shop->city ? ' in '.$shop->city : '').' online. '
             .$service->formattedDuration().', '.$service->formattedPrice().'.')
-        : $site->pageDescription();
+        : $site->pageDescription());
     $description = \Illuminate\Support\Str::limit(trim(preg_replace('/\s+/', ' ', $description)), 300);
-    $canonical = $service ? $shop->serviceUrl($service) : $shop->bookingUrl();
+    // A service's booking link points search engines at the service's own page.
+    $canonical = $canonical ?? ($service ? $shop->servicePageUrl($service) : $shop->bookingUrl());
     $pageTitle = $title ?? $site->pageTitle();
 @endphp
 
@@ -47,7 +49,7 @@
         <meta name="twitter:image" content="{{ $shareImage }}" />
         @if ($indexed && ! $preview)
             <link rel="canonical" href="{{ $canonical }}" />
-            {!! \App\Support\StructuredData::tags([\App\Support\StructuredData::shop($shop, $site->pageDescription(), $shopImage)]) !!}
+            {!! \App\Support\StructuredData::tags([\App\Support\StructuredData::shop($shop, $site->pageDescription(), $shopImage), ...$structured]) !!}
         @endif
         @if ($favicon = $site->faviconUrl())
             <link rel="icon" href="{{ $favicon }}" />

@@ -61,6 +61,8 @@ new #[Layout('components.layouts.shop')] class extends Component {
     /** Links in emails can pick the person ("book with Jo again") and the day (a waitlist alert). Used once. */
     public ?int $preferredStaffId = null;
     public ?string $preferredDate = null;
+    /** With a date: a time picked on a service page ("14:30"), so they land on their details. */
+    public ?string $preferredTime = null;
 
     /** Answers to the shop's booking questions, by the question's position. */
     public array $answers = [];
@@ -120,6 +122,7 @@ new #[Layout('components.layouts.shop')] class extends Component {
 
         $this->preferredStaffId = ctype_digit((string) request()->query('staff')) ? (int) request()->query('staff') : null;
         $this->preferredDate = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) request()->query('date')) ? request()->query('date') : null;
+        $this->preferredTime = $this->preferredDate && preg_match('/^\d{2}:\d{2}$/', (string) request()->query('time')) ? request()->query('time') : null;
 
         // /book/skin-fade, or an older ?service=12 link. A link to a renamed or removed service just opens the menu.
         $this->serviceId = $serviceSlug !== null
@@ -854,6 +857,13 @@ new #[Layout('components.layouts.shop')] class extends Component {
                 $this->time = null;
                 $this->joinedWaitlist = false;
                 unset($this->timeSlots, $this->canJoinWaitlist);
+
+                // And a time, if it's still free: straight on to their details.
+                if (($time = $this->preferredTime) && collect($this->timeSlots)->flatten()->contains($time)) {
+                    $this->time = $time;
+                    $this->step = 'details';
+                }
+                $this->preferredTime = null;
 
                 return;
             }

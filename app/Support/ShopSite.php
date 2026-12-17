@@ -286,6 +286,35 @@ https://www.tiktok.com/@you/video/…"],
                 'intro' => ['type' => 'text', 'label' => 'Intro', 'max' => 200, 'default' => 'One monthly price, and your visits are covered. Cancel any time.'],
             ],
         ],
+        'packages' => [
+            'label' => 'Packages', 'icon' => 'ticket', 'multiple' => false, 'required' => false,
+            'backgrounds' => ['plain', 'tinted', 'brand'], 'menu' => 'Packages',
+            'description' => 'Your prepaid bundles, like "5 haircuts for £80", with what clients save. Shows once you have one on sale.',
+            'fields' => [
+                'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'Packages'],
+                'intro' => ['type' => 'text', 'label' => 'Intro', 'max' => 200, 'default' => 'Pay up front for a few visits and save.'],
+                'note' => ['type' => 'text', 'label' => 'How to buy one', 'max' => 160, 'default' => 'Ask us at your next visit to buy one.'],
+            ],
+        ],
+        'products' => [
+            'label' => 'Products', 'icon' => 'shopping-bag', 'multiple' => false, 'required' => false,
+            'backgrounds' => ['plain', 'tinted'], 'menu' => 'Products',
+            'description' => 'What you sell in the shop, like styling products or aftercare, with prices. Add them under Services → Products.',
+            'fields' => [
+                'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'What we sell'],
+                'intro' => ['type' => 'text', 'label' => 'Intro', 'max' => 200, 'default' => 'The products we use and love, ready to take home.'],
+                'note' => ['type' => 'text', 'label' => 'How to buy', 'max' => 160, 'default' => 'Pick them up in the shop, or ask at your next visit.'],
+            ],
+        ],
+        'news' => [
+            'label' => 'Latest news', 'icon' => 'newspaper', 'multiple' => false, 'required' => false,
+            'backgrounds' => ['plain', 'tinted'], 'menu' => 'News',
+            'description' => 'Your newest posts: offers, aftercare tips, shop news. Write them under Website → News.',
+            'fields' => [
+                'heading' => ['type' => 'text', 'label' => 'Heading', 'max' => 80, 'default' => 'Latest news'],
+                'intro' => ['type' => 'text', 'label' => 'Intro', 'max' => 200, 'placeholder' => 'e.g. Offers, tips and what we have been up to.'],
+            ],
+        ],
         'enquiry' => [
             'label' => 'Enquiry form', 'icon' => 'envelope', 'multiple' => false, 'required' => false,
             'backgrounds' => ['plain', 'tinted'], 'menu' => 'Contact',
@@ -640,9 +669,38 @@ https://www.tiktok.com/@you/video/…"],
             'stats' => $this->statsFigures($section) !== [] || $this->awards($section) !== [],
             'enquiry' => filled($this->enquiryEmail()),
             'memberships' => $this->shop->sellsMemberships(),
+            'packages' => $this->packagesForSale()->isNotEmpty(),
+            'news' => config('booking.news_enabled') && $this->latestPosts()->isNotEmpty(),
+            'products' => $this->productsForSale()->isNotEmpty(),
             default => true,
         };
     }
+
+    /** Packages on sale for a service that's still offered, cheapest first. */
+    public function packagesForSale(): \Illuminate\Support\Collection
+    {
+        return $this->packages ??= $this->shop->packages()->where('is_active', true)
+            ->whereHas('service', fn ($q) => $q->where('is_active', true))
+            ->with('service')->orderBy('price')->get();
+    }
+
+    private ?\Illuminate\Support\Collection $packages = null;
+
+    /** Products on sale, in the owner's order. */
+    public function productsForSale(): \Illuminate\Support\Collection
+    {
+        return $this->products ??= $this->shop->products()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get();
+    }
+
+    private ?\Illuminate\Support\Collection $products = null;
+
+    /** The three newest published posts, for the "Latest news" section. */
+    public function latestPosts(): \Illuminate\Support\Collection
+    {
+        return $this->posts ??= $this->shop->posts()->published()->latest('published_at')->limit(3)->get();
+    }
+
+    private ?\Illuminate\Support\Collection $posts = null;
 
     /**
      * Numbers & awards: the owner's figures, with the star rating first when it's on and there are

@@ -22,6 +22,8 @@ class Service extends Model
             'price_tbc' => 'boolean',
             'is_add_on_only' => 'boolean',
             'photos' => 'array',
+            'included' => 'array',
+            'faq' => 'array',
         ];
     }
 
@@ -114,5 +116,17 @@ class Service extends Model
             ->contains(fn ($name) => \Illuminate\Support\Str::slug($name) === $base);
 
         return $clash ? "$base-{$this->id}" : $base;
+    }
+
+    /** "What's included" lines for its page, without blanks. */
+    public function includedItems(): array
+    {
+        return array_values(array_filter(array_map('trim', (array) $this->included), 'strlen'));
+    }
+
+    /** Questions and answers for its page: [['question' => …, 'answer' => …], …], complete ones only. */
+    public function faqItems(): array
+    {
+        return array_values(array_filter((array) $this->faq, fn ($f) => filled($f['question'] ?? null) && filled($f['answer'] ?? null)));
     }
 }

@@ -83,6 +83,7 @@ new class extends Component {
         unset($this->plans);
         Flux::modal('membership-plan')->close();
         Flux::toast(variant: 'success', text: 'Membership saved. Members who already joined keep what they signed up to.');
+        $this->dispatch('services-changed');
     }
 
     public function toggle(int $id): void
@@ -101,8 +102,7 @@ new class extends Component {
 <section class="space-y-3">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <flux:heading size="lg">Memberships</flux:heading>
-            <flux:text class="text-sm">A monthly plan clients join online, like unlimited trims for £35 a month. Paid by card into your Stripe account each month; it pays for their bookings automatically.</flux:text>
+            <flux:text>A monthly plan clients join online, like unlimited trims for £35 a month. Paid by card into your Stripe account each month; it pays for their bookings automatically.</flux:text>
         </div>
         <flux:button size="sm" icon="plus" wire:click="edit">New membership</flux:button>
     </div>

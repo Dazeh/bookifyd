@@ -78,6 +78,9 @@
                                 <flux:navlist.item icon="gift" :href="route('dashboard.vouchers')" :current="request()->routeIs('dashboard.vouchers')" wire:navigate>Gift vouchers</flux:navlist.item>
                             @endif
                             <flux:navlist.item icon="paint-brush" :href="route('dashboard.website')" :current="request()->routeIs('dashboard.website')" :badge="$currentShop->is_published ? null : 'Hidden'" wire:navigate>Website</flux:navlist.item>
+                            @if (config('booking.news_enabled'))
+                                <flux:navlist.item icon="newspaper" :href="route('dashboard.posts')" :current="request()->routeIs('dashboard.posts')" wire:navigate>News</flux:navlist.item>
+                            @endif
                             <flux:navlist.item icon="cog-6-tooth" :href="route('dashboard.settings')" :current="request()->routeIs('dashboard.settings')" wire:navigate>Settings</flux:navlist.item>
                             @if ($currentShop->owner_id === auth()->id() && $currentShop->billingState() !== 'free')
                                 <flux:navlist.item icon="credit-card" :href="route('dashboard.billing')" :current="request()->routeIs('dashboard.billing')" wire:navigate>Billing</flux:navlist.item>

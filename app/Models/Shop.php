@@ -34,6 +34,8 @@ class Shop extends Model
         // Set once, from the campaign page they signed up from.
         'campaign_page_id',
         'plan_base_amount', 'plan_extra_amount',
+        // Set through App\Services\CustomDomains, which checks the domain first.
+        'custom_domain', 'custom_domain_verified_at', 'custom_domain_cf_id', 'custom_domain_checked_at', 'custom_domain_error',
         'site_reviewed_at', 'canceled_at', 'cancel_reason', 'cancel_comment', 'nudged_at', 'sms_allowed', 'instagram_allowed', 'referral_code',
     ];
 
@@ -59,12 +61,22 @@ class Shop extends Model
     {
         // Client photos are files, not rows: the database's cascade wouldn't remove them.
         static::deleting(fn (Shop $shop) => \App\Support\BookingPhotos::deleteForShop($shop));
+
+        // Links to a shop on its own domain are found by its slug.
+        static::saved(function (Shop $shop) {
+            if ($shop->custom_domain && $shop->wasChanged('slug')) {
+                \App\Services\CustomDomains::forget();
+            }
+        });
+        static::deleted(fn (Shop $shop) => $shop->custom_domain && \App\Services\CustomDomains::forget());
     }
 
     protected function casts(): array
     {
         return [
             'is_published' => 'boolean',
+            'custom_domain_verified_at' => 'datetime',
+            'custom_domain_checked_at' => 'datetime',
             'allow_staff_selection' => 'boolean',
             'require_login' => 'boolean',
             'sms_allowed' => 'boolean',
@@ -117,6 +129,26 @@ class Shop extends Model
         return config('booking.shop_domain')
             ? route('shop.memberships', ['shop' => $this->slug])
             : route('shop.memberships.main', ['shop' => $this->slug]);
+    }
+
+    /** What the shop sells over the counter, shown on its website. */
+    public function products(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(Product::class)->chaperone();
+    }
+
+    /** News posts on the shop's website. */
+    public function posts(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(Post::class)->chaperone();
+    }
+
+    /** The shop's news page, listing its posts. */
+    public function newsUrl(): string
+    {
+        return config('booking.shop_domain')
+            ? route('shop.news', ['shop' => $this->slug])
+            : route('shop.news.main', ['shop' => $this->slug]);
     }
 
     /** Prepaid bundles the shop sells, like "5 haircuts for £80". */
@@ -639,6 +671,14 @@ class Shop extends Model
             : route('shop.show.service', ['shop' => $this->slug, 'serviceSlug' => $service->urlSlug()]);
     }
 
+    /** A service's own page on the shop's website, with its details: sharp-fade.example.com/services/skin-fade. */
+    public function servicePageUrl(Service $service): string
+    {
+        return config('booking.shop_domain')
+            ? route('shop.service-page', ['shop' => $this->slug, 'serviceSlug' => $service->urlSlug()])
+            : route('shop.service-page.main', ['shop' => $this->slug, 'serviceSlug' => $service->urlSlug()]);
+    }
+
     /** The same, as a path on the shop's own site (for coming back after logging in). */
     public function servicePath(Service $service): string
     {
@@ -664,11 +704,12 @@ class Shop extends Model
      */
     public function previewUrl(): string
     {
-        return URL::temporarySignedRoute(
+        // On the subdomain even for a shop on its own domain: the signature is for the address it's made with.
+        return \App\Services\CustomDomains::withoutRewriting(fn () => URL::temporarySignedRoute(
             config('booking.shop_domain') ? 'shop.site' : 'shop.show',
             now()->addHours(12),
             ['shop' => $this->slug, 'preview' => 'draft'],
-        );
+        ));
     }
 
     public static function urlForSlug(string $slug, array $query = []): string

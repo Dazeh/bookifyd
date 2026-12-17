@@ -149,13 +149,31 @@ class StructuredData
         ]);
     }
 
+    /** One service, on its own page: what it is, its price and who offers it. */
+    public static function service(Shop $shop, Service $service): array
+    {
+        $currency = strtoupper($shop->currency ?: 'gbp');
+
+        return array_filter([
+            '@context' => 'https://schema.org',
+            '@type' => 'Service',
+            'name' => $service->name,
+            'description' => $service->details ?: ($service->description ?: null),
+            'url' => $shop->servicePageUrl($service),
+            'image' => $service->photoUrls()[0] ?? null,
+            'provider' => ['@id' => $shop->bookingUrl().'#business'],
+            'areaServed' => $shop->city ?: null,
+            'offers' => self::offer($shop, $service, $currency),
+        ]);
+    }
+
     private static function offer(Shop $shop, Service $service, string $currency): array
     {
         $price = number_format($service->price / 100, 2, '.', '');
 
         return array_filter([
             '@type' => 'Offer',
-            'url' => $shop->serviceUrl($service),
+            'url' => $shop->servicePageUrl($service),
             'price' => $service->price_from || $service->price_tbc ? null : $price,
             'priceCurrency' => $service->price_tbc ? null : $currency,
             'priceSpecification' => $service->price_from && ! $service->price_tbc ? ['@type' => 'PriceSpecification', 'minPrice' => $price, 'priceCurrency' => $currency] : null,

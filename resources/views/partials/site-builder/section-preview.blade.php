@@ -295,6 +295,52 @@
             </div>
             @break
 
+        @case('products')
+            <div class="flex flex-1 flex-col items-center justify-center gap-1.5 px-3 text-center">
+                <div class="{{ $h }} text-[13px]">What we sell</div>
+                <div class="grid grid-cols-4 gap-1">
+                    @foreach (['£12', '£15', '£9', '£18'] as $price)
+                        <div class="flex flex-col gap-0.5 rounded-[4px] border border-(--site-border) bg-(--site-surface) p-0.5">
+                            <span class="aspect-square w-8 rounded-[2px] bg-current opacity-10"></span>
+                            <span class="h-[3px] w-6 rounded bg-current opacity-30"></span>
+                            <span class="text-left text-[6px] font-bold">{{ $price }}</span>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+            @break
+
+        @case('news')
+            <div class="flex flex-1 flex-col justify-center gap-1.5 px-3">
+                <div class="{{ $h }} text-[13px]">Latest news</div>
+                <div class="grid grid-cols-3 gap-1">
+                    @foreach (range(1, 3) as $n)
+                        <div class="flex flex-col gap-0.5 overflow-hidden rounded-[4px] border border-(--site-border) bg-(--site-surface)">
+                            <span class="h-5 bg-current opacity-10"></span>
+                            <span class="mx-1 h-[3px] w-8 rounded bg-current opacity-30"></span>
+                            <span class="mx-1 mb-1 h-[3px] w-6 rounded bg-current opacity-20"></span>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+            @break
+
+        @case('packages')
+            <div class="flex flex-1 flex-col items-center justify-center gap-1.5 px-3 text-center">
+                <div class="{{ $h }} text-[13px]">Packages</div>
+                <div class="flex gap-1.5">
+                    @foreach (['£80', '£150'] as $price)
+                        <div class="flex w-16 flex-col gap-0.5 rounded-[4px] border border-(--site-border) bg-(--site-surface) p-1 text-left">
+                            <span class="h-[3px] w-9 rounded bg-current opacity-30"></span>
+                            <span class="text-[11px] font-bold">{{ $price }}</span>
+                            <span class="text-[6px] font-semibold text-(--btn)">Save £20</span>
+                            <span class="h-[3px] w-8 rounded bg-current opacity-20"></span>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+            @break
+
         @case('vouchers')
             <div class="flex flex-1 flex-col items-center justify-center gap-1.5 px-3 text-center">
                 <div class="{{ $h }} text-[13px]">Gift vouchers</div>

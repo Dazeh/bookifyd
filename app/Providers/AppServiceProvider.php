@@ -36,6 +36,9 @@ class AppServiceProvider extends ServiceProvider
         // MAIL_MAX_PER_SECOND: queued emails wait their turn (see Notifications\Concerns\SentInBackground).
         \Illuminate\Support\Facades\RateLimiter::for('emails', fn () => \Illuminate\Cache\RateLimiting\Limit::perSecond(max(1, (int) config('mail.max_per_second'))));
 
+        // Links to a shop on its own domain use that domain rather than its subdomain.
+        \Illuminate\Support\Facades\URL::formatHostUsing(fn (string $root) => \App\Services\CustomDomains::rewriteRoot($root));
+
         // Re-check access on every Livewire request, not just the first page load.
         Livewire::addPersistentMiddleware([
             EnsureShopMember::class,

@@ -260,6 +260,7 @@ new #[Title('Website')] class extends Component {
     public function add(string $type, ?string $style = null): void
     {
         abort_unless(isset(ShopSite::SECTIONS[$type]), 404);
+        abort_if($type === 'news' && ! config('booking.news_enabled'), 404);
         $this->showAdd = false;
         $look = $type === 'hero' && $style ? (ShopSite::HERO_STYLES[$style][2] ?? []) : [];
 
@@ -1315,9 +1316,32 @@ new #[Title('Website')] class extends Component {
                                         </flux:text>
                                     @elseif ($section['type'] === 'memberships')
                                         <flux:text class="text-sm">
-                                            Plans, prices and the join button come from <flux:link :href="route('dashboard.services')" wire:navigate>Services → Memberships</flux:link>.
+                                            Plans, prices and the join button come from <flux:link :href="route('dashboard.services', ['tab' => 'memberships'])" wire:navigate>Services → Memberships</flux:link>.
                                             @unless ($this->shop->sellsMemberships())
                                                 Hidden until you have one on sale and Stripe is connected.
+                                            @endunless
+                                        </flux:text>
+                                    @elseif ($section['type'] === 'products')
+                                        <flux:text class="text-sm">
+                                            Products and prices come from <flux:link :href="route('dashboard.services', ['tab' => 'products'])" wire:navigate>Services → Products</flux:link>.
+                                            @unless ($this->shop->products()->where('is_active', true)->exists())
+                                                Hidden until you add one.
+                                            @endunless
+                                        </flux:text>
+                                    @elseif ($section['type'] === 'news' && ! config('booking.news_enabled'))
+                                        <flux:text class="text-sm">News is switched off for now, so this section isn't shown on your website. You can remove it.</flux:text>
+                                    @elseif ($section['type'] === 'news')
+                                        <flux:text class="text-sm">
+                                            Shows your three newest posts. Write them in <flux:link :href="route('dashboard.posts')" wire:navigate>News</flux:link>.
+                                            @unless ($this->shop->posts()->published()->exists())
+                                                Hidden until you publish one.
+                                            @endunless
+                                        </flux:text>
+                                    @elseif ($section['type'] === 'packages')
+                                        <flux:text class="text-sm">
+                                            Packages and prices come from <flux:link :href="route('dashboard.services', ['tab' => 'packages'])" wire:navigate>Services → Packages</flux:link>, with what clients save worked out for you.
+                                            @unless ($this->shop->packages()->where('is_active', true)->exists())
+                                                Hidden until you have one on sale.
                                             @endunless
                                         </flux:text>
                                     @elseif ($section['type'] === 'visit')
@@ -1536,6 +1560,10 @@ new #[Title('Website')] class extends Component {
                     </div>
                 </form>
 
+                @if (\App\Services\CustomDomains::enabled())
+                    <livewire:dashboard.custom-domain />
+                @endif
+
                 <div class="rounded-xl p-4 bg-zinc-100 dark:bg-white/5 space-y-3">
                     <div>
                         <flux:heading size="lg">Get booked from Google</flux:heading>
@@ -1749,7 +1777,7 @@ new #[Title('Website')] class extends Component {
                 <div class="grid max-h-[65vh] gap-3 overflow-y-auto p-0.5 sm:grid-cols-2 lg:grid-cols-3">
                     @php($hero = collect($site['sections'])->firstWhere('type', 'hero'))
                     @php($heroNow = $hero ? (($hero['settings']['layout'] ?? 'banner') === 'banner' && ($hero['settings']['align'] ?? 'left') === 'center' ? 'banner-center' : ($hero['settings']['layout'] ?? 'banner')) : null)
-                    @php($picks = collect(ShopSite::SECTIONS)->reject(fn ($t) => $t['required'])->flatMap(fn ($t, $k) => $k === 'hero'
+                    @php($picks = collect(ShopSite::SECTIONS)->reject(fn ($t, $k) => $t['required'] || ($k === 'news' && ! config('booking.news_enabled')))->flatMap(fn ($t, $k) => $k === 'hero'
                         ? collect(ShopSite::HERO_STYLES)->mapWithKeys(fn ($s, $style) => ["hero:$style" => [$k, $style, ['label' => $s[0], 'description' => $s[1]] + $t]])
                         : [$k => [$k, null, $t]]))
                     @foreach ($picks as $pick => [$key, $style, $type])

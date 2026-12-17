@@ -1,4 +1,4 @@
-{{-- Picking a service starts the booking steps. --}}
+{{-- Picking a service starts the booking steps; "Details" opens its own page. --}}
 @php
     // "Next free: tomorrow, 10:30" under each service, if the owner has turned it on.
     $showNextFree = (bool) ($section['settings']['next_free'] ?? false);
@@ -39,6 +39,8 @@
                             <div class="text-right font-semibold">{{ $service->formattedPrice() }}</div>
                             <span class="rounded-(--site-radius) bg-(--btn) px-3 py-1 text-xs font-semibold text-(--btn-fg) transition group-hover:opacity-90">Book</span>
                         </button>
+                        {{-- Its own page, with more about it: tapping the row still goes straight to booking. --}}
+                        <a href="{{ $shop->servicePageUrl($service) }}" class="-mt-3 mb-3 ml-5 inline-flex items-center gap-1 text-sm font-medium text-(--site-muted) underline-offset-2 hover:text-(--site-text) hover:underline">Details<span class="sr-only"> about {{ $service->name }}</span> <span aria-hidden="true">→</span></a>
                         @if ($urls = $service->photoUrls())
                             {{-- Examples of the work: tap to see them full size. --}}
                             <div class="-mt-2 flex gap-2 overflow-x-auto px-5 pb-5">

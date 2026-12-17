@@ -17,6 +17,17 @@ return [
     */
     'shop_domain' => env('SHOP_DOMAIN') ?: null,
 
+    // News (shops' blog posts) is hidden for now: no menu item, pages, website section or sitemap
+    // entries. Posts already written are kept and come back when this is turned on.
+    'news_enabled' => (bool) env('NEWS_ENABLED', false),
+
+    /*
+    | Shops can also use their own domain (www.jossbarbers.co.uk). They point it, with a CNAME
+    | record, at this hostname, which must reach this app (in Cloudflare: the fallback origin
+    | for Cloudflare for SaaS, which issues each domain's certificate). Empty: the option is hidden.
+    */
+    'custom_domain_target' => env('CUSTOM_DOMAIN_TARGET') ?: null,
+
     // Slugs shops can't use: app paths, plus subdomains kept for the platform itself.
     'reserved_slugs' => [
         'admin', 'api', 'dashboard', 'login', 'logout', 'register', 'settings', 'explore', 'my-bookings',
@@ -24,5 +35,6 @@ return [
         'www', 'app', 'mail', 'email', 'smtp', 'imap', 'pop', 'ftp', 'ns1', 'ns2', 'mx', 'webmail',
         'help', 'support', 'status', 'blog', 'docs', 'static', 'assets', 'cdn', 'media', 'img', 'files',
         'dev', 'staging', 'test', 'demo', 'beta', 'm', 'mobile', 'auth', 'account', 'billing', 'pay', 'payments',
+        'domains', 'customers', 'origin',
     ],
 ];

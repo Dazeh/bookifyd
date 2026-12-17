@@ -66,6 +66,7 @@ new class extends Component {
         unset($this->packages);
         Flux::modal('package')->close();
         Flux::toast(variant: 'success', text: 'Package saved.');
+        $this->dispatch('services-changed');
     }
 
     public function toggle(int $id): void
@@ -84,13 +85,20 @@ new class extends Component {
 <section class="space-y-3">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <flux:heading size="lg">Packages</flux:heading>
-            <flux:text class="text-sm">Sell a bundle up front, like 5 haircuts for the price of 4. Add one to a client from their page; each booking for that service then uses a visit, online or in the calendar.</flux:text>
+            <flux:text>Sell a bundle up front, like 5 haircuts for the price of 4. Add one to a client from their page; each booking for that service then uses a visit, online or in the calendar.</flux:text>
         </div>
-        <flux:button size="sm" icon="plus" wire:click="edit">New package</flux:button>
+        @if ($this->packages->isNotEmpty())
+            <flux:button size="sm" icon="plus" wire:click="edit">New package</flux:button>
+        @endif
     </div>
 
-    @if ($this->packages->isNotEmpty())
+    @if ($this->packages->isEmpty())
+        <div class="rounded-xl border border-dashed border-zinc-300 p-10 text-center dark:border-zinc-700">
+            <flux:icon.ticket class="mx-auto size-8 text-zinc-400" />
+            <p class="mt-3 text-zinc-500">No packages yet. Regulars love paying up front for a saving.</p>
+            <flux:button class="mt-4" variant="primary" icon="plus" wire:click="edit">New package</flux:button>
+        </div>
+    @else
         <div class="divide-y divide-zinc-200 rounded-xl border border-zinc-200 dark:divide-zinc-700 dark:border-zinc-700">
             @foreach ($this->packages as $package)
                 <div class="flex flex-wrap items-center gap-3 p-3 text-sm" wire:key="pkg-{{ $package->id }}">
