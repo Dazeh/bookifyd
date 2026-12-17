@@ -32,6 +32,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('clients:send-birthday-messages')->hourly()->withoutOverlapping();
         // Shops' own domains: on once they're ready, off if they stop pointing here.
         $schedule->command('domains:check')->hourly()->withoutOverlapping();
+        // Sign-up offers go on just before each trial ends, so the trial doesn't use up their discounted months.
+        $schedule->command('billing:apply-signup-offers')->hourly()->withoutOverlapping();
     })
     ->withExceptions(function (Exceptions $exceptions) {
         // Keep a record of errors and email the admins (admin → System → Errors). They're still logged as usual.

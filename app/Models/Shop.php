@@ -36,6 +36,8 @@ class Shop extends Model
         'plan_base_amount', 'plan_extra_amount',
         // Set through App\Services\CustomDomains, which checks the domain first.
         'custom_domain', 'custom_domain_verified_at', 'custom_domain_cf_id', 'custom_domain_checked_at', 'custom_domain_error',
+        // The sign-up offer they joined under (BillingService).
+        'signup_code_id', 'signup_offer_percent', 'signup_offer_months', 'signup_offer_applied_at',
         'site_reviewed_at', 'canceled_at', 'cancel_reason', 'cancel_comment', 'nudged_at', 'sms_allowed', 'instagram_allowed', 'referral_code',
     ];
 
@@ -98,6 +100,9 @@ class Shop extends Model
             'site_draft' => 'array',
             'trial_ends_at' => 'datetime',
             'discount_ends_at' => 'datetime',
+            'signup_offer_percent' => 'integer',
+            'signup_offer_months' => 'integer',
+            'signup_offer_applied_at' => 'datetime',
             'subscription_renews_at' => 'datetime',
             'payment_failed_at' => 'datetime',
             'billing_exempt' => 'boolean',
@@ -301,6 +306,12 @@ class Shop extends Model
     public function referrals(): HasMany
     {
         return $this->hasMany(Referral::class, 'referrer_shop_id');
+    }
+
+    /** The sign-up code it subscribed with, if any. */
+    public function signupCode(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(SignupCode::class);
     }
 
     /** How this shop found us, if another business invited it. */
